@@ -16,7 +16,7 @@ import {
 } from '../helpers/test-data';
 
 /**
- * G. CHUNG SUC campaigns (src/modules/chung-suc).
+ * G. Buff Tương Tác campaigns (src/modules/buff-tuong-tac).
  * Legitimate setup always uses the admin token so the same specs keep working
  * once the controller is guarded.
  */

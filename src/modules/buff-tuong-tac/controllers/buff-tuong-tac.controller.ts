@@ -21,12 +21,12 @@ import {
   UpdateCampaignDto,
   UpdateRequestStatusDto,
 } from '../dto/campaign.dto';
-import { ChungSucService } from '../services/chung-suc.service';
+import { BuffTuongTacService } from '../services/buff-tuong-tac.service';
 
-@ApiTags('Chung Suc')
+@ApiTags('Buff Tuong Tac')
 @Controller('v1/campaigns')
-export class ChungSucController {
-  constructor(private readonly chungSucService: ChungSucService) {}
+export class BuffTuongTacController {
+  constructor(private readonly buffTuongTacService: BuffTuongTacService) {}
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -34,28 +34,28 @@ export class ChungSucController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Admin tạo campaign' })
   async createCampaign(@Body() dto: CreateCampaignDto) {
-    const campaign = await this.chungSucService.createCampaign(dto);
+    const campaign = await this.buffTuongTacService.createCampaign(dto);
     return createApiResponse(campaign);
   }
 
   @Get()
   @ApiOperation({ summary: 'Danh sách campaign' })
   async findAllCampaigns() {
-    const campaigns = await this.chungSucService.findAll();
+    const campaigns = await this.buffTuongTacService.findAll();
     return createApiResponse(campaigns);
   }
 
   @Get('active')
   @ApiOperation({ summary: 'Danh sách campaign đang chạy' })
   async findActiveCampaigns() {
-    const campaigns = await this.chungSucService.findActive();
+    const campaigns = await this.buffTuongTacService.findActive();
     return createApiResponse(campaigns);
   }
 
   @Get('by-slug/:slug')
   @ApiOperation({ summary: 'Chi tiết campaign theo slug' })
   async findCampaignBySlug(@Param('slug') slug: string) {
-    const campaign = await this.chungSucService.findBySlug(slug);
+    const campaign = await this.buffTuongTacService.findBySlug(slug);
     return createApiResponse(campaign);
   }
 
@@ -64,7 +64,7 @@ export class ChungSucController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Yêu cầu tiếp sức của tôi' })
   async listMyRequests(@CurrentUser('subject') accountId: string) {
-    const requests = await this.chungSucService.listMyRequests(accountId);
+    const requests = await this.buffTuongTacService.listMyRequests(accountId);
     return createApiResponse(requests);
   }
 
@@ -76,7 +76,7 @@ export class ChungSucController {
     @Param('requestId', ParseUUIDPipe) requestId: string,
     @CurrentUser('subject') accountId: string,
   ) {
-    const request = await this.chungSucService.cancelRequest(
+    const request = await this.buffTuongTacService.cancelRequest(
       requestId,
       accountId,
     );
@@ -93,7 +93,7 @@ export class ChungSucController {
     @Body() dto: UpdateRequestStatusDto,
     @CurrentUser('subject') adminId: string,
   ) {
-    const request = await this.chungSucService.updateRequestStatus(
+    const request = await this.buffTuongTacService.updateRequestStatus(
       requestId,
       adminId,
       dto,
@@ -104,7 +104,7 @@ export class ChungSucController {
   @Get(':id')
   @ApiOperation({ summary: 'Chi tiết campaign' })
   async findCampaignById(@Param('id', ParseUUIDPipe) id: string) {
-    const campaign = await this.chungSucService.findById(id);
+    const campaign = await this.buffTuongTacService.findById(id);
     return createApiResponse(campaign);
   }
 
@@ -117,7 +117,7 @@ export class ChungSucController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateCampaignDto,
   ) {
-    const campaign = await this.chungSucService.updateCampaign(id, dto);
+    const campaign = await this.buffTuongTacService.updateCampaign(id, dto);
     return createApiResponse(campaign);
   }
 
@@ -130,7 +130,7 @@ export class ChungSucController {
     @Body() dto: JoinCampaignDto,
     @CurrentUser('subject') accountId: string,
   ) {
-    const participant = await this.chungSucService.joinCampaign(
+    const participant = await this.buffTuongTacService.joinCampaign(
       id,
       accountId,
       dto,
@@ -144,14 +144,14 @@ export class ChungSucController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Admin xem người tham gia campaign' })
   async getCampaignParticipants(@Param('id', ParseUUIDPipe) id: string) {
-    const participants = await this.chungSucService.getCampaignParticipants(id);
+    const participants = await this.buffTuongTacService.getCampaignParticipants(id);
     return createApiResponse(participants);
   }
 
   @Get(':id/progress')
   @ApiOperation({ summary: 'Tiến độ campaign' })
   async getCampaignProgress(@Param('id', ParseUUIDPipe) id: string) {
-    const progress = await this.chungSucService.getCampaignProgress(id);
+    const progress = await this.buffTuongTacService.getCampaignProgress(id);
     return createApiResponse(progress);
   }
 
@@ -161,7 +161,7 @@ export class ChungSucController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Admin kích hoạt campaign' })
   async activateCampaign(@Param('id', ParseUUIDPipe) id: string) {
-    const campaign = await this.chungSucService.activateCampaign(id);
+    const campaign = await this.buffTuongTacService.activateCampaign(id);
     return createApiResponse(campaign);
   }
 
@@ -171,7 +171,7 @@ export class ChungSucController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Admin tạm dừng campaign' })
   async pauseCampaign(@Param('id', ParseUUIDPipe) id: string) {
-    const campaign = await this.chungSucService.pauseCampaign(id);
+    const campaign = await this.buffTuongTacService.pauseCampaign(id);
     return createApiResponse(campaign);
   }
 
@@ -181,7 +181,7 @@ export class ChungSucController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Admin kết thúc campaign' })
   async endCampaign(@Param('id', ParseUUIDPipe) id: string) {
-    const campaign = await this.chungSucService.endCampaign(id);
+    const campaign = await this.buffTuongTacService.endCampaign(id);
     return createApiResponse(campaign);
   }
 
@@ -191,7 +191,7 @@ export class ChungSucController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Admin đóng campaign' })
   async closeCampaign(@Param('id', ParseUUIDPipe) id: string) {
-    const campaign = await this.chungSucService.closeCampaign(id);
+    const campaign = await this.buffTuongTacService.closeCampaign(id);
     return createApiResponse(campaign);
   }
 
@@ -201,7 +201,7 @@ export class ChungSucController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Admin xoá mềm campaign' })
   async deleteCampaign(@Param('id', ParseUUIDPipe) id: string) {
-    await this.chungSucService.deleteCampaign(id);
+    await this.buffTuongTacService.deleteCampaign(id);
     return createApiResponse({ id });
   }
 }

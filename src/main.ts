@@ -50,13 +50,13 @@ async function bootstrap() {
       .setTitle(process.env.SWAGGER_TITLE || 'MMO Shopping API')
       .setDescription(
         process.env.SWAGGER_DESCRIPTION ||
-          'MMO Shopping Backend API with CHUNG SỨC (Group Buying) System',
+          'MMO Shopping Backend API (TikTok Accounts & Buff Tuong Tac)',
       )
       .setVersion(process.env.SWAGGER_VERSION || '1.0.0')
       .addBearerAuth()
       .addTag('Auth', 'Authentication endpoints')
       .addTag('Seasons', 'Season/Event management')
-      .addTag('Chung Suc', 'Group buying campaigns')
+      .addTag('Buff Tuong Tac', 'Interaction buff campaigns')
       .addTag('Pricing', 'Price calculation and rules')
       .addTag('Packages', 'Product bundles')
       .addTag('Coupons', 'Coupon validation and usage')

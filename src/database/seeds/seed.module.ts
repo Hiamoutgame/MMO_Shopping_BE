@@ -1,8 +1,8 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ChungSucSeedService } from './chung-suc-seed.service';
+import { BuffTuongTacSeedService } from './buff-tuong-tac-seed.service';
 import { Season } from '../../modules/seasons/entities/season.entity';
-import { ChungSucCampaign } from '../../modules/chung-suc/entities/chung-suc-campaign.entity';
+import { BuffCampaign } from '../../modules/buff-tuong-tac/entities/buff-campaign.entity';
 import { Package } from '../../modules/packages/entities/package.entity';
 import { PackageProduct } from '../../modules/packages/entities/package-product.entity';
 import { PriceTier } from '../../modules/pricing/entities/price-tier.entity';
@@ -16,7 +16,7 @@ import { Role } from '../../modules/identity/entities/role.entity';
   imports: [
     TypeOrmModule.forFeature([
       Season,
-      ChungSucCampaign,
+      BuffCampaign,
       Package,
       PackageProduct,
       PriceTier,
@@ -27,7 +27,7 @@ import { Role } from '../../modules/identity/entities/role.entity';
       Role,
     ]),
   ],
-  providers: [ChungSucSeedService],
-  exports: [ChungSucSeedService],
+  providers: [BuffTuongTacSeedService],
+  exports: [BuffTuongTacSeedService],
 })
 export class SeedModule {}

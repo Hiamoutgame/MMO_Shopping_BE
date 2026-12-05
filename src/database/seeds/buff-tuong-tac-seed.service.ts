@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { Season } from '../../modules/seasons/entities/season.entity';
-import { ChungSucCampaign } from '../../modules/chung-suc/entities/chung-suc-campaign.entity';
+import { BuffCampaign } from '../../modules/buff-tuong-tac/entities/buff-campaign.entity';
 import { Package } from '../../modules/packages/entities/package.entity';
 import { PackageProduct } from '../../modules/packages/entities/package-product.entity';
 import { PriceTier } from '../../modules/pricing/entities/price-tier.entity';
@@ -12,21 +12,21 @@ import { Product } from '../../modules/catalog/entities/product.entity';
 import { Account } from '../../modules/identity/entities/account.entity';
 import { Role } from '../../modules/identity/entities/role.entity';
 import { SeasonStatus } from '../../modules/seasons/enums/season-status.enum';
-import { CampaignStatus } from '../../modules/chung-suc/enums/campaign-status.enum';
+import { CampaignStatus } from '../../modules/buff-tuong-tac/enums/campaign-status.enum';
 import { PriceRuleType } from '../../modules/pricing/enums/price-rule-type.enum';
 import { DiscountType } from '../../modules/commerce/enums/discount-type.enum';
 import * as bcrypt from 'bcryptjs';
 import { AccountStatus } from '../../modules/identity/enums/account-status.enum';
 
 @Injectable()
-export class ChungSucSeedService {
-  private readonly logger = new Logger(ChungSucSeedService.name);
+export class BuffTuongTacSeedService {
+  private readonly logger = new Logger(BuffTuongTacSeedService.name);
 
   constructor(
     @InjectRepository(Season)
     private seasonRepo: Repository<Season>,
-    @InjectRepository(ChungSucCampaign)
-    private campaignRepo: Repository<ChungSucCampaign>,
+    @InjectRepository(BuffCampaign)
+    private campaignRepo: Repository<BuffCampaign>,
     @InjectRepository(Package)
     private packageRepo: Repository<Package>,
     @InjectRepository(PackageProduct)
@@ -218,11 +218,11 @@ export class ChungSucSeedService {
       const campaignEnd = new Date(now);
       campaignEnd.setDate(campaignEnd.getDate() + 7);
 
-      let campaign = await manager.findOne(ChungSucCampaign, {
+      let campaign = await manager.findOne(BuffCampaign, {
         where: { slug: 'facebook-acc-chung-suc' },
       });
       if (!campaign) {
-        campaign = manager.create(ChungSucCampaign, {
+        campaign = manager.create(BuffCampaign, {
           seasonId: season.id,
           productId: products[0].id,
           name: 'Chung Sức Mã Mời',
@@ -235,7 +235,7 @@ export class ChungSucSeedService {
           endTime: campaignEnd,
           status: CampaignStatus.ACTIVE,
         });
-        await manager.save(ChungSucCampaign, campaign);
+        await manager.save(BuffCampaign, campaign);
       }
 
       // 8. Create Packages

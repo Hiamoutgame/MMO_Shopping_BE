@@ -1,6 +1,6 @@
 import { Column, Entity, JoinColumn, ManyToOne, Index } from 'typeorm';
 import { UuidEntity } from '../../../common/base/uuid.entity';
-import { ChungSucCampaign } from './chung-suc-campaign.entity';
+import { BuffCampaign } from './buff-campaign.entity';
 import { Account } from '../../identity/entities/account.entity';
 import { Order } from '../../commerce/entities/order.entity';
 import { ParticipantStatus } from '../enums/participant-status.enum';
@@ -13,7 +13,7 @@ import { ParticipantStatus } from '../enums/participant-status.enum';
   unique: true,
   where: `status IN ('PENDING', 'CHECKING', 'PROCESSING')`,
 })
-export class ChungSucParticipant extends UuidEntity {
+export class BuffParticipant extends UuidEntity {
   @Column({ name: 'campaign_id', type: 'uuid' })
   campaignId!: string;
 
@@ -59,9 +59,9 @@ export class ChungSucParticipant extends UuidEntity {
   @Column({ type: 'jsonb', nullable: true })
   metadata?: Record<string, any> | null;
 
-  @ManyToOne(() => ChungSucCampaign)
+  @ManyToOne(() => BuffCampaign)
   @JoinColumn({ name: 'campaign_id' })
-  campaign!: ChungSucCampaign;
+  campaign!: BuffCampaign;
 
   @ManyToOne(() => Account)
   @JoinColumn({ name: 'account_id' })

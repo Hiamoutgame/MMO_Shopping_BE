@@ -22,8 +22,8 @@ Ngày lập: **23/10/2026**. Mục tiêu: đưa nghiệp vụ, API, frontend, d�
 | --- | --- | --- |
 | Đăng ký API seller | [AppModule](../../MMO_Shopping_BE/src/app.module.ts), [SellersModule](../../MMO_Shopping_BE/src/modules/sellers/sellers.module.ts), [SellersController](../../MMO_Shopping_BE/src/modules/sellers/controllers/sellers.controller.ts) | Chặn truy cập chức năng trước, gỡ module sau |
 | Account/role | [AccountService](../../MMO_Shopping_BE/src/modules/identity/services/account.service.ts), [CreateAccountDto](../../MMO_Shopping_BE/src/modules/identity/dto/create-account.dto.ts), [UpdateAccountDto](../../MMO_Shopping_BE/src/modules/identity/dto/update-account.dto.ts) | Chỉ cho role `USER`/`ADMIN`; không tự sinh role từ input |
-| Seed | [seed-roles.js](../../MMO_Shopping_BE/scripts/seed-roles.js), [ChungSucSeedService](../../MMO_Shopping_BE/src/database/seeds/chung-suc-seed.service.ts), [SeedModule](../../MMO_Shopping_BE/src/database/seeds/seed.module.ts) | Bỏ tạo seller/profile/code/tier mới; giữ seed dịch vụ cần thiết |
-| Giá Chung Sức | [PriceEngineService](../../MMO_Shopping_BE/src/modules/pricing/services/price-engine.service.ts), [PricingModule](../../MMO_Shopping_BE/src/modules/pricing/pricing.module.ts), [ChungSucService](../../MMO_Shopping_BE/src/modules/chung-suc/services/chung-suc.service.ts) | Tháo repository/code/rule seller nhưng giữ `joinCampaign` báo giá |
+| Seed | [seed-roles.js](../../MMO_Shopping_BE/scripts/seed-roles.js), [BuffTuongTacSeedService](../../MMO_Shopping_BE/src/database/seeds/buff-tuong-tac-seed.service.ts), [SeedModule](../../MMO_Shopping_BE/src/database/seeds/seed.module.ts) | Bỏ tạo seller/profile/code/tier mới; giữ seed dịch vụ cần thiết |
+| Giá Buff tương tác | [PriceEngineService](../../MMO_Shopping_BE/src/modules/pricing/services/price-engine.service.ts), [PricingModule](../../MMO_Shopping_BE/src/modules/pricing/pricing.module.ts), [BuffTuongTacService](../../MMO_Shopping_BE/src/modules/buff-tuong-tac/services/buff-tuong-tac.service.ts) | Tháo repository/code/rule seller nhưng giữ `joinCampaign` báo giá |
 | Giá checkout | [CommerceService](../../MMO_Shopping_BE/src/modules/commerce/services/commerce.service.ts), `checkout`, `calculateSubtotal` | Giữ nguồn giá variant và tính tiền ở server |
 | Lịch sử/schema | [migration AddChungSucSystem](../../MMO_Shopping_BE/src/database/migrations/1788600000000-AddChungSucSystem.ts), [Order](../../MMO_Shopping_BE/src/modules/commerce/entities/order.entity.ts), [ProfitRecord](../../MMO_Shopping_BE/src/modules/analytics/entities/profit-record.entity.ts) | Đối chiếu cột DB, FK và lịch sử seller trước khi xóa |
 | Analytics | [AnalyticsController](../../MMO_Shopping_BE/src/modules/analytics/controllers/analytics.controller.ts), [AnalyticsService](../../MMO_Shopping_BE/src/modules/analytics/services/analytics.service.ts) | Rà quyền API lợi nhuận, bỏ filter seller khỏi hợp đồng mới; giữ lịch sử |
@@ -106,7 +106,7 @@ Ngày lập: **23/10/2026**. Mục tiêu: đưa nghiệp vụ, API, frontend, d�
 | Tính tiền | Checkout dùng giá backend, không nhận giá/sellerCode giả; tiền dạng decimal string; idempotency không debit hai lần |
 | Tồn kho | Hai request tranh một hàng chỉ một bên mua thành công; thiếu tiền/hết hàng không gây giao trùng/số dư sai |
 | Quyền sở hữu | Khách A không đọc/sửa giỏ, ví, đơn, hàng được giao của B |
-| Dịch vụ còn giữ | Chung Sức tạo yêu cầu/snapshot giá đúng; mã mời không bị coi là mã seller; cashback referral không bị xóa |
+| Dịch vụ còn giữ | Buff tương tác (trước đây là Chung Sức) tạo yêu cầu/snapshot giá đúng; mã mời không bị coi là mã seller; cashback referral không bị xóa |
 | Dữ liệu | Migration thử, đối soát và khôi phục đạt; không đổi giá/lịch sử đơn đã mua |
 | FE | Luồng khách và admin sử dụng được trên mobile/desktop; không có request seller từ luồng đang dùng |
 

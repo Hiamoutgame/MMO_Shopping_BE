@@ -167,9 +167,9 @@ Thư mục này lưu đặc tả thiết kế API V1 cho MMO Shopping. Backend �
 | `GET`  | `/api/v1/admin/reports/summary`    | [GET_admin_reports_summary.md](system/GET_admin_reports_summary.md)       | Admin summary report     | `US-ADM-10`                                             |
 | `GET`  | `/api/v1/admin/audit-logs`         | [GET_admin_audit_logs.md](system/GET_admin_audit_logs.md)                 | Admin audit log list     | `US-ADM-03, US-ADM-04, US-ADM-05, US-ADM-07, US-ADM-09` |
 
-### chung-suc (tiếp sức mã mời)
+### buff-tuong-tac (Buff tương tác)
 
-Module bổ sung ngoài user-story V1 gốc. Response theo envelope V1. Khách gửi mã mời của mình trong game kèm số tài khoản hỗ trợ; tài khoản của Shop nhập mã đó để khách đủ lượt mời. Mỗi campaign là một sự kiện game; `targetQuantity` là số tài khoản hỗ trợ tối đa cho **mỗi mã mời**.
+Module `BuffTuongTacModule` (refactor từ `chung-suc`, giữ nguyên route `/api/v1/campaigns` để tương thích ngược). Response theo envelope V1. Khách gửi mã/yêu cầu kèm số lượng hỗ trợ; `targetQuantity` là số lượng hỗ trợ tối đa cho **mỗi yêu cầu**.
 
 Gửi mã chỉ tạo yêu cầu `PENDING` với đơn giá đã chụp từ price engine; chưa gọi tool, chưa tạo order và chưa trừ ví.
 

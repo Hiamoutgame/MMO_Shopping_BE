@@ -1,14 +1,14 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from '../../app.module';
-import { ChungSucSeedService } from './chung-suc-seed.service';
+import { BuffTuongTacSeedService } from './buff-tuong-tac-seed.service';
 
 async function bootstrap() {
   const app = await NestFactory.createApplicationContext(AppModule);
 
-  const seedService = app.get(ChungSucSeedService);
+  const seedService = app.get(BuffTuongTacSeedService);
 
   try {
-    console.log('🌱 Starting CHUNG SỨC seed...');
+    console.log('🌱 Starting Buff Tương Tác seed...');
     await seedService.seed();
     console.log('✅ Seed completed successfully!');
   } catch (error) {

@@ -20,7 +20,7 @@ import { randomId } from '../helpers/test-data';
  * | cashback  | v1/cashback/*              | JwtAuthGuard (config is public)      |
  * | system    | v1/admin/dashboard, ...    | JwtAuthGuard + ADMIN                 |
  * | seasons   | v1/seasons                 | RolesGuard only on mutations         |
- * | chung-suc | v1/campaigns               | public reads; JWT join; ADMIN writes |
+ * | buff-tuong-tac | v1/campaigns          | public reads; JWT join; ADMIN writes |
  * | pricing   | v1/pricing/calculate       | NONE                                 |
  * | packages  | v1/packages                | NONE                                 |
  * | sellers   | v1/sellers                 | NONE                                 |

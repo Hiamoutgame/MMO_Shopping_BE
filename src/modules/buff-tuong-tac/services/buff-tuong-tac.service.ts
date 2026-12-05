@@ -10,8 +10,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Not, Repository } from 'typeorm';
 import { CryptoService } from '../../../common/crypto/crypto.service';
 import { formatMoney, money } from '../../../common/utils/money';
-import { ChungSucCampaign } from '../entities/chung-suc-campaign.entity';
-import { ChungSucParticipant } from '../entities/chung-suc-participant.entity';
+import { BuffCampaign } from '../entities/buff-campaign.entity';
+import { BuffParticipant } from '../entities/buff-participant.entity';
 import { Product } from '../../catalog/entities/product.entity';
 import { PriceEngineService } from '../../pricing/services/price-engine.service';
 import { CampaignStatus } from '../enums/campaign-status.enum';
@@ -82,21 +82,21 @@ export interface CampaignParticipantView extends ParticipantView {
 }
 
 @Injectable()
-export class ChungSucService {
-  private readonly logger = new Logger(ChungSucService.name);
+export class BuffTuongTacService {
+  private readonly logger = new Logger(BuffTuongTacService.name);
 
   constructor(
-    @InjectRepository(ChungSucCampaign)
-    private campaignRepo: Repository<ChungSucCampaign>,
-    @InjectRepository(ChungSucParticipant)
-    private participantRepo: Repository<ChungSucParticipant>,
+    @InjectRepository(BuffCampaign)
+    private campaignRepo: Repository<BuffCampaign>,
+    @InjectRepository(BuffParticipant)
+    private participantRepo: Repository<BuffParticipant>,
     @InjectRepository(Product)
     private productRepo: Repository<Product>,
     private priceEngine: PriceEngineService,
     private cryptoService: CryptoService,
   ) {}
 
-  async createCampaign(dto: CreateCampaignDto): Promise<ChungSucCampaign> {
+  async createCampaign(dto: CreateCampaignDto): Promise<BuffCampaign> {
     const startTime = new Date(dto.startTime);
     const endTime = new Date(dto.endTime);
 
@@ -142,14 +142,14 @@ export class ChungSucService {
     return this.campaignRepo.save(campaign);
   }
 
-  async findAll(): Promise<ChungSucCampaign[]> {
+  async findAll(): Promise<BuffCampaign[]> {
     return this.campaignRepo.find({
       relations: { product: true, season: true },
       order: { startTime: 'DESC' },
     });
   }
 
-  async findActive(): Promise<ChungSucCampaign[]> {
+  async findActive(): Promise<BuffCampaign[]> {
     const now = new Date();
     return this.campaignRepo
       .createQueryBuilder('campaign')
@@ -162,7 +162,7 @@ export class ChungSucService {
       .getMany();
   }
 
-  async findById(id: string): Promise<ChungSucCampaign> {
+  async findById(id: string): Promise<BuffCampaign> {
     const campaign = await this.campaignRepo.findOne({
       where: { id },
       relations: { product: true, season: true },
@@ -175,7 +175,7 @@ export class ChungSucService {
     return campaign;
   }
 
-  async findBySlug(slug: string): Promise<ChungSucCampaign> {
+  async findBySlug(slug: string): Promise<BuffCampaign> {
     const campaign = await this.campaignRepo.findOne({
       where: { slug },
       relations: { product: true, season: true },
@@ -191,7 +191,7 @@ export class ChungSucService {
   async updateCampaign(
     id: string,
     dto: UpdateCampaignDto,
-  ): Promise<ChungSucCampaign> {
+  ): Promise<BuffCampaign> {
     const campaign = await this.findById(id);
 
     const startTime = dto.startTime
@@ -404,7 +404,7 @@ export class ChungSucService {
   }
 
   private statusHistory(
-    participant: ChungSucParticipant,
+    participant: BuffParticipant,
   ): StatusHistoryEntry[] {
     const history: unknown = participant.metadata?.statusHistory;
     return Array.isArray(history) ? (history as StatusHistoryEntry[]) : [];
@@ -435,7 +435,7 @@ export class ChungSucService {
   }
 
   async getCampaignProgress(campaignId: string): Promise<{
-    campaign: ChungSucCampaign;
+    campaign: BuffCampaign;
     participantCount: number;
     totalQuantity: number;
   }> {
@@ -485,7 +485,7 @@ export class ChungSucService {
     );
   }
 
-  private toParticipantView(participant: ChungSucParticipant): ParticipantView {
+  private toParticipantView(participant: BuffParticipant): ParticipantView {
     const code = this.cryptoService.decryptJson<string>(
       participant.encryptedCode,
     );
@@ -506,7 +506,7 @@ export class ChungSucService {
   }
 
   private assertTransition(
-    campaign: ChungSucCampaign,
+    campaign: BuffCampaign,
     action: LifecycleAction,
   ): void {
     if (!ALLOWED_FROM[action].includes(campaign.status)) {
@@ -516,7 +516,7 @@ export class ChungSucService {
     }
   }
 
-  async activateCampaign(id: string): Promise<ChungSucCampaign> {
+  async activateCampaign(id: string): Promise<BuffCampaign> {
     const campaign = await this.findById(id);
     this.assertTransition(campaign, 'activate');
     const now = new Date();
@@ -534,21 +534,21 @@ export class ChungSucService {
     return this.campaignRepo.save(campaign);
   }
 
-  async pauseCampaign(id: string): Promise<ChungSucCampaign> {
+  async pauseCampaign(id: string): Promise<BuffCampaign> {
     const campaign = await this.findById(id);
     this.assertTransition(campaign, 'pause');
     campaign.status = CampaignStatus.PAUSED;
     return this.campaignRepo.save(campaign);
   }
 
-  async endCampaign(id: string): Promise<ChungSucCampaign> {
+  async endCampaign(id: string): Promise<BuffCampaign> {
     const campaign = await this.findById(id);
     this.assertTransition(campaign, 'end');
     campaign.status = CampaignStatus.ENDED;
     return this.campaignRepo.save(campaign);
   }
 
-  async closeCampaign(id: string): Promise<ChungSucCampaign> {
+  async closeCampaign(id: string): Promise<BuffCampaign> {
     const campaign = await this.findById(id);
     this.assertTransition(campaign, 'close');
     campaign.status = CampaignStatus.CLOSED;

@@ -66,7 +66,7 @@ Script seed hỗ trợ cả `DATABASE_URL` và `DB_*`.
   chạy migration và kiểm tra API, dependency migration, user runtime.
 - `playwright.yml`: push/PR vào `main` hoặc `master`, gọi `e2e.yml`.
 - `e2e.yml`: reusable và chạy tay; PostgreSQL tạm, migration, seed admin,
-  seed CHUNG SUC rồi Playwright API tests. Không tải trình duyệt vì tests dùng HTTP.
+  seed Buff Tương Tác rồi Playwright API tests. Không tải trình duyệt vì tests dùng HTTP.
 - `dependabot.yml`: cập nhật npm, Actions và Docker hằng tuần.
 
 CI dọn volume database tạm sau khi kiểm tra. E2E tự động không cần secrets

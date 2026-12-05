@@ -30,7 +30,7 @@
     "typeorm:migration:revert:prod": "npm run typeorm:prod -- migration:revert -d dist/database/data-source.js",
     "seed:admin": "node scripts/seed-admin.js",
     "seed:roles": "node scripts/seed-roles.js",
-    "seed:chung-suc": "ts-node -r tsconfig-paths/register src/database/seeds/run-seed.ts"
+    "seed:buff-tuong-tac": "ts-node -r tsconfig-paths/register src/database/seeds/run-seed.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.0",

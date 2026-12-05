@@ -68,8 +68,8 @@ jobs:
         run: npm run typeorm:migration:run
       - name: Seed admin
         run: npm run seed:admin
-      - name: Seed CHUNG SUC data
-        run: npm run seed:chung-suc
+      - name: Seed Buff Tuong Tac data
+        run: npm run seed:buff-tuong-tac
       - name: Run Playwright API tests
         run: npx playwright test
       - name: Upload Playwright report

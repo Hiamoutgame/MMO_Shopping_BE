@@ -1,7 +1,7 @@
 import { Controller, Post, Body, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
-import { CalculatePriceDto } from '../../../common/dto/chung-suc.dto';
+import { CalculatePriceDto } from '../../../common/dto/buff-tuong-tac.dto';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { createApiResponse } from '../../../common/utils/api-response';
 import { PriceEngineService } from '../services/price-engine.service';

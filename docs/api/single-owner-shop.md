@@ -15,10 +15,10 @@ Base URL `/api/v1`: [main.ts](../../MMO_Shopping_BE/src/main.ts), `bootstrap`, �
 | Cá nhân | `/cart`, `/checkout`, `/orders`, `/wallet` | Account đăng nhập, dữ liệu của chính mình | Khách mua hàng; admin thử mua cũng dùng dữ liệu của mình |
 | Quản trị shop | `/admin/products`, `/admin/inventory-items`, `/admin/orders`, `/admin/accounts` | `ADMIN` | Chủ shop vận hành hàng, kho, đơn, khách |
 | Campaign hiện tại | `POST /campaigns`, `PATCH /campaigns/:id` | `ADMIN` | Hiện chưa có prefix `/admin` nhưng có kiểm tra quyền |
-| Chung Sức cá nhân | `POST /campaigns/:id/join`, `GET /campaigns/requests/me` | Account đăng nhập, đúng chủ sở hữu | Gửi/xem yêu cầu tiếp sức, không phải đăng ký seller |
+| Buff tương tác cá nhân | `POST /campaigns/:id/join`, `GET /campaigns/requests/me` | Account đăng nhập, đúng chủ sở hữu | Gửi/xem yêu cầu buff tương tác (kế thừa route `/campaigns` từ module Chung Sức cũ), không phải đăng ký seller |
 | Tích hợp | `/cashback/*`, callback thanh toán/tool | Theo từng hợp đồng | Tích hợp riêng; không sinh seller nội bộ |
 
-Các hàng trên là nhóm ví dụ, không phải danh sách đầy đủ. Xem [mục lục API](README) cho các đặc tả cốt lõi. Campaign được đối chiếu tại [ChungSucController](../../MMO_Shopping_BE/src/modules/chung-suc/controllers/chung-suc.controller.ts); không đổi URL campaign chỉ để chuẩn hóa hình thức trong đợt bỏ seller.
+Các hàng trên là nhóm ví dụ, không phải danh sách đầy đủ. Xem [mục lục API](README) cho các đặc tả cốt lõi. Campaign được đối chiếu tại [BuffTuongTacController](../../MMO_Shopping_BE/src/modules/buff-tuong-tac/controllers/buff-tuong-tac.controller.ts); giữ nguyên URL `/v1/campaigns` để tương thích ngược.
 
 ## 2. Hiện trạng khi rà soát ban đầu, trước bước tạm ngừng
 
@@ -27,11 +27,11 @@ Các hàng trên là nhóm ví dụ, không phải danh sách đầy đủ. Xem 
 | Backend vẫn nạp `SellersModule`, `PricingModule`, `SeedModule` | [AppModule](../../MMO_Shopping_BE/src/app.module.ts), `imports` | Ngừng API seller trước, tháo phụ thuộc sau |
 | Controller seller không có `UseGuards`/`Roles`; bootstrap/AppModule đã kiểm tra không đăng ký global guard | [SellersController](../../MMO_Shopping_BE/src/modules/sellers/controllers/sellers.controller.ts), [main.ts](../../MMO_Shopping_BE/src/main.ts), [AppModule](../../MMO_Shopping_BE/src/app.module.ts) | Ưu tiên chặn API seller khi triển khai; chưa kết luận khả năng truy cập từ internet hay cấu hình proxy |
 | Seller trả entity/array trực tiếp | `SellersController`, kiểu trả về các hàm | Không coi là envelope chuẩn hoặc tiếp tục nối FE |
-| Seed tạo role/account seller và giá `SELLER` | [seed-roles.js](../../MMO_Shopping_BE/scripts/seed-roles.js), [ChungSucSeedService](../../MMO_Shopping_BE/src/database/seeds/chung-suc-seed.service.ts), `seed` | Sửa seed trước khi khởi tạo dữ liệu mới |
+| Seed tạo role/account seller và giá `SELLER` | [seed-roles.js](../../MMO_Shopping_BE/scripts/seed-roles.js), [BuffTuongTacSeedService](../../MMO_Shopping_BE/src/database/seeds/buff-tuong-tac-seed.service.ts), `seed` | Sửa seed trước khi khởi tạo dữ liệu mới |
 | Admin tạo/sửa account có thể tự tạo role từ chuỗi `roleCode` | [AccountService](../../MMO_Shopping_BE/src/modules/identity/services/account.service.ts), `create`, `update`; [CreateAccountDto](../../MMO_Shopping_BE/src/modules/identity/dto/create-account.dto.ts) | Hợp đồng đích chỉ nhận `USER`/`ADMIN`, code chưa enforce |
 | Price Engine tính theo product/base price, account role, mã seller tùy chọn; route calculate nhận `accountId` từ body | [PricingController](../../MMO_Shopping_BE/src/modules/pricing/controllers/pricing.controller.ts), `calculatePrice`; [PriceEngineService](../../MMO_Shopping_BE/src/modules/pricing/services/price-engine.service.ts), `calculatePrice` | Bỏ nhánh seller; nếu giữ API báo giá thì xác thực và lấy account từ token |
 | Checkout dùng giá variant, chưa dùng Price Engine | [CommerceService](../../MMO_Shopping_BE/src/modules/commerce/services/commerce.service.ts), `checkout`, `calculateSubtotal` | Không giả định bỏ seller sẽ tự hợp nhất hai hệ thống giá |
-| Chung Sức vẫn cần Price Engine | [ChungSucService](../../MMO_Shopping_BE/src/modules/chung-suc/services/chung-suc.service.ts), `joinCampaign` | Giữ báo giá và snapshot Chung Sức khi tháo seller |
+| Buff tương tác vẫn cần Price Engine | [BuffTuongTacService](../../MMO_Shopping_BE/src/modules/buff-tuong-tac/services/buff-tuong-tac.service.ts), `joinCampaign` | Giữ báo giá và snapshot Buff tương tác khi tháo seller |
 | FE cũ `services/api.ts` gọi `/sellers/profile/...`, khác backend `/v1/sellers/profiles/...`; trang seller còn gọi các hàm service không có | [services/api.ts](../../MMO_Shopping_FE/src/services/api.ts), `sellersAPI`; [SellerDashboardPage](../../MMO_Shopping_FE/src/pages/seller/SellerDashboardPage.tsx) | Dọn phần seller không được router dùng, không sửa nó thành luồng mới |
 | FE có cả client cũ và client trong `common/apis` | [services/api.ts](../../MMO_Shopping_FE/src/services/api.ts), [httpClient.ts](../../MMO_Shopping_FE/src/common/apis/httpClient.ts) | Rà consumer trước khi dọn; dùng client chuẩn cho luồng duy trì |
 
@@ -95,7 +95,7 @@ Không thêm `sellerId`/`shopId` hoặc bộ lọc “kho seller”. Nếu cần
 ### Checkout, giá và tiền
 
 - Giữ `POST /checkout` với `cartId?`, `voucherCode?`, `Idempotency-Key`. Account lấy từ token; backend tính tiền từ dữ liệu thật. Không nhận giá cuối hoặc `sellerId`/`sellerCode` từ client.
-- Giá bán hàng số tiếp tục từ variant; bỏ seller khỏi Price Engine cần giữ giá Chung Sức và các ưu đãi không liên quan, có kiểm thử trước/sau.
+- Giá bán hàng số tiếp tục từ variant; bỏ seller khỏi Price Engine cần giữ giá Buff tương tác và các ưu đãi không liên quan, có kiểm thử trước/sau.
 - Quyền admin dùng để vận hành, không phải hạng khách hàng giảm giá. Nếu admin thử mua, áp chính sách khách hàng `USER` trong luồng tính giá đích.
 - Ledger ví khách là sổ cộng/trừ tiền, không phải cơ chế chia doanh thu/chi trả seller. Không thêm bước thanh toán hoa hồng trong checkout.
 - Idempotency là chống tạo kết quả/trừ tiền hai lần khi gửi lại request. Giữ quy tắc tiền, tồn kho, hoàn tiền và bảo hành trong đặc tả hiện có.
@@ -111,6 +111,6 @@ Giữ cashback, mã mời game, voucher và công cụ bên ngoài theo nghiệp
 3. `roleCode: SELLER` và chuỗi tùy ý bị từ chối ở tạo/sửa account; đăng ký công khai không nâng quyền.
 4. Khách A không đọc đơn/ví/giỏ của B; cùng `Idempotency-Key` không mua hai lần.
 5. Hai khách tranh một hàng không được giao trùng; thiếu tiền/hết hàng không để lại debit/đơn dở dang.
-6. Chung Sức vẫn chụp đúng giá yêu cầu; cashback referrals vẫn dùng đúng connection của account.
+6. Buff tương tác vẫn chụp đúng giá yêu cầu; cashback referrals vẫn dùng đúng connection của account.
 
 Đây là bộ tiêu chí tổng thể; các mục đã kiểm tra trong đợt tạm ngừng được ghi ở [bản thay đổi](../changes/seller-role-disabled-2026-10-23.md), không đồng nghĩa mọi tiêu chí DB/provider thật đã đạt. Xem [plan](../plan/single-owner-shop.md) để biết phụ thuộc và thứ tự thực hiện.

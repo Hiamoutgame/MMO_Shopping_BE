@@ -35,6 +35,9 @@
 | `US-USR-17` | Xem kết quả mã tiếp sức           | API trả trạng thái tổng và `results: boolean[]`; all true = `SUCCESS`, all false = `FAILED`, mixed = `PARTIAL_SUCCESS`.                         |
 | `US-USR-18` | Nhắn tin hỗ trợ admin             | V1 dùng ticket conversation qua REST polling, chưa cần WebSocket.                                                                               |
 | `US-USR-19` | Yêu cầu bảo hành                  | Claim gắn với order item và inventory item đã bán, trong hạn bảo hành snapshot.                                                                 |
+| `US-USR-20` | Gửi yêu cầu nạp thủ công | Dự kiến (005 US6): khách gửi số tiền, ghi chú, chứng từ; yêu cầu `PENDING` chưa đổi ví cho đến khi admin duyệt; tối đa 3 yêu cầu `PENDING`. |
+| `US-USR-21` | Affiliate riêng của shop | Dự kiến (005 US12): lấy link giới thiệu, nhận hoa hồng theo tiền nạp của người được giới thiệu, gửi yêu cầu rút. Tách khỏi Hoàn Phí 247. |
+| `US-USR-22` | Xem nội dung công khai | Dự kiến (005 US4, US11, US14): đọc banner, chính sách, FAQ, blog `PUBLISHED`; xem giá quy đổi tham khảo, ví và đơn vẫn `VND`. |
 
 ---
 
@@ -42,18 +45,32 @@
 
 | Mã          | User Story                   | Chi tiết / tiêu chí chấp nhận                                                                |
 | :---------- | :--------------------------- | :------------------------------------------------------------------------------------------- |
-| `US-ADM-01` | Quản lý sản phẩm             | CRUD product, category, variant, trạng thái bán và chính sách bảo hành.                      |
-| `US-ADM-02` | Quản lý kho hàng số của shop | Chủ shop dùng quyền ADMIN nhập/quản lý kho chung; payload lưu mã hóa, không log dữ liệu nhạy cảm; không cần hồ sơ SELLER. |
-| `US-ADM-03` | Quản lý người dùng           | CRUD/suspend account, role đích chỉ USER/ADMIN; không tự tạo role lạ, không làm mất admin hoạt động cuối cùng, không đọc/ghi mật khẩu thô. |
+| `US-ADM-01` | Quản lý sản phẩm             | CRUD product, category, variant, trạng thái bán và chính sách bảo hành. Dự kiến (005): biến thể có `costPrice`, sản phẩm có giới hạn mua tối thiểu/tối đa và thứ tự bán. |
+| `US-ADM-02` | Quản lý kho hàng số của shop | Chủ shop dùng quyền ADMIN nhập/quản lý kho chung; payload lưu mã hóa, không log dữ liệu nhạy cảm; không cần hồ sơ SELLER. Dự kiến (005): xóa/chuyển/xuất hàng loạt, xem `US-ADM-19`. |
+| `US-ADM-03` | Quản lý người dùng           | CRUD/suspend account, role đích chỉ USER/ADMIN; không tự tạo role lạ, không làm mất admin hoạt động cuối cùng, không đọc/ghi mật khẩu thô. Dự kiến (005 US5): list có số dư, tổng đã nạp, lần hoạt động gần nhất; thu hồi mọi phiên của một thành viên. |
 | `US-ADM-04` | Quản lý đơn hàng             | Xem, xử lý, cập nhật trạng thái đơn hàng, hỗ trợ hoàn tiền theo ledger.                      |
 | `US-ADM-05` | Quản lý giao dịch            | Xem payment transaction và wallet ledger; mọi thay đổi tiền phải có idempotency/audit.       |
 | `US-ADM-06` | Quản lý request mã tiếp sức  | Xem request, trạng thái dispatch từng tool, retry dispatch lỗi, không tạo sẵn danh mục code. |
 | `US-ADM-07` | Quản lý endpoint tools       | CRUD nhiều endpoint tools, test kết nối, rotate secret; domain/secret là cấu hình của Shop.  |
 | `US-ADM-08` | Quản lý ticket hỗ trợ        | Xem, trả lời, đóng/mở ticket.                                                                |
 | `US-ADM-09` | Quản lý bảo hành             | Duyệt/từ chối claim, gán inventory thay thế nếu duyệt.                                       |
-| `US-ADM-10` | Xem báo cáo thống kê         | Doanh thu đơn đã thanh toán, số đơn, user, tồn kho, lượt xem, request mã tiếp sức.           |
-| `US-ADM-11` | Xem thông tin chung hệ thống | Dashboard tổng quan từ read model/query, không nhất thiết cần entity riêng.                  |
+| `US-ADM-10` | Xem báo cáo thống kê         | Doanh thu đơn đã thanh toán, số đơn, user, tồn kho, lượt xem, request mã tiếp sức. Dự kiến (005 US10): top sản phẩm bán chạy, trạng thái job nền. |
+| `US-ADM-11` | Xem thông tin chung hệ thống | Dashboard tổng quan từ read model/query, không nhất thiết cần entity riêng. Dự kiến (005 US1): thêm giá vốn và lợi nhuận theo 4 mốc thời gian.                  |
 | `US-ADM-12` | Đăng xuất                    | Thu hồi auth session của admin.                                                              |
+| `US-ADM-13` | Điều chỉnh số dư thủ công | Dự kiến (005 US2): cộng/trừ ví kèm `reason` bắt buộc và `Idempotency-Key`; ghi ledger `ADMIN_ADJUSTMENT` và audit; không âm số dư. |
+| `US-ADM-14` | Nhật ký hoạt động người dùng | Dự kiến (005 US3): xem log đăng nhập, mua, nạp, đổi mật khẩu kèm IP, thiết bị; lọc và phân trang; chỉ ghi thêm. |
+| `US-ADM-15` | Cài đặt hệ thống | Dự kiến (005 US4): SEO/liên hệ, bảo trì, cooldown mua, VAT, tự hoàn tiền khi lỗi tích hợp, banner, chính sách/FAQ, SMTP, Telegram; secret chỉ ghi. |
+| `US-ADM-16` | Duyệt nạp thủ công và bật/tắt phương thức nạp | Dự kiến (005 US6): duyệt/từ chối yêu cầu nạp thủ công idempotent, cấu hình hướng dẫn nạp, bật/tắt `SEPAY`/`MANUAL`. |
+| `US-ADM-17` | Chặn IP và chống brute force | Dự kiến (005 US7): chặn/gỡ IP, tự khoá IP và tài khoản khi đăng nhập/OTP sai quá ngưỡng. |
+| `US-ADM-18` | Khuyến mãi nạp tiền | Dự kiến (005 US8): mốc nạp từ X cộng thêm Y%; tiền thưởng là dòng ledger riêng `DEPOSIT_BONUS`. |
+| `US-ADM-19` | Kho hàng loạt, giới hạn mua, ưu tiên bán, xuất file | Dự kiến (005 US9): bulk delete/move tối đa 500 item `AVAILABLE`, xuất kho `.txt`/`.csv` che payload mặc định, xuất danh sách sản phẩm. |
+| `US-ADM-20` | Báo cáo bán chạy và trạng thái job nền | Dự kiến (005 US10): top sản phẩm theo kỳ, danh sách job với lần chạy gần nhất. |
+| `US-ADM-21` | Quản lý blog | Dự kiến (005 US11): CRUD bài viết và chuyên mục, bài `DRAFT` không lộ ra công khai. |
+| `US-ADM-22` | Quản lý affiliate | Dự kiến (005 US12): cấu hình tỉ lệ, theo dõi click/hoa hồng, duyệt/từ chối yêu cầu rút. |
+| `US-ADM-23` | Email campaign | Dự kiến (005 US13): soạn chiến dịch, gửi bất đồng bộ qua hàng đợi, theo dõi tiến trình. |
+| `US-ADM-24` | Ngôn ngữ, tiền tệ hiển thị, giao diện thương hiệu | Dự kiến (005 US14): cấu hình `Currency`, `Language`, logo/favicon/banner; chỉ hiển thị, ví vẫn `VND`. |
+
+> **Dự kiến theo [spec 005](../../005-admin-panel/spec.md) (05/12/2026):** `US-USR-20..22` và `US-ADM-13..24` chưa triển khai; role vẫn chỉ `USER`/`ADMIN`. Hợp đồng endpoint: [api-admin-panel](../../005-admin-panel/contracts/api-admin-panel.md).
 
 ---
 
@@ -69,3 +86,4 @@
 | Mã tiếp sức/tools      | `SupportCodeRequest`, `SupportDispatch`, `IntegrationEndpoint`, `OutboxEvent` |
 | Hỗ trợ/bảo hành        | `SupportTicket`, `SupportMessage`, `WarrantyClaim`                            |
 | Admin/system           | `SystemSetting`, `AdminAuditLog`                                              |
+| Admin panel (005, dự kiến) | `UserActivityLog`, `ManualDepositRequest`, `BlockedIp`, `DepositPromotionTier`, `JobStatus`, `BlogPost`, `BlogCategory`, `AffiliateLink`, `AffiliateClick`, `AffiliateCommission`, `AffiliateWithdrawal`, `EmailCampaign`, `EmailQueueItem`, `Currency`, `Language`; trường mới `ProductVariant.costPrice`, `OrderItem.unitCost` |

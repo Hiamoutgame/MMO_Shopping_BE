@@ -58,4 +58,19 @@ Các quy tắc dưới đây áp dụng khi sửa nghiệp vụ backend, fronten
 - **BIZ-28:** Không ghi “đã sửa”, “đã chạy”, “đã bảo đảm” nếu chỉ mới có docs hoặc test chưa chạy. Luôn dẫn file/hàm làm bằng chứng cho phát biểu về code.
 - **BIZ-29:** Giữ rule kỹ thuật về schema, helper, cấu trúc và frontend hiện có; “cyber marketplace” trong design chỉ là tên phong cách giao diện, không xác định mô hình nhiều người bán.
 
+## 6. Quy tắc bổ sung theo spec 005 (dự kiến)
+
+Nguồn: [spec 005](../../005-admin-panel/spec.md). Các quy tắc này chưa triển khai; vai trò vẫn chỉ `USER` và `ADMIN` (BIZ-02 không đổi).
+
+| Mã | Quy tắc | Vì sao / cách kiểm tra |
+| --- | --- | --- |
+| BIZ-30 | Điều chỉnh số dư thủ công bắt buộc `reason` (5 đến 500 ký tự) và `Idempotency-Key`, ghi đúng một dòng ledger `ADMIN_ADJUSTMENT` kèm `adminId` và một audit; không làm số dư âm; không sửa/xoá ledger, sửa sai bằng điều chỉnh ngược chiều | Cụ thể hoá BIZ-16; test gửi lặp key và trừ đồng thời |
+| BIZ-31 | Tiền thưởng khuyến mãi nạp là dòng ledger riêng `DEPOSIT_BONUS` tham chiếu giao dịch nạp, cùng transaction, idempotent theo giao dịch gốc | Callback lặp không thưởng lần hai; nạp có mốc tạo đúng 2 dòng ledger |
+| BIZ-32 | Duyệt nạp thủ công chỉ cộng ví một lần, idempotent theo key và id yêu cầu; yêu cầu đã xử lý trả `409` | Hai admin duyệt cùng lúc chỉ một thành công |
+| BIZ-33 | Affiliate của shop tách hoàn toàn khỏi Hoàn Phí 247: không dùng chung route, bảng, mã hay ledger với `cashback/*` | Kiểm tra affiliate không đọc/ghi `CashbackConnection` |
+| BIZ-34 | Lợi nhuận tính từ snapshot `OrderItem.unitCost` lúc mua; đổi `costPrice` sau không đổi đơn cũ; thiếu giá vốn coi là `0` và đánh dấu `costMissing` | Kết hợp BIZ-12; test sửa giá vốn sau khi mua |
+| BIZ-35 | Xuất kho mặc định che payload; chỉ `includePayload=true` mới trả payload thật và phải ghi audit (ai, số lượng, bộ lọc, không ghi nội dung). Thao tác kho hàng loạt không bao giờ chạm item `SOLD` | Kết hợp BIZ-09, BIZ-10 |
+| BIZ-36 | Secret cài đặt (`smtp.password`, `telegram.botToken`) chỉ ghi, mã hoá khi lưu, response chỉ trả `...Configured`, audit che. Bảo trì không chặn `/admin/*`, đăng nhập và webhook thanh toán | Không mất tiền khách khi bật bảo trì |
+| BIZ-37 | Tiền tệ/ngôn ngữ chỉ để hiển thị; ví, ledger, checkout, đơn luôn `VND` | Cập nhật `Currency` không đổi số tiền lưu |
+
 Khi review thay đổi, dùng các mã `BIZ-*` để chỉ rõ quy tắc liên quan và dẫn kết quả kiểm thử. **Review** là đọc/kiểm tra thay đổi trước khi đưa vào sử dụng; không cần đưa toàn bộ bảng quy tắc vào giao diện dành cho khách.

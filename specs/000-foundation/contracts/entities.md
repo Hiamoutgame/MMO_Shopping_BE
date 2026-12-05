@@ -198,3 +198,45 @@ erDiagram
 - Mã tiếp sức trả được `boolean[]` nhưng vẫn có `SupportDispatch` để audit/retry.
 - Wallet và inventory không âm/không bán trùng trong test concurrency.
 - Secret không xuất hiện trong log/response mặc định.
+
+## 9. Dự Kiến Theo Spec 005 (Planned)
+
+> Nguồn: [spec 005](../../005-admin-panel/spec.md) mục Key Entities (05/12/2026). Mọi mục dưới đây là **planned**, chưa có migration hay entity code. Khi triển khai phải qua migration mới (BIZ-22). Role vẫn chỉ `USER`/`ADMIN`.
+
+### 9.1 Entity mới
+
+| Module | Entity | Mục đích | Story |
+| :-- | :-- | :-- | :-- |
+| `system` | `UserActivityLog` | Nhật ký hoạt động khách: `accountId`, `action`, `ipAddress`, `userAgent`, `refType`, `refId`; chỉ ghi thêm. | US3 |
+| `finance` | `ManualDepositRequest` | Yêu cầu nạp thủ công: `accountId`, `amount`, `note`, `proofUrl`, `status`, `reviewedBy`, `reviewReason`, `ledgerId`. | US6 |
+| `finance` (`SystemSetting` nhóm `payment`) | Không có bảng riêng | Bật/tắt, `minAmount`, `maxAmount`, hướng dẫn cho `SEPAY` và `MANUAL`, lưu trong `SystemSetting`. | US6 |
+| `finance` | `DepositPromotionTier` | Mốc nạp `minAmount` và `bonusPercent`, `active`. | US8 |
+| `system` | `BlockedIp` | IP, `reason`, `attempts`, hạn chặn, `source` `MANUAL`/`AUTO`. | US7 |
+| `system` | `JobStatus` | Tên job nền, lần chạy cuối, kết quả, lỗi đã che. | US10 |
+| `blog` | `BlogPost`, `BlogCategory` | Bài viết và chuyên mục, `slug` duy nhất, `status` `DRAFT`/`PUBLISHED`. | US11 |
+| `affiliate` | `AffiliateLink`, `AffiliateClick`, `AffiliateCommission`, `AffiliateWithdrawal` | Chương trình giới thiệu riêng của shop; `AffiliateCommission` là sổ hoa hồng (trước, đổi, sau, lý do). Không dùng chung bảng với `CashbackConnection`. | US12 |
+| `email-campaign` | `EmailCampaign`, `EmailQueueItem` | Chiến dịch và hàng đợi thư; trạng thái `DRAFT`, `RUNNING`, `COMPLETED`, `FAILED`. | US13 |
+| `system` | `Currency`, `Language` | Cấu hình hiển thị; ví, ledger, checkout luôn `VND`. | US14 |
+
+### 9.2 Trường và giá trị mới trên entity hiện có
+
+| Entity | Thay đổi (planned) |
+| :-- | :-- |
+| `ProductVariant` | `costPrice numeric(19,4) >= 0`, mặc định `0` (nơi lưu chốt ở Open Questions 1 của spec 005). |
+| `OrderItem` | `unitCost`: snapshot giá vốn lúc mua; sửa `costPrice` sau không đổi đơn cũ. |
+| `Product` | `minPurchaseQty >= 1`, `maxPurchaseQty >= minPurchaseQty`, `sellOrder` `OLDEST_FIRST` (mặc định) hoặc `NEWEST_FIRST`. |
+| `WalletTransaction` | Loại/purpose mới: `ADMIN_ADJUSTMENT` (kèm `reason`, `adminId`), `MANUAL_DEPOSIT`, `DEPOSIT_BONUS`, tuỳ chọn `AFFILIATE_PAYOUT`. |
+| `SystemSetting` | Thêm nhóm `general`, `maintenance`, `purchase`, `tax`, `notice`, `content`, `smtp`, `telegram`, `security`, `affiliate`, `branding`, `payment`; secret mã hoá, chỉ ghi. |
+| `AdminAuditLog` | Ghi thêm các thao tác ghi mới của admin, diff đã che secret. |
+
+### 9.3 Ràng buộc dự kiến
+
+| Bảng | Ràng buộc |
+| :-- | :-- |
+| `manual_deposit_requests` | Một yêu cầu chỉ chuyển trạng thái một lần; duyệt idempotent theo `Idempotency-Key` và theo id yêu cầu. |
+| `deposit_promotion_tiers` | `min_amount > 0`, `bonus_percent` trong `(0, 100]`, `min_amount` unique. |
+| `blocked_ips` | `ip` unique đang hiệu lực, định dạng IP hợp lệ. |
+| `blog_posts` | `slug` unique; xoá chuyên mục còn bài bị từ chối. |
+| `currencies` | `code` unique, `rate_to_vnd > 0`, tối đa một `is_default`. |
+| `user_activity_logs` | Index `(account_id, created_at)`; không có API sửa/xoá. |
+| `affiliate_commissions` | Idempotent theo giao dịch nạp gốc; hoa hồng khả dụng không âm. |

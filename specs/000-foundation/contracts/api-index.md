@@ -226,6 +226,36 @@ Trạng thái yêu cầu: `PENDING`, `CHECKING`, `PROCESSING`, `SUCCESS`, `PARTI
 
 Provider error được chuẩn hóa về envelope V1. Riêng provider `401` trả `409 CASHBACK_REAUTH_REQUIRED`, không dùng `401` để tránh kích hoạt refresh JWT MMO.
 
+### admin-panel (Planned 005)
+
+Planned (005): chưa triển khai. Đặc tả: [spec 005](../../005-admin-panel/spec.md). Hợp đồng chi tiết: [api-admin-panel](../../005-admin-panel/contracts/api-admin-panel.md). Mọi route admin nằm dưới `/api/v1/admin/...` và qua guard `ADMIN` (guest `401`, `USER` `403`). Tiền là decimal string, ghi tiền cần `Idempotency-Key`.
+
+| Method | URL | Mô tả | Story |
+| :-- | :-- | :-- | :-- |
+| `GET` | `/api/v1/admin/dashboard/overview` | Mở rộng: thêm `cost`, `profit`, `costMissing` theo 4 mốc (hiện đã có endpoint) | US1 |
+| `POST` | `/api/v1/admin/accounts/:id/balance-adjustments` | Cộng/trừ số dư kèm `reason`, `Idempotency-Key` | US2 |
+| `GET` | `/api/v1/admin/activity-logs` | Nhật ký hoạt động khách, lọc `accountId`, `action`, `ip`, `from`, `to` | US3 |
+| `GET/PUT` | `/api/v1/admin/settings/{group}` | Cài đặt hệ thống theo nhóm; secret chỉ ghi | US4 |
+| `GET` | `/api/v1/admin/accounts` | Mở rộng: `walletBalance`, `totalDeposited`, `status`, `lastActiveAt`, lọc `status`, từ khoá | US5 |
+| `POST` | `/api/v1/admin/accounts/:id/revoke-sessions` | Thu hồi mọi phiên của tài khoản | US5 |
+| `POST` | `/api/v1/deposits/manual` | Khách gửi yêu cầu nạp thủ công | US6 |
+| `GET` | `/api/v1/deposits/config` | Mở rộng: phản ánh phương thức bật/tắt và hướng dẫn (hiện đã có endpoint) | US6 |
+| `GET` | `/api/v1/admin/manual-deposits` | Danh sách yêu cầu nạp thủ công | US6 |
+| `POST` | `/api/v1/admin/manual-deposits/:id/approve` | Duyệt, cộng ví, idempotent | US6 |
+| `POST` | `/api/v1/admin/manual-deposits/:id/reject` | Từ chối, bắt buộc `reason` | US6 |
+| `GET/POST/DELETE` | `/api/v1/admin/blocked-ips` | Thêm, liệt kê, gỡ IP (đơn và hàng loạt) | US7 |
+| `GET/POST/PATCH/DELETE` | `/api/v1/admin/deposit-promotions` | CRUD mốc khuyến mãi nạp | US8 |
+| `POST` | `/api/v1/admin/inventory-items/bulk-delete` | Xoá mềm hàng loạt item `AVAILABLE` (tối đa 500) | US9 |
+| `POST` | `/api/v1/admin/inventory-items/bulk-move` | Chuyển item `AVAILABLE` sang biến thể khác | US9 |
+| `GET` | `/api/v1/admin/inventory-items/export?format=txt\|csv` | Xuất kho, che payload mặc định, `includePayload=true` có audit | US9 |
+| `GET` | `/api/v1/admin/products/export` | Xuất CSV sản phẩm, không chứa payload | US9 |
+| `GET` | `/api/v1/admin/reports/top-products` | Top bán chạy theo `period`, `limit` | US10 |
+| `GET` | `/api/v1/admin/jobs` | Trạng thái job nền | US10 |
+| `GET/POST/PATCH/DELETE` | `/api/v1/admin/blog-posts`, `/api/v1/admin/blog-categories` | CRUD blog; endpoint đọc công khai chốt ở hợp đồng | US11 |
+| `GET/POST/PATCH` | `/api/v1/admin/affiliate/...` | Cấu hình, theo dõi, duyệt/từ chối rút; endpoint phía khách chốt ở hợp đồng | US12 |
+| `GET/POST/PATCH/DELETE` | `/api/v1/admin/email-campaigns` | CRUD chiến dịch; `POST .../start` gửi bất đồng bộ | US13 |
+| `GET/POST/PATCH/DELETE` | Currency, Language, `settings/branding` | Cấu hình hiển thị; đường dẫn chốt ở hợp đồng | US14 |
+
 ## Ma trận truy vết user story
 
 | User story  | Endpoint đáp ứng                                                                                                                                    |
@@ -261,6 +291,8 @@ Provider error được chuẩn hóa về envelope V1. Riêng provider `401` tr�
 | `US-ADM-10` | system/GET_admin_reports_summary.md                                                                                                                 |
 | `US-ADM-11` | system/GET_admin_dashboard_overview.md                                                                                                              |
 | `US-ADM-12` | identity/POST_logout.md, identity/POST_logout_all.md                                                                                                |
+| `US-ADM-13..24` | Planned (005): xem mục admin-panel ở trên và [api-admin-panel](../../005-admin-panel/contracts/api-admin-panel.md); chưa có file endpoint riêng |
+| `US-USR-20..22` | Planned (005): `POST /api/v1/deposits/manual`, affiliate và nội dung công khai; xem [api-admin-panel](../../005-admin-panel/contracts/api-admin-panel.md) |
 
 ## Checklist kiểm tra tĩnh
 

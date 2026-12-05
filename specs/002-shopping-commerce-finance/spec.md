@@ -1,0 +1,425 @@
+# Feature Specification: Mua sắm, thương mại, tài chính và kho hàng
+
+**Feature Branch**: `002-shopping-commerce-finance`
+
+**Created**: 2026-12-05
+
+**Status**: Draft
+
+**Input**: User description: "Luồng mua hàng của khách và vận hành của chủ shop: giỏ hàng, yêu thích, lượt xem sản phẩm; checkout, đơn hàng, hoàn tiền, voucher; ví, sổ giao dịch, nạp tiền SePay và callback; kho hàng số do admin quản lý."
+
+## User Scenarios & Testing *(mandatory)*
+
+<!--
+  Mảng này gom bốn module backend: shopping, commerce, finance, inventory. Hợp đồng
+  endpoint nằm trong contracts/<module>/. Quy ước chung (envelope, idempotency, BIZ-*)
+  nằm ở ../000-foundation/. Mỗi user story có thể rà soát và kiểm thử độc lập.
+-->
+
+### User Story 1 - Giỏ hàng, yêu thích và lượt xem sản phẩm (Priority: P1)
+
+Là khách (`USER`), tôi thêm biến thể sản phẩm vào giỏ, đổi số lượng, xoá, lưu sản phẩm
+yêu thích và để hệ thống ghi nhận lượt xem, để chuẩn bị cho bước thanh toán.
+
+Nguồn: [GET /cart](contracts/shopping/GET_cart.md),
+[POST /cart/items](contracts/shopping/POST_cart_items.md),
+[PATCH /cart/items/{id}](contracts/shopping/PATCH_cart_items_id.md),
+[DELETE /cart/items/{id}](contracts/shopping/DELETE_cart_items_id.md),
+[GET /favorites](contracts/shopping/GET_favorites.md),
+[POST /favorites](contracts/shopping/POST_favorites.md),
+[DELETE /favorites/{productId}](contracts/shopping/DELETE_favorites_product_id.md),
+[POST /product-views](contracts/shopping/POST_product_views.md),
+`US-USR-08`, `US-USR-09`, `US-USR-10` trong
+[user-story](../000-foundation/contracts/user-story.md).
+
+**Why this priority**: Giỏ hàng là đầu vào bắt buộc của checkout; không có giỏ thì không có đơn.
+
+**Independent Test**: Gọi tuần tự các endpoint shopping bằng một tài khoản `USER` và kiểm
+tra dữ liệu chỉ thuộc về tài khoản đó; rà `src/modules/shopping/services/shopping.service.ts`
+và `src/modules/shopping/controllers/shopping.controller.ts` theo `FR-001..FR-005`.
+
+**Acceptance Scenarios**:
+
+1. **Given** một variant đã có trong giỏ, **When** gọi `POST /api/v1/cart/items` với cùng
+   variant, **Then** quantity của item hiện có được tăng, không tạo item trùng variant
+   trong cùng giỏ.
+2. **Given** một cart item của tài khoản A, **When** tài khoản B gọi `PATCH` hoặc `DELETE`
+   trên item đó, **Then** request bị từ chối và dữ liệu không đổi.
+3. **Given** khách đã yêu thích một product, **When** thêm lại cùng product, **Then**
+   không phát sinh bản ghi favorite thứ hai (unique `(accountId, productId)`).
+4. **Given** một khách chưa đăng nhập, **When** gọi `POST /api/v1/product-views` kèm
+   `sessionId`, **Then** lượt xem được ghi theo anonymous session.
+
+---
+
+### User Story 2 - Thanh toán bằng ví và áp voucher (Priority: P1)
+
+Là khách, tôi thanh toán giỏ hàng bằng số dư ví, có thể kiểm tra và áp mã voucher, để nhận
+hàng số ngay trong một thao tác.
+
+Nguồn: [POST /checkout](contracts/commerce/POST_checkout.md),
+[POST /vouchers/validate](contracts/commerce/POST_vouchers_validate.md),
+`US-USR-12`, `US-USR-13`,
+[BIZ-10..16](../000-foundation/contracts/rule-business.md),
+[API shop một chủ](../004-single-owner-shop/contracts/api-single-owner-shop.md).
+
+**Why this priority**: Đây là luồng tạo doanh thu và là nơi có rủi ro mất tiền, bán trùng hàng.
+
+**Independent Test**: Chạy concurrency test hai checkout song song trên cùng ví/cùng
+inventory và idempotency test replay `Idempotency-Key` trên `src/modules/commerce/services/commerce.service.ts`;
+kiểm tra DTO không nhận `sellerId`, `sellerCode` hay giá từ frontend.
+
+**Acceptance Scenarios**:
+
+1. **Given** giỏ hợp lệ và ví đủ tiền, **When** `POST /api/v1/checkout` kèm
+   `Idempotency-Key`, **Then** ví bị trừ, ledger được ghi, inventory chuyển trạng thái
+   và đơn được tạo trong cùng một transaction.
+2. **Given** một request đã checkout thành công, **When** gửi lại với cùng
+   `Idempotency-Key`, **Then** trả lại đơn đã tạo, không trừ tiền lần hai.
+3. **Given** voucher hết hạn, chưa tới giờ, dưới `minOrderAmount` hoặc hết
+   `usageLimit`/`perAccountLimit`, **When** validate hoặc checkout, **Then** voucher bị từ chối.
+4. **Given** hai checkout đồng thời cho cùng một item tồn kho cuối, **When** cả hai chạy,
+   **Then** chỉ một thành công; request còn lại nhận lỗi xung đột.
+5. **Given** phiên `ADMIN` gọi checkout, **When** xử lý, **Then** giỏ, ví và đơn vẫn là của
+   chính account đó và không có ưu đãi tự động.
+
+---
+
+### User Story 3 - Đơn hàng của khách và quản trị đơn (Priority: P1)
+
+Là khách, tôi xem danh sách đơn và chi tiết đơn (kèm payload giao hàng của chính mình).
+Là chủ shop (`ADMIN`), tôi tìm/lọc đơn toàn hệ thống, xem ledger liên quan và đổi trạng thái
+đơn theo transition hợp lệ.
+
+Nguồn: [GET /orders](contracts/commerce/GET_orders.md),
+[GET /orders/{id}](contracts/commerce/GET_orders_id.md),
+[GET /admin/orders](contracts/commerce/GET_admin_orders.md),
+[GET /admin/orders/{id}](contracts/commerce/GET_admin_orders_id.md),
+[PATCH /admin/orders/{id}/status](contracts/commerce/PATCH_admin_orders_id_status.md),
+`US-USR-14`, `US-USR-15`, `US-ADM-04`.
+
+**Why this priority**: Khách cần nhận hàng và tra cứu; admin cần xử lý sự cố đơn.
+
+**Independent Test**: Gọi `GET /orders/{id}` bằng account khác chủ đơn phải bị từ chối; gọi
+`PATCH` status với transition sai phải bị từ chối; kiểm tra có audit log cho mỗi lần đổi status.
+
+**Acceptance Scenarios**:
+
+1. **Given** hai khách A và B, **When** B gọi `GET /api/v1/orders/{id}` của A, **Then**
+   bị từ chối (không lộ payload giao hàng).
+2. **Given** `ADMIN` gọi `GET /api/v1/admin/orders` với bộ lọc, **When** xử lý, **Then**
+   trả danh sách phân trang toàn hệ thống theo envelope chuẩn.
+3. **Given** một đơn, **When** admin `PATCH .../status` với transition không hợp lệ, **Then**
+   bị từ chối; với transition hợp lệ thì cập nhật và ghi audit.
+
+---
+
+### User Story 4 - Hoàn tiền đơn hàng bằng ledger (Priority: P1)
+
+Là chủ shop, tôi hoàn tiền một đơn (toàn phần hoặc theo `amount`) kèm lý do, để tiền trả
+về ví khách qua ledger và trạng thái payment/order cập nhật nhất quán.
+
+Nguồn: [POST /admin/orders/{id}/refund](contracts/commerce/POST_admin_orders_id_refund.md),
+`US-ADM-04`, `US-ADM-05`,
+[BIZ-14..16](../000-foundation/contracts/rule-business.md).
+
+**Why this priority**: Hoàn tiền sai hoặc lặp là mất tiền trực tiếp.
+
+**Independent Test**: Gọi refund hai lần với cùng `Idempotency-Key` và kiểm tra chỉ có một
+dòng ledger hoàn tiền; kiểm tra có audit.
+
+**Acceptance Scenarios**:
+
+1. **Given** đơn đã thanh toán, **When** admin `POST .../refund` với `reason` và
+   `Idempotency-Key`, **Then** ví khách được cộng qua `WalletTransaction`, payment/order
+   cập nhật trạng thái, có audit.
+2. **Given** refund đã xử lý, **When** replay cùng `Idempotency-Key`, **Then** trả cùng
+   kết quả, không cộng tiền lần hai.
+
+---
+
+### User Story 5 - Quản lý voucher (Priority: P2)
+
+Là chủ shop, tôi tạo, xem, sửa và vô hiệu voucher giảm giá để vận hành chương trình khuyến mãi.
+
+Nguồn: [POST /admin/vouchers](contracts/commerce/POST_admin_vouchers.md),
+[GET /admin/vouchers](contracts/commerce/GET_admin_vouchers.md),
+[GET /admin/vouchers/{id}](contracts/commerce/GET_admin_vouchers_id.md),
+[PATCH /admin/vouchers/{id}](contracts/commerce/PATCH_admin_vouchers_id.md),
+[DELETE /admin/vouchers/{id}](contracts/commerce/DELETE_admin_vouchers_id.md), `US-USR-13`.
+
+**Why this priority**: Voucher là tính năng hỗ trợ; checkout vẫn chạy được khi không dùng voucher.
+
+**Independent Test**: Tạo voucher trùng `code` phải bị từ chối; xoá voucher đã có
+`VoucherRedemption` không được làm mất lịch sử sử dụng; chỉ `ADMIN` gọi được.
+
+**Acceptance Scenarios**:
+
+1. **Given** admin tạo voucher với `code`, `discountType`, `discountValue`, `startsAt`,
+   `endsAt`, **When** gửi hợp lệ, **Then** voucher được tạo và xuất hiện trong danh sách.
+2. **Given** voucher đã được dùng, **When** admin `DELETE`, **Then** voucher bị
+   soft delete/deactivate, lịch sử `VoucherRedemption` còn nguyên.
+
+---
+
+### User Story 6 - Ví và sổ giao dịch (Priority: P1)
+
+Là khách, tôi xem số dư ví VND và ledger của mình. Là chủ shop, tôi xem toàn bộ ledger và
+giao dịch thanh toán để kiểm toán.
+
+Nguồn: [GET /wallet](contracts/finance/GET_wallet.md),
+[GET /wallet-transactions](contracts/finance/GET_wallet_transactions.md),
+[GET /admin/wallet-ledgers](contracts/finance/GET_admin_wallet_ledgers.md),
+[GET /admin/payment-transactions](contracts/finance/GET_admin_payment_transactions.md),
+[GET /admin/payment-transactions/{id}](contracts/finance/GET_admin_payment_transactions_id.md),
+`US-USR-11`, `US-USR-14`, `US-ADM-05`.
+
+**Why this priority**: Ví là phương tiện thanh toán duy nhất; ledger là nguồn sự thật về tiền.
+
+**Independent Test**: Khách chỉ thấy ledger của ví mình; số dư bằng tổng ledger; mọi giá trị
+tiền là decimal string; chỉ `ADMIN` gọi được endpoint `/admin/...`.
+
+**Acceptance Scenarios**:
+
+1. **Given** khách đăng nhập, **When** `GET /api/v1/wallet-transactions`, **Then** chỉ trả
+   ledger của ví mình, phân trang theo envelope chuẩn.
+2. **Given** `ADMIN`, **When** `GET /api/v1/admin/wallet-ledgers`, **Then** trả toàn bộ wallet
+   transaction để kiểm toán.
+
+---
+
+### User Story 7 - Nạp tiền ví qua SePay và callback (Priority: P1)
+
+Là khách, tôi tạo lệnh nạp, nhận mã nạp + QR + thông tin chuyển khoản, chuyển tiền và ví
+được cộng tự động. Hệ thống nhận webhook/callback, chống cộng trùng, và chuyển các trường
+hợp bất thường cho admin xem xét.
+
+Nguồn: [sepay-deposit-api](contracts/finance/sepay-deposit-api.md),
+[POST /deposits](contracts/finance/POST_deposits.md),
+[POST /callbacks/payment-providers/{provider}](contracts/finance/POST_callbacks_payment_provider.md),
+`US-USR-11`, nghiệp vụ
+[sepay-deposit.md](../004-single-owner-shop/contracts/business/sepay-deposit.md)
+(`DEP-01..09`).
+
+**Why this priority**: Không có nạp tiền thì ví không có số dư, khách không mua được.
+
+**Independent Test**: Chạy `src/modules/finance/services/deposit.integration.spec.ts` và
+`src/modules/finance/services/sepay-client.service.spec.ts`; gửi webhook trùng `id` hai lần
+và kiểm tra ví chỉ được cộng một lần.
+
+**Acceptance Scenarios**:
+
+1. **Given** khách gửi `POST /api/v1/deposits` với `amount` >= 10.000 và `Idempotency-Key`,
+   **When** xử lý, **Then** tạo payment `PENDING` với mã nạp riêng và `instructions`.
+2. **Given** SePay gửi webhook hợp lệ, **When** mã nạp khớp lệnh còn hiệu lực, **Then** ví
+   được cộng số tiền thực nhận, ghi ledger và payment `SUCCEEDED` trong một transaction.
+3. **Given** SePay gửi lại cùng giao dịch hoặc webhook và sync chạy đồng thời, **When** xử
+   lý, **Then** chỉ cộng một lần.
+4. **Given** giao dịch dưới mức tối thiểu, mã không tồn tại, hoặc chuyển hai lần cùng mã,
+   **When** xử lý, **Then** không tự cộng mà chuyển `NEEDS_REVIEW` cho admin.
+5. **Given** webhook sai/thiếu `Authorization: Apikey`, **When** gọi, **Then** `401
+   INVALID_SIGNATURE` và không ghi DB.
+6. **Given** khách đã có 5 lệnh nạp chưa thanh toán còn hạn, **When** tạo thêm, **Then**
+   `429 TOO_MANY_PENDING_DEPOSITS`.
+
+---
+
+### User Story 8 - Quản lý kho hàng số (Priority: P1)
+
+Là chủ shop, tôi nhập hàng số vào kho chung, xem, tìm và cập nhật trạng thái hàng mà
+payload luôn được mã hoá và không lộ trong response.
+
+Nguồn: [POST /admin/inventory-items](contracts/inventory/POST_admin_inventory_items.md),
+[GET /admin/inventory-items](contracts/inventory/GET_admin_inventory_items.md),
+[GET /admin/inventory-items/{id}](contracts/inventory/GET_admin_inventory_items_id.md),
+[PATCH /admin/inventory-items/{id}](contracts/inventory/PATCH_admin_inventory_items_id.md),
+`US-ADM-02`, [BIZ-09](../000-foundation/contracts/rule-business.md).
+
+**Why this priority**: Không có hàng trong kho thì không có gì để bán; payload là dữ liệu nhạy cảm.
+
+**Independent Test**: Chạy `src/modules/inventory/services/inventory.service.spec.ts`; kiểm
+tra response list/detail không có `payload`/`encryptedPayload`; thử chuyển `SOLD` về
+`AVAILABLE` phải bị từ chối.
+
+**Acceptance Scenarios**:
+
+1. **Given** admin gửi `productVariantId` và `payload` object, **When** `POST`, **Then**
+   payload được mã hoá trước khi lưu và response chỉ trả metadata đã loại payload.
+2. **Given** item `SOLD`, **When** admin cố chuyển về `AVAILABLE`, **Then** bị từ chối.
+3. **Given** chuyển trạng thái hợp lệ (`AVAILABLE -> RESERVED -> SOLD`, `AVAILABLE/RESERVED
+   -> VOID`), **When** admin `PATCH`, **Then** cập nhật và ghi audit.
+
+---
+
+### Edge Cases
+
+- Thêm vào giỏ variant đã tồn tại: tăng quantity, không tạo item trùng.
+- Giỏ chứa variant không còn active hoặc hết inventory khả dụng: `GET /cart` chỉ trả item
+  active/inventory khả dụng.
+- Checkout với `cartId` không thuộc account hiện tại: bị từ chối.
+- Hai checkout đồng thời cùng tranh item tồn kho cuối: một thành công, một lỗi xung đột
+  (`409 CONCURRENT_MODIFICATION` hoặc lỗi chuyên biệt).
+- Replay checkout/refund/deposit cùng `Idempotency-Key` khác body: `409 IDEMPOTENCY_CONFLICT`.
+- Khách chuyển khoản khác số yêu cầu: cộng số tiền thực nhận, lưu `requestedAmount` (`DEP-05`).
+- Chuyển sau khi QR hết hạn: vẫn cộng (`DEP-06`).
+- Giao dịch ngân hàng không có mã `MMO` (tiền cá nhân): `IGNORED`, không cộng ví ai (`DEP-08`).
+- SePay không gửi được tới URL `http://`; bắt buộc HTTPS cho webhook.
+- Callback payment provider chung (`/callbacks/payment-providers/SEPAY`) bị từ chối
+  `400 UNSUPPORTED_PROVIDER`; SePay chỉ đi qua webhook riêng.
+- `PATCH` inventory có thể sửa `productVariantId`/`payload` của hàng đã bán: source chưa chặn.
+  `[NEEDS CLARIFICATION: cần giới hạn sửa hàng đã giao (SOLD) và test đồng thời theo workflow kho.]`
+- `POST /deposits` có hai mô tả: phần thân file là mẫu cũ (`amount`, `provider`, `returnUrl?`)
+  còn ghi chú cập nhật 23/10/2026 nói body chỉ còn `amount`.
+  `[NEEDS CLARIFICATION: hợp đồng chuẩn là sepay-deposit-api.md; có nên dọn phần mẫu cũ trong POST_deposits.md không?]`
+- `sepay-deposit-api.md` mô tả các endpoint admin (`payment-webhook-events`, `resolve`,
+  `payments/sepay/sync`, `wallets/reconciliation`) và `GET /deposits/config`, `GET /deposits`,
+  `GET /deposits/:id` nhưng chưa có file endpoint riêng theo 10 mục chuẩn.
+  `[NEEDS CLARIFICATION: có cần tách thành file contract riêng cho từng endpoint này không?]`
+- Voucher dùng chung `US-USR-13` cho cả phía khách (validate) và phía admin (CRUD); nguồn
+  không có user story admin riêng cho voucher.
+  `[NEEDS CLARIFICATION: voucher admin có cần US-ADM riêng không?]`
+- Nhiều file endpoint dùng chung một khối "Ràng buộc nghiệp vụ" (ví dụ file voucher CRUD lặp
+  lại quy tắc checkout), nên không phải mọi ràng buộc đều áp dụng cho từng endpoint.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+**Shopping**
+
+- **FR-001**: Cart item PHẢI trỏ tới `ProductVariant`, `quantity` > 0, không trùng variant
+  trong cùng cart. Nguồn: [POST /cart/items](contracts/shopping/POST_cart_items.md),
+  [PATCH /cart/items/{id}](contracts/shopping/PATCH_cart_items_id.md).
+- **FR-002**: `GET /cart` PHẢI trả cart hiện tại với item theo variant active/inventory khả
+  dụng. Nguồn: [GET /cart](contracts/shopping/GET_cart.md).
+- **FR-003**: Favorite PHẢI unique theo `(accountId, productId)`; thêm/xoá/liệt kê chỉ trong
+  phạm vi tài khoản hiện tại. Nguồn: [POST /favorites](contracts/shopping/POST_favorites.md),
+  [DELETE /favorites/{productId}](contracts/shopping/DELETE_favorites_product_id.md),
+  [GET /favorites](contracts/shopping/GET_favorites.md).
+- **FR-004**: Product view PHẢI gắn với account hoặc anonymous `sessionId`; Auth là
+  `Public/User`. Nguồn: [POST /product-views](contracts/shopping/POST_product_views.md).
+- **FR-005**: Mọi endpoint shopping (trừ product-views) yêu cầu `User` và chỉ trả dữ liệu
+  thuộc quyền của caller. Nguồn: [DELETE /cart/items/{id}](contracts/shopping/DELETE_cart_items_id.md).
+
+**Commerce**
+
+- **FR-006**: Checkout PHẢI lock wallet và inventory, snapshot giá/bảo hành, áp voucher qua
+  `VoucherRedemption`, ghi ledger và chống bán trùng trong cùng một transaction. Nguồn:
+  [POST /checkout](contracts/commerce/POST_checkout.md), `BIZ-10`, `BIZ-11`.
+- **FR-007**: Checkout PHẢI yêu cầu header `Idempotency-Key`; replay hợp lệ trả lại resource
+  đã tạo. Nguồn: [POST /checkout](contracts/commerce/POST_checkout.md).
+- **FR-008**: Checkout KHÔNG nhận `sellerId`, `sellerCode` hoặc giá cuối từ frontend; tính
+  giá từ giá variant, không gọi Price Engine, hiện chỉ giao `AUTO`; account lấy từ token.
+  Nguồn: [POST /checkout](contracts/commerce/POST_checkout.md),
+  [API shop một chủ](../004-single-owner-shop/contracts/api-single-owner-shop.md).
+- **FR-009**: Voucher PHẢI active, trong thời gian hiệu lực, đạt minimum amount, còn global
+  limit và per-account limit. Nguồn: [POST /vouchers/validate](contracts/commerce/POST_vouchers_validate.md).
+- **FR-010**: `GET /orders` và `GET /orders/{id}` PHẢI chỉ trả đơn thuộc user hiện tại, gồm
+  payment, item đã mua và payload giao hàng theo quyền sở hữu. Nguồn:
+  [GET /orders](contracts/commerce/GET_orders.md), [GET /orders/{id}](contracts/commerce/GET_orders_id.md).
+- **FR-011**: Admin PHẢI tìm/lọc đơn toàn hệ thống, xem chi tiết kèm ledger và fulfillment
+  state. Nguồn: [GET /admin/orders](contracts/commerce/GET_admin_orders.md),
+  [GET /admin/orders/{id}](contracts/commerce/GET_admin_orders_id.md).
+- **FR-012**: Đổi trạng thái đơn PHẢI theo transition hợp lệ và có audit. Nguồn:
+  [PATCH /admin/orders/{id}/status](contracts/commerce/PATCH_admin_orders_id_status.md).
+- **FR-013**: Refund PHẢI qua ledger idempotent, cập nhật payment/order status, bắt buộc
+  `reason`, `Idempotency-Key` và có audit. Nguồn:
+  [POST /admin/orders/{id}/refund](contracts/commerce/POST_admin_orders_id_refund.md).
+- **FR-014**: Admin CRUD voucher (`code`, `discountType`, `discountValue`, `startsAt`,
+  `endsAt`, `minOrderAmount?`, `usageLimit?`, `perAccountLimit?`, `active`); xoá là soft
+  delete/deactivate. Nguồn: [POST](contracts/commerce/POST_admin_vouchers.md),
+  [GET](contracts/commerce/GET_admin_vouchers.md), [GET id](contracts/commerce/GET_admin_vouchers_id.md),
+  [PATCH](contracts/commerce/PATCH_admin_vouchers_id.md), [DELETE](contracts/commerce/DELETE_admin_vouchers_id.md).
+
+**Finance**
+
+- **FR-015**: Money PHẢI là decimal string, currency mặc định `VND`; mọi thay đổi tiền PHẢI
+  ghi `WalletTransaction`, và có audit khi do admin kích hoạt. Nguồn:
+  [GET /wallet](contracts/finance/GET_wallet.md),
+  [POST /callbacks/payment-providers/{provider}](contracts/finance/POST_callbacks_payment_provider.md).
+- **FR-016**: Khách PHẢI xem được số dư ví và ledger của chính mình (có `balanceBefore`,
+  `balanceAfter`, `ledgerSeq`). Nguồn: [GET /wallet-transactions](contracts/finance/GET_wallet_transactions.md),
+  [sepay-deposit-api](contracts/finance/sepay-deposit-api.md).
+- **FR-017**: Admin PHẢI xem được toàn bộ wallet ledger và payment transaction (kèm wallet
+  transaction liên quan). Nguồn: [GET /admin/wallet-ledgers](contracts/finance/GET_admin_wallet_ledgers.md),
+  [GET /admin/payment-transactions](contracts/finance/GET_admin_payment_transactions.md),
+  [chi tiết](contracts/finance/GET_admin_payment_transactions_id.md).
+- **FR-018**: Nạp tiền tối thiểu 10.000đ, số nguyên VND, tối đa cấu hình được; mã nạp
+  `MMO` + 10 ký tự A-Z0-9 sinh bằng `crypto.randomInt`, unique `merchant_reference`; tối đa
+  5 lệnh nạp còn hạn chưa thanh toán (`DEP-01..03`). Nguồn:
+  [sepay-deposit.md](../004-single-owner-shop/contracts/business/sepay-deposit.md),
+  [sepay-deposit-api](contracts/finance/sepay-deposit-api.md).
+- **FR-019**: `POST /deposits` PHẢI yêu cầu `Idempotency-Key`; cùng key + cùng body trả lại
+  lệnh cũ, cùng key khác body trả `409 IDEMPOTENCY_CONFLICT` (`DEP-04`). Nguồn:
+  [sepay-deposit-api](contracts/finance/sepay-deposit-api.md).
+- **FR-020**: Webhook SePay PHẢI xác thực `Authorization: Apikey <SEPAY_WEBHOOK_API_KEY>`
+  (không dùng JWT), luôn trả `200` cho bản gửi lại/cần xem xét, và một giao dịch ngân hàng
+  chỉ được cộng một lần (`UNIQUE(provider, provider_event_id)`, khoá event -> payment -> ví,
+  ledger `idempotency_key`). Nguồn: [sepay-deposit-api](contracts/finance/sepay-deposit-api.md).
+- **FR-021**: Cộng số tiền thực nhận kể cả khác số yêu cầu, và cả khi trễ hạn (`DEP-05`,
+  `DEP-06`); trường hợp `NO_CODE`/`UNKNOWN_CODE`/`BELOW_MINIMUM`/`PAYMENT_ALREADY_COMPLETED`/
+  `UNKNOWN_BANK_ACCOUNT`/`OUTGOING` không tự cộng, chuyển `NEEDS_REVIEW`/`IGNORED` (`DEP-07`,
+  `DEP-08`). Nguồn: [sepay-deposit.md](../004-single-owner-shop/contracts/business/sepay-deposit.md).
+- **FR-022**: Admin PHẢI duyệt tay (`CREDIT`/`IGNORE`) với lý do, mỗi sự kiện duyệt một lần,
+  có audit; có đồng bộ SePay theo `sinceHours` và API đối soát ví. Nguồn:
+  [sepay-deposit-api](contracts/finance/sepay-deposit-api.md) (mục Admin).
+- **FR-023**: Payment callback chung PHẢI verify signature/timestamp/idempotency; callback
+  lặp không cộng tiền lần hai. Nguồn:
+  [POST /callbacks/payment-providers/{provider}](contracts/finance/POST_callbacks_payment_provider.md).
+- **FR-024**: Ledger `WalletTransaction` PHẢI append-only, đúng toán học
+  (`CREDIT: after = before + amount`, `DEBIT: after = before - amount`), `balance >= 0`.
+  Nguồn: [sepay-deposit.md](../004-single-owner-shop/contracts/business/sepay-deposit.md) mục 3,
+  [BIZ-14..15](../000-foundation/contracts/rule-business.md).
+
+**Inventory**
+
+- **FR-025**: Kho là kho chung của shop; `ADMIN` quản lý, không cần role/hồ sơ seller.
+  Nguồn: [GET /admin/inventory-items](contracts/inventory/GET_admin_inventory_items.md).
+- **FR-026**: `payload` PHẢI được backend mã hoá; `encryptedPayload`/`payload` KHÔNG xuất
+  hiện trong list hay detail. Nguồn: [POST](contracts/inventory/POST_admin_inventory_items.md),
+  [GET id](contracts/inventory/GET_admin_inventory_items_id.md), `BIZ-09`.
+- **FR-027**: Status transition hợp lệ: `AVAILABLE -> RESERVED -> SOLD`,
+  `AVAILABLE/RESERVED -> VOID`; không chuyển `SOLD` về `AVAILABLE`; mỗi thay đổi ghi audit.
+  Nguồn: [PATCH /admin/inventory-items/{id}](contracts/inventory/PATCH_admin_inventory_items_id.md).
+- **FR-028**: Nhập kho hiện hỗ trợ một item mỗi request; nhập hàng loạt chưa có.
+  Nguồn: [POST /admin/inventory-items](contracts/inventory/POST_admin_inventory_items.md).
+
+**Chung**
+
+- **FR-029**: Mọi endpoint dùng envelope `{ success, data, message, errorCode }` (trừ webhook
+  SePay), phân trang `page`/`pageSize` -> `items,total,page,pageSize,totalPages`. Nguồn:
+  [API conventions](../000-foundation/contracts/api-conventions.md).
+- **FR-030**: Endpoint ghi nhiều bảng hoặc đụng ví/kho/voucher/đơn PHẢI chạy trong transaction;
+  xung đột trả `409 CONCURRENT_MODIFICATION` hoặc lỗi chuyên biệt. Nguồn:
+  [API conventions](../000-foundation/contracts/api-conventions.md).
+
+### Key Entities
+
+- **Cart / CartItem**: giỏ của account; item trỏ `ProductVariant`, unique theo variant
+  trong giỏ. Code: `src/modules/shopping/entities/`.
+- **Favorite**: unique `(accountId, productId)`. **ProductView**: lượt xem theo account hoặc `sessionId`.
+- **Order / OrderItem**: đơn và dòng hàng, snapshot giá/bảo hành. Code: `src/modules/commerce/entities/`.
+- **Voucher / VoucherRedemption**: mã giảm giá và lịch sử dùng.
+- **Wallet / WalletTransaction**: ví VND và ledger append-only. **PaymentTransaction**:
+  lệnh nạp/hoàn. **PaymentWebhookEvent**: sự kiện ngân hàng nhận từ SePay (trace). Code:
+  `src/modules/finance/entities/`.
+- **InventoryItem**: hàng số với `encryptedPayload`, status `AVAILABLE/RESERVED/SOLD/VOID`.
+  Code: `src/modules/inventory/entities/inventory-item.entity.ts`.
+
+Mô tả chi tiết thực thể và enum: [entities](../000-foundation/contracts/entities.md).
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: Hai checkout đồng thời tranh item cuối: đúng một thành công, ví không bao giờ âm.
+- **SC-002**: Replay checkout/refund/deposit cùng `Idempotency-Key` không tạo thêm đơn,
+  ledger hay lệnh nạp.
+- **SC-003**: Một giao dịch SePay gửi lại hoặc webhook + sync chạy đồng thời chỉ cộng ví đúng một lần.
+- **SC-004**: Không response nào của shopping/commerce/finance/inventory chứa `payload`/
+  `encryptedPayload` của người khác hoặc trong list kho.
+- **SC-005**: Khách không đọc/sửa được cart, đơn, ví, ledger, lệnh nạp của khách khác.
+- **SC-006**: Số dư ví bằng tổng ledger; API đối soát `GET /admin/wallets/reconciliation` trả `ok`.
+- **SC-007**: Mỗi hành vi admin thay đổi tiền/đơn/kho (status, refund, resolve sự kiện, sửa
+  inventory) đều có audit log.
+- **SC-008**: `npm run build`, `npm run lint`, `npm run test` pass cho các module này.

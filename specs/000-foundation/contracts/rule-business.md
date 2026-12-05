@@ -1,0 +1,61 @@
+> Nguồn: `docs/rule/business.md` (copy ngày 05/12/2026). Bản gốc vẫn nằm trong `docs/`.
+
+# Quy tắc nghiệp vụ shop một chủ
+
+Scope: Internal
+
+Các quy tắc dưới đây áp dụng khi sửa nghiệp vụ backend, frontend, schema và API. Đọc [bối cảnh nghiệp vụ và yêu cầu khách hàng](../../004-single-owner-shop/contracts/business/single-owner-shop.md) để xác định hai dịch vụ trong phạm vi cập nhật ngày 03/12/2026.
+
+## 1. Chủ thể và quyền
+
+| Mã | Quy tắc | Vì sao / cách kiểm tra |
+| --- | --- | --- |
+| BIZ-01 | Chỉ có một chủ thể bán hàng là shop; khách mua từ shop | Không thêm shop/seller ownership vào product, kho, đơn chỉ để hợp thức hóa code cũ |
+| BIZ-02 | Role được hỗ trợ: `USER`, `ADMIN`; chủ shop dùng `ADMIN` | Bán hàng là công việc của chủ shop, không cần role `SELLER` |
+| BIZ-03 | Đăng ký công khai luôn tạo USER; tạo/sửa account không tự tạo role từ chuỗi tùy ý | Thử `SELLER`/role lạ phải bị từ chối theo hợp đồng đích |
+| BIZ-04 | Không tự nâng account seller cũ thành admin; không làm mất admin hoạt động cuối cùng | Đối chiếu mapping chuyển role, test khóa/xóa/hạ quyền đồng thời |
+| BIZ-05 | Backend kiểm tra quyền và chủ sở hữu tài nguyên; FE chỉ hỗ trợ trải nghiệm | Sửa localStorage hoặc gọi API trực tiếp không được vượt quyền |
+| BIZ-06 | Admin thử mua qua API cá nhân chỉ dùng dữ liệu cá nhân, giá khách hàng và cùng ràng buộc tiền/kho | Quyền quản trị không tự tạo giảm giá hoặc miễn thanh toán |
+
+## 2. Hàng, kho và đơn
+
+| Mã | Quy tắc | Vì sao / cách kiểm tra |
+| --- | --- | --- |
+| BIZ-07 | Product, variant và inventory thuộc shop; admin quản lý kho chung | Không có “kho riêng của admin” hoặc “kho seller” |
+| BIZ-08 | Variant xác định mặt hàng và giá. Inventory là đơn vị hàng có thể giao. Mỗi ô TikTok đại diện cho một tài khoản cụ thể theo REQ-02 | Khách chọn tài khoản nào thì đơn hàng ghi nhận đúng tài khoản đó. Đối chiếu tồn kho với dữ liệu inventory |
+| BIZ-09 | Payload hàng số mã hóa khi lưu; list/detail admin không lộ payload; giao hàng đúng chủ đơn | Không log payload, token, mật khẩu hoặc secret trong metadata/audit |
+| BIZ-10 | Một inventory item không giao cho hai đơn; hàng `SOLD` không quay lại `AVAILABLE` | Kiểm tra tranh mua cùng hàng và workflow bảo hành thay thế riêng |
+| BIZ-11 | Checkout xác thực giỏ, tính tiền ở backend, ghi đơn/ledger/kho nhất quán trong transaction | Thiếu tiền/hết hàng phải hủy thay đổi liên quan, tránh debit dở dang |
+| BIZ-12 | Giữ snapshot giá, sản phẩm và bảo hành lúc mua | Sửa catalog hoặc bỏ seller không sửa lại lịch sử đơn |
+
+**Transaction**: nhiều thay đổi DB cùng thành công hoặc cùng hủy. **Concurrency**: nhiều yêu cầu chạy cùng lúc; phải dùng khóa/cập nhật có điều kiện phù hợp để hai khách không mua cùng hàng. Không dùng mỗi việc ẩn nút hoặc kiểm tra tồn ở FE để bảo đảm quy tắc này.
+
+## 3. Giá, tiền và dịch vụ
+
+| Mã | Quy tắc | Vì sao / cách kiểm tra |
+| --- | --- | --- |
+| BIZ-13 | Không có sellerCode, seller discount, ví nhận tiền hay bước chia hoa hồng seller trong luồng shop đích | Không đổi tên seller thành admin rồi giữ lại nghiệp vụ cũ |
+| BIZ-14 | Tiền giữ dạng decimal string ở API/TS; tính bằng công cụ tiền hiện có, không dùng phép tính số thực JS cho nghiệp vụ | Tránh sai số; đối soát số dư và ledger |
+| BIZ-15 | Checkout/refund/callback giữ cơ chế chống xử lý lặp theo hợp đồng từng API | Idempotency: gửi lại cùng yêu cầu không ghi tiền/giao hàng lần hai |
+| BIZ-16 | Hoàn tiền đi qua workflow/ledger, không sửa số dư bằng UI hoặc sửa lịch sử cho khớp | Theo dõi được nguyên nhân và số tiền đã hoàn |
+| BIZ-17 | Chốt cách báo giá và tính tiền cho Buff tương tác trước khi triển khai thanh toán | Kế thừa và thay thế luồng tính giá cũ của Chung Sức |
+| BIZ-18 | Áp dụng REQ-01 khi xác định danh mục dịch vụ dành cho khách | Hai dịch vụ chính thức là **Bán tài khoản TikTok** (thay *Bán tài nguyên*) và **Buff tương tác** (thay *Chung Sức*) |
+| BIZ-19 | Nhà cung cấp hoặc nhiều công cụ bên ngoài không tự trở thành nhiều người bán trên website | Shop vẫn chịu trách nhiệm với khách; giữ quyền truy cập dữ liệu theo account |
+
+## 4. API và vòng đời dữ liệu
+
+- **BIZ-20:** API vận hành shop kiểm tra quyền `ADMIN`. API cá nhân kiểm tra phiên và quyền sở hữu dữ liệu. Guard thực thi quyền cho từng API.
+- **BIZ-21:** Giữ API seller ở trạng thái ngừng phục vụ theo [bản ghi triển khai](../../004-single-owner-shop/history/changes/seller-role-disabled-2026-10-23.md). Việc gỡ API và xử lý dữ liệu lịch sử cần quyết định riêng.
+- **BIZ-22:** Mọi thay đổi schema qua migration mới, không sửa lịch sử migration đã phát hành và không bật `synchronize` để tự xóa cấu trúc.
+- **BIZ-23:** Giữ account ID, ví, ledger, đơn và snapshot khi chuyển role seller. Archive/drop chỉ sau kiểm kê FK, consumer, sao lưu, thử khôi phục và đối soát.
+- **BIZ-24:** Đổi role phải xem lại token/session đang tồn tại. Không mặc định token cũ tự cập nhật hoặc mọi endpoint đều đọc lại DB.
+- **BIZ-25:** Seed không tạo lại seller/code/rule giá seller. Không quảng bá tài khoản demo cũ như cách vận hành shop.
+
+## 5. Quy tắc viết và dùng tài liệu
+
+- **BIZ-26:** Dùng [yêu cầu khách hàng](../../004-single-owner-shop/contracts/business/single-owner-shop.md) làm căn cứ cho phạm vi đích. Tra cứu [tài liệu Buff tương tác](../../004-single-owner-shop/contracts/business/buff-tuong-tac.md) khi cần hiểu nghiệp vụ campaign/yêu cầu xử lý.
+- **BIZ-27:** Phân biệt hành vi đã đối chiếu trong mã nguồn, yêu cầu khách đã xác nhận và các quyết định còn mở. Giải thích thuật ngữ bằng tiếng Việt ngay lần đầu dùng.
+- **BIZ-28:** Không ghi “đã sửa”, “đã chạy”, “đã bảo đảm” nếu chỉ mới có docs hoặc test chưa chạy. Luôn dẫn file/hàm làm bằng chứng cho phát biểu về code.
+- **BIZ-29:** Giữ rule kỹ thuật về schema, helper, cấu trúc và frontend hiện có; “cyber marketplace” trong design chỉ là tên phong cách giao diện, không xác định mô hình nhiều người bán.
+
+Khi review thay đổi, dùng các mã `BIZ-*` để chỉ rõ quy tắc liên quan và dẫn kết quả kiểm thử. **Review** là đọc/kiểm tra thay đổi trước khi đưa vào sử dụng; không cần đưa toàn bộ bảng quy tắc vào giao diện dành cho khách.

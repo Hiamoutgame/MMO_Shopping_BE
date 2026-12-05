@@ -1,0 +1,37 @@
+# specs/ — Kho tài liệu theo Spec Kit
+
+Thư mục này là nơi **tài liệu nghiệp vụ đã được chuẩn hoá theo Spec Kit** của dự án MMO Shopping.
+
+Quy ước:
+
+- Mỗi mảng nghiệp vụ là một thư mục `NNN-<domain>/`.
+- `spec.md` — đặc tả tính năng/nghiệp vụ (User Stories, Functional Requirements, Success Criteria).
+- `plan.md` — kế hoạch triển khai (Technical Context, Constitution Check, cấu trúc).
+- `tasks.md` — danh sách task truy được về user story.
+- `data-model.md` — thực thể và ràng buộc dữ liệu (khi có).
+- `contracts/` — hợp đồng API và tài liệu chuyên môn của mảng đó.
+- `history/` — tài liệu lịch sử, bản ghi thay đổi, ghi chú điều tra: chỉ để đối chiếu, không sửa ngược.
+
+> Nguồn gốc: nội dung được **copy** từ `docs/` (05/12/2026). Thư mục `docs/` được giữ nguyên làm nguồn tham chiếu
+> và để đối chiếu khác biệt. Khi chỉnh `specs/`, phải cập nhật cả hai nơi hoặc ghi rõ quyết định trong `history/`.
+
+## Bản đồ mảng nghiệp vụ
+
+| Thư mục | Nội dung | Nguồn gốc trong `docs/` |
+| --- | --- | --- |
+| `000-foundation/` | Quy tắc nghiệp vụ, quy ước kỹ thuật, kiến trúc BE/FE, user stories, entities, mục lục API | `rule/`, `structure/`, `database/`, `api/README`, `api/conventions.md` |
+| `001-identity-catalog/` | Hợp đồng API identity (đăng ký, đăng nhập, session, quản lý account) và catalog (category, product, variant) | `api/identity/`, `api/catalog/` |
+| `002-shopping-commerce-finance/` | Hợp đồng API giỏ hàng, thanh toán đơn, voucher, ví và nạp tiền, kho hàng | `api/shopping/`, `api/commerce/`, `api/finance/`, `api/inventory/` |
+| `003-platform/` | Hợp đồng API endpoint tools, mã tiếp sức, ticket/bảo hành, dashboard/báo cáo/audit | `api/integration/`, `api/automation/`, `api/support/`, `api/system/` |
+| `004-single-owner-shop/` | Tính năng chuyển sang mô hình một chủ shop: nghiệp vụ, kế hoạch, bản ghi thay đổi, nghiên cứu, ghi chú | `business/`, `plan/`, `changes/`, `research/`, `note/`, `bugs/`, `api/single-owner-shop.md` |
+
+## Kiểm tra link
+
+Sau khi chỉnh sửa, chạy script kiểm tra link nội bộ:
+
+```bash
+node scripts/check-specs-links.mjs
+```
+
+Script trả về danh sách link gãy (exit code 1 nếu có). Liên kết tương đối phải được tính lại
+vì tài liệu đã đổi chiều sâu thư mục.

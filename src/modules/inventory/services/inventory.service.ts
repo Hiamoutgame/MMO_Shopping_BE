@@ -194,6 +194,39 @@ export class InventoryService {
     return manager.save(InventoryItem, item);
   }
 
+  async releaseReservation(
+    inventoryItemId: string,
+    quantity: number,
+    manager?: EntityManager,
+  ): Promise<void> {
+    const repo = manager
+      ? manager.getRepository(InventoryItem)
+      : this.inventoryRepository;
+
+    const item = await repo.findOne({
+      where: { id: inventoryItemId },
+      lock: manager ? { mode: 'pessimistic_write' } : undefined,
+    });
+
+    if (!item) {
+      throw new NotFoundException({
+        success: false,
+        data: null,
+        message: 'Inventory item not found.',
+        errorCode: 'INVENTORY_NOT_FOUND',
+      });
+    }
+
+    if (item.status !== InventoryStatus.RESERVED) {
+      return;
+    }
+
+    item.status = InventoryStatus.AVAILABLE;
+    item.orderItemId = null;
+    item.reservedUntil = null;
+    await repo.save(item);
+  }
+
   decryptDeliveryPayload(item: InventoryItem): unknown {
     return this.cryptoService.decryptJson(item.encryptedPayload);
   }

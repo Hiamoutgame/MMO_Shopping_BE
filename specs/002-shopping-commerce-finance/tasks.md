@@ -60,10 +60,10 @@ khẳng định kết quả runtime khi chưa chạy.
 
 ### Phase 12.3: Payment Timeout Worker (Week 1-2)
 
-- [ ] T060 [P] [DP] Tạo `PaymentTimeoutWorker` với `@Cron('*/1 * * * *')`
-- [ ] T061 [DP] Implement logic: query orders với `expires_at < now()` AND `paymentStatus = PENDING`
-- [ ] T062 [DP] Implement `InventoryService.releaseReservation()`: RESERVED → AVAILABLE, clear orderItemId
-- [ ] T063 [DP] Update order status: PENDING → CANCELLED, audit log
+- [x] T060 [P] [DP] Tạo `PaymentTimeoutWorker` với `@Cron('*/1 * * * *')`
+- [x] T061 [DP] Implement logic: query orders với `expires_at < now()` AND `paymentStatus = PENDING`
+- [x] T062 [DP] Implement `InventoryService.releaseReservation()`: RESERVED → AVAILABLE, clear orderItemId
+- [x] T063 [DP] Update order status: PENDING → CANCELLED, audit log
 - [ ] T064 [DP] Viết integration test: tạo order → đợi 15 phút (mock time) → verify cancelled + inventory released
 
 ### Phase 12.4: Order Delivery Worker (Week 2)

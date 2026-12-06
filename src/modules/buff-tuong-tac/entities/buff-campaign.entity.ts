@@ -3,6 +3,7 @@ import { SoftDeletableEntity } from '../../../common/base/soft-deletable.entity'
 import { Season } from '../../seasons/entities/season.entity';
 import { Product } from '../../catalog/entities/product.entity';
 import { CampaignStatus } from '../enums/campaign-status.enum';
+import { BuffType } from '../enums/buff-type.enum';
 
 @Entity('chung_suc_campaigns')
 export class BuffCampaign extends SoftDeletableEntity {
@@ -24,9 +25,19 @@ export class BuffCampaign extends SoftDeletableEntity {
   @Column({ name: 'image_url', type: 'varchar', length: 500, nullable: true })
   imageUrl?: string | null;
 
-  // Số tài khoản hỗ trợ tối đa cho MỖI mã mời, không phải tổng của campaign.
-  @Column({ name: 'target_quantity', type: 'int' })
-  targetQuantity!: number;
+  // Loại buff: VIEW, LIKE, FOLLOW, COMMENT, SHARE
+  @Column({
+    name: 'buff_type',
+    type: 'enum',
+    enum: BuffType,
+    enumName: 'buff_type_enum',
+    default: BuffType.VIEW,
+  })
+  buffType!: BuffType;
+
+  // Số lượt buff tối đa cho MỖI request, không phải tổng của campaign
+  @Column({ name: 'max_quantity_per_order', type: 'int' })
+  maxQuantityPerOrder!: number;
 
   @Column({ name: 'start_time', type: 'timestamptz' })
   startTime!: Date;

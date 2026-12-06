@@ -1,13 +1,13 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsOptional, IsUUID } from 'class-validator';
 import { PaginationQueryDto } from '../../../common/dto/pagination-query.dto';
-import { InventoryStatus } from '../enums/inventory-status.enum';
+import { InventoryItemStatus } from '../enums/inventory-item-status.enum';
 
 export class QueryInventoryItemsDto extends PaginationQueryDto {
-  @ApiPropertyOptional({ enum: InventoryStatus })
+  @ApiPropertyOptional({ enum: InventoryItemStatus })
   @IsOptional()
-  @IsEnum(InventoryStatus)
-  status?: InventoryStatus;
+  @IsEnum(InventoryItemStatus)
+  status?: InventoryItemStatus;
 
   @ApiPropertyOptional()
   @IsOptional()

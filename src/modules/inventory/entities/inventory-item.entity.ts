@@ -2,7 +2,7 @@ import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
 import { AuditableEntity } from '../../../common/base/auditable.entity';
 import { ProductVariant } from '../../catalog/entities/product-variant.entity';
 import { OrderItem } from '../../commerce/entities/order-item.entity';
-import { InventoryStatus } from '../enums/inventory-status.enum';
+import { InventoryItemStatus } from '../enums/inventory-item-status.enum';
 
 @Entity('inventory_items')
 @Index('idx_inventory_items_product_variant_id', ['productVariantId'])
@@ -34,10 +34,10 @@ export class InventoryItem extends AuditableEntity {
 
   @Column({
     type: 'enum',
-    enum: InventoryStatus,
-    default: InventoryStatus.AVAILABLE,
+    enum: InventoryItemStatus,
+    default: InventoryItemStatus.AVAILABLE,
   })
-  status!: InventoryStatus;
+  status!: InventoryItemStatus;
 
   @Column({ name: 'reserved_until', type: 'timestamptz', nullable: true })
   reservedUntil?: Date | null;

@@ -1,6 +1,8 @@
 import { Check, Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
 import { AuditableEntity } from '../../../common/base/auditable.entity';
 import { ProductVariant } from '../../catalog/entities/product-variant.entity';
+import { Product } from '../../catalog/entities/product.entity';
+import { InventoryItem } from '../../inventory/entities/inventory-item.entity';
 import { Order } from './order.entity';
 
 @Entity('order_items')
@@ -22,6 +24,17 @@ export class OrderItem extends AuditableEntity {
   @ManyToOne(() => ProductVariant)
   @JoinColumn({ name: 'product_variant_id' })
   productVariant!: ProductVariant;
+
+  @Column({ name: 'inventory_item_id', type: 'uuid', nullable: true })
+  inventoryItemId?: string | null;
+
+  @ManyToOne(() => InventoryItem, { nullable: true })
+  @JoinColumn({ name: 'inventory_item_id' })
+  inventoryItem?: InventoryItem | null;
+
+  @ManyToOne(() => Product, { nullable: true })
+  @JoinColumn({ name: 'product_id' })
+  product?: Product | null;
 
   @Column({ name: 'product_name', type: 'varchar', length: 255 })
   productName!: string;

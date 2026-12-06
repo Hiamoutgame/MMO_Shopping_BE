@@ -12,7 +12,7 @@ import { CreateInventoryItemDto } from '../dto/create-inventory-item.dto';
 import { QueryInventoryItemsDto } from '../dto/query-inventory-items.dto';
 import { UpdateInventoryItemDto } from '../dto/update-inventory-item.dto';
 import { InventoryItem } from '../entities/inventory-item.entity';
-import { InventoryStatus } from '../enums/inventory-status.enum';
+import { InventoryItemStatus } from '../enums/inventory-item-status.enum';
 
 @Injectable()
 export class InventoryService {
@@ -76,7 +76,7 @@ export class InventoryService {
         encryptedPayload: this.cryptoService.encryptJson(dto.payload),
         encryptionKeyVersion: 1,
         metadata: dto.metadata || null,
-        status: InventoryStatus.AVAILABLE,
+        status: InventoryItemStatus.AVAILABLE,
       }),
     );
     await this.auditService.log({
@@ -116,7 +116,7 @@ export class InventoryService {
       this.assertTransition(item.status, dto.status);
       item.status = dto.status;
       item.soldAt =
-        dto.status === InventoryStatus.SOLD ? new Date() : item.soldAt;
+        dto.status === InventoryItemStatus.SOLD ? new Date() : item.soldAt;
     }
 
     const saved = await this.inventoryRepository.save(item);
@@ -147,7 +147,7 @@ export class InventoryService {
       .where('item.product_variant_id = :productVariantId', {
         productVariantId,
       })
-      .andWhere('item.status = :status', { status: InventoryStatus.AVAILABLE })
+      .andWhere('item.status = :status', { status: InventoryItemStatus.AVAILABLE })
       .orderBy('item.createdAt', 'ASC')
       .getOne();
 
@@ -160,7 +160,7 @@ export class InventoryService {
       });
     }
 
-    item.status = InventoryStatus.RESERVED;
+    item.status = InventoryItemStatus.RESERVED;
     item.orderItemId = orderItemId;
     item.reservedUntil = reservedUntil || new Date(Date.now() + 10 * 60 * 1000);
     return manager.save(InventoryItem, item);
@@ -177,7 +177,7 @@ export class InventoryService {
     });
     if (
       !item ||
-      item.status !== InventoryStatus.RESERVED ||
+      item.status !== InventoryItemStatus.RESERVED ||
       item.orderItemId !== orderItemId
     ) {
       throw new BadRequestException({
@@ -188,7 +188,7 @@ export class InventoryService {
       });
     }
 
-    item.status = InventoryStatus.SOLD;
+    item.status = InventoryItemStatus.SOLD;
     item.soldAt = new Date();
     item.reservedUntil = null;
     return manager.save(InventoryItem, item);
@@ -217,29 +217,39 @@ export class InventoryService {
       });
     }
 
-    if (item.status !== InventoryStatus.RESERVED) {
+    if (item.status !== InventoryItemStatus.RESERVED) {
       return;
     }
 
-    item.status = InventoryStatus.AVAILABLE;
+    item.status = InventoryItemStatus.AVAILABLE;
     item.orderItemId = null;
     item.reservedUntil = null;
     await repo.save(item);
   }
 
-  decryptDeliveryPayload(item: InventoryItem): unknown {
-    return this.cryptoService.decryptJson(item.encryptedPayload);
+  decryptDeliveryPayload(item: InventoryItem): unknown;
+  decryptDeliveryPayload(itemId: string): Promise<unknown>;
+  decryptDeliveryPayload(itemOrId: InventoryItem | string): unknown | Promise<unknown> {
+    if (typeof itemOrId === 'string') {
+      return this.inventoryRepository.findOne({ where: { id: itemOrId } }).then((item) => {
+        if (!item) {
+          throw new NotFoundException(`Inventory item ${itemOrId} not found`);
+        }
+        return this.cryptoService.decryptJson(item.encryptedPayload);
+      });
+    }
+    return this.cryptoService.decryptJson(itemOrId.encryptedPayload);
   }
 
-  private assertTransition(from: InventoryStatus, to: InventoryStatus) {
-    const allowed: Record<InventoryStatus, InventoryStatus[]> = {
-      [InventoryStatus.AVAILABLE]: [
-        InventoryStatus.RESERVED,
-        InventoryStatus.VOID,
+  private assertTransition(from: InventoryItemStatus, to: InventoryItemStatus) {
+    const allowed: Record<InventoryItemStatus, InventoryItemStatus[]> = {
+      [InventoryItemStatus.AVAILABLE]: [
+        InventoryItemStatus.RESERVED,
+        InventoryItemStatus.VOID,
       ],
-      [InventoryStatus.RESERVED]: [InventoryStatus.SOLD, InventoryStatus.VOID],
-      [InventoryStatus.SOLD]: [],
-      [InventoryStatus.VOID]: [],
+      [InventoryItemStatus.RESERVED]: [InventoryItemStatus.SOLD, InventoryItemStatus.VOID],
+      [InventoryItemStatus.SOLD]: [],
+      [InventoryItemStatus.VOID]: [],
     };
     if (!allowed[from].includes(to)) {
       throw new BadRequestException({

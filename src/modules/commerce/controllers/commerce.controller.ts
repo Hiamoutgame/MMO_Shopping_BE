@@ -91,6 +91,23 @@ export class CommerceController {
       await this.commerceService.getOrder(accountId, id),
     );
   }
+
+  @Get('orders/:orderId/payment-status')
+  @UseGuards(OptionalJwtAuthGuard)
+  @ApiOperation({ summary: 'Get payment status (by owner or payment code)' })
+  async getPaymentStatus(
+    @Param('orderId') orderId: string,
+    @CurrentUser('subject') accountId: string | null,
+    @Query('paymentCode') paymentCode?: string,
+  ) {
+    return createApiResponse(
+      await this.commerceService.getPaymentStatus(
+        orderId,
+        accountId,
+        paymentCode,
+      ),
+    );
+  }
 }
 
 @ApiTags('admin')

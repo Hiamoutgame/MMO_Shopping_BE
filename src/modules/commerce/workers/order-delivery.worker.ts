@@ -1,7 +1,7 @@
 import { Process, Processor } from '@nestjs/bull';
 import { Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Job } from 'bull';
+import type { Job } from 'bull';
 import { Repository } from 'typeorm';
 import { Order } from '../entities/order.entity';
 import { InventoryService } from '../../inventory/services/inventory.service';
@@ -34,7 +34,7 @@ export class OrderDeliveryWorker {
     try {
       const order = await this.orderRepo.findOne({
         where: { id: orderId },
-        relations: ['orderItems'],
+        relations: { orderItems: true },
       });
 
       if (!order) {
@@ -51,15 +51,18 @@ export class OrderDeliveryWorker {
       const deliveryPayloads: DecryptedPayload[] = [];
 
       for (const orderItem of order.orderItems) {
+        if (!orderItem.inventoryItemId) {
+          continue;
+        }
         try {
           const decrypted =
             await this.inventoryService.decryptDeliveryPayload(
-              orderItem.inventoryId,
+              orderItem.inventoryItemId,
             );
-          deliveryPayloads.push(decrypted);
+          deliveryPayloads.push(decrypted as DecryptedPayload);
         } catch (error) {
           this.logger.error(
-            `Failed to decrypt payload for inventory ${orderItem.inventoryId}: ${error.message}`,
+            `Failed to decrypt payload for inventory ${orderItem.inventoryItemId}: ${error.message}`,
           );
           throw error;
         }

@@ -30,6 +30,7 @@ import { PaymentType } from '../enums/payment-type.enum';
 import { PaymentWebhookEventStatus } from '../enums/payment-webhook-event-status.enum';
 import { FinanceService } from './finance.service';
 import { BankTransaction, SepayClientService } from './sepay-client.service';
+import { DirectPaymentHandler } from './direct-payment-handler.service';
 
 export type IngestOutcome = {
   eventId: string;
@@ -67,6 +68,7 @@ export class DepositService implements OnModuleInit, OnModuleDestroy {
     private readonly sepay: SepayClientService,
     private readonly idempotencyService: IdempotencyService,
     private readonly auditService: AuditService,
+    private readonly directPaymentHandler: DirectPaymentHandler,
   ) {}
 
   onModuleInit() {
@@ -506,6 +508,16 @@ export class DepositService implements OnModuleInit, OnModuleDestroy {
     );
     if (!code) {
       return { status: PaymentWebhookEventStatus.IGNORED, reason: 'NO_CODE' };
+    }
+
+    // T092: Check if direct payment order
+    if (code.startsWith('DP')) {
+      const result = await this.directPaymentHandler.handleDirectPaymentWebhook(event, manager);
+      if (result) {
+        return { status: PaymentWebhookEventStatus.PROCESSED, reason: null };
+      } else {
+        return { status: PaymentWebhookEventStatus.IGNORED, reason: 'DIRECT_PAYMENT_ALREADY_PROCESSED' };
+      }
     }
 
     const payment = await manager.findOne(PaymentTransaction, {

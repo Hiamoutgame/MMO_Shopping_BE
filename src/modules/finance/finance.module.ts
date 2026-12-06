@@ -1,8 +1,12 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { BullModule } from '@nestjs/bull';
 import { CryptoService } from '../../common/crypto/crypto.service';
 import { IdentityModule } from '../identity/identity.module';
 import { SystemModule } from '../system/system.module';
+import { InventoryModule } from '../inventory/inventory.module';
+import { NotificationModule } from '../notification/notification.module';
+import { Order } from '../commerce/entities/order.entity';
 import {
   AdminFinanceController,
   FinanceController,
@@ -13,6 +17,7 @@ import { PaymentWebhookEvent } from './entities/payment-webhook-event.entity';
 import { WalletTransaction } from './entities/wallet-transaction.entity';
 import { Wallet } from './entities/wallet.entity';
 import { DepositService } from './services/deposit.service';
+import { DirectPaymentHandler } from './services/direct-payment-handler.service';
 import { FinanceService } from './services/finance.service';
 import { SepayClientService } from './services/sepay-client.service';
 
@@ -23,9 +28,15 @@ import { SepayClientService } from './services/sepay-client.service';
       PaymentTransaction,
       WalletTransaction,
       PaymentWebhookEvent,
+      Order,
     ]),
+    BullModule.registerQueue({
+      name: 'order-delivery',
+    }),
     IdentityModule,
     SystemModule,
+    InventoryModule,
+    NotificationModule,
   ],
   controllers: [
     FinanceController,
@@ -35,9 +46,10 @@ import { SepayClientService } from './services/sepay-client.service';
   providers: [
     FinanceService,
     DepositService,
+    DirectPaymentHandler,
     SepayClientService,
     CryptoService,
   ],
-  exports: [TypeOrmModule, FinanceService],
+  exports: [TypeOrmModule, FinanceService, SepayClientService],
 })
 export class FinanceModule {}

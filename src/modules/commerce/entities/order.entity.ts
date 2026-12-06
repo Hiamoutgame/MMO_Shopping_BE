@@ -134,6 +134,39 @@ export class Order extends AuditableEntity {
   })
   deliveredAt?: Date | null;
 
+  @Column({
+    name: 'paid_at',
+    type: 'timestamptz',
+    nullable: true,
+  })
+  paidAt?: Date | null;
+
+  @Column({
+    name: 'email',
+    type: 'varchar',
+    length: 255,
+    nullable: true,
+  })
+  email?: string | null;
+
+  @Column({
+    name: 'shop_id',
+    type: 'uuid',
+    nullable: true,
+  })
+  shopId?: string | null;
+
+  @Column({
+    name: 'order_status',
+    type: 'enum',
+    enum: OrderStatus,
+    default: OrderStatus.PENDING,
+  })
+  orderStatus!: OrderStatus;
+
   @OneToMany(() => OrderItem, (item) => item.order)
   items!: OrderItem[];
+
+  @OneToMany(() => OrderItem, (item) => item.order)
+  orderItems!: OrderItem[];
 }

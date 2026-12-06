@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { BuffCampaign } from './entities/buff-campaign.entity';
-import { BuffParticipant } from './entities/buff-participant.entity';
+import { BuffRequest } from './entities/buff-request.entity';
 import { BuffTuongTacService } from './services/buff-tuong-tac.service';
 import { BuffTuongTacController } from './controllers/buff-tuong-tac.controller';
 import { Product } from '../catalog/entities/product.entity';
@@ -11,7 +11,7 @@ import { CryptoService } from '../../common/crypto/crypto.service';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([BuffCampaign, BuffParticipant, Product]),
+    TypeOrmModule.forFeature([BuffCampaign, BuffRequest, Product]),
     IdentityModule,
     PricingModule,
   ],

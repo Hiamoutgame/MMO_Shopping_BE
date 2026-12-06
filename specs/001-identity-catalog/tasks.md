@@ -207,7 +207,7 @@ sửa link tương đối; `docs/` giữ nguyên.
 ---
 
 ## Dependencies & Execution Order
-
+  
 - **Setup (Phase 1)** → **Foundational (Phase 2)** → các user story.
 - US1 và US2 (P1) là nền cho US3 (cần token `ADMIN`); US4 (P1) độc lập; US5 trước US6
   (product gán category); US3, US5, US6 đều cần guard `ADMIN` từ US1/US2.

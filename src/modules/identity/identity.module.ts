@@ -4,14 +4,17 @@ import { JwtModule, type JwtModuleOptions } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
+import { RedisService } from '../../common/services/redis.service';
 import { AdminAccountController } from './controllers/admin-account.controller';
 import { AdminRoleController } from './controllers/admin-role.controller';
 import { AuthController } from './controllers/auth.controller';
+import { EmailVerificationController } from './controllers/email-verification.controller';
 import { Account } from './entities/account.entity';
 import { AuthSession } from './entities/auth-session.entity';
 import { Role } from './entities/role.entity';
 import { AccountService } from './services/account.service';
 import { AuthService } from './services/auth.service';
+import { EmailVerificationService } from './services/email-verification.service';
 import { RoleService } from './services/role.service';
 
 @Module({
@@ -31,11 +34,18 @@ import { RoleService } from './services/role.service';
       inject: [ConfigService],
     }),
   ],
-  controllers: [AuthController, AdminAccountController, AdminRoleController],
+  controllers: [
+    AuthController,
+    AdminAccountController,
+    AdminRoleController,
+    EmailVerificationController,
+  ],
   providers: [
     AuthService,
     AccountService,
     RoleService,
+    EmailVerificationService,
+    RedisService,
     JwtAuthGuard,
     RolesGuard,
   ],

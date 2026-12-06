@@ -40,7 +40,7 @@ export class AddDirectPaymentSupport1793000000000 implements MigrationInterface 
     await queryRunner.query(`
       CREATE INDEX "idx_orders_pending_expires" 
       ON "orders"("expires_at") 
-      WHERE "payment_status" = 'PENDING' AND "order_status" = 'PENDING'
+      WHERE "payment_status" = 'PENDING' AND "status" = 'PENDING'
     `);
 
     // Index for webhook to quickly lookup order by payment code

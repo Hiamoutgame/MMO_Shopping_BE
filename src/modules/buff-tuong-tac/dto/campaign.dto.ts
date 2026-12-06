@@ -12,7 +12,8 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import { ParticipantStatus } from '../enums/participant-status.enum';
+import { RequestStatus } from '../enums/request-status.enum';
+import { BuffType } from '../enums/buff-type.enum';
 
 // ValidationPipe toàn cục bật enableImplicitConversion nên "10" sẽ bị ép thành 10
 // trước khi validate. Giữ nguyên giá trị gốc để @IsInt từ chối chuỗi.
@@ -54,11 +55,15 @@ export class CreateCampaignDto {
   @MaxLength(500)
   imageUrl?: string;
 
-  @ApiProperty()
+  @ApiProperty({ enum: BuffType })
+  @IsEnum(BuffType)
+  buffType!: BuffType;
+
+  @ApiProperty({ description: 'Số lượng tối đa mỗi request' })
   @RawValue()
   @IsInt()
   @Min(1)
-  targetQuantity!: number;
+  maxQuantityPerOrder!: number;
 
   @ApiProperty()
   @IsISO8601({ strict: true })
@@ -99,12 +104,17 @@ export class UpdateCampaignDto {
   @MaxLength(500)
   imageUrl?: string;
 
+  @ApiPropertyOptional({ enum: BuffType })
+  @IsOptional()
+  @IsEnum(BuffType)
+  buffType?: BuffType;
+
   @ApiPropertyOptional()
   @IsOptional()
   @RawValue()
   @IsInt()
   @Min(1)
-  targetQuantity?: number;
+  maxQuantityPerOrder?: number;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -128,19 +138,17 @@ export class UpdateCampaignDto {
 }
 
 export class JoinCampaignDto {
-  @ApiProperty({ description: 'Mã mời của khách trong game' })
-  // Đọc giá trị gốc như RawValue: implicit conversion ép số/object thành chuỗi
-  // ("12345", "[object Object]") trước khi @IsString kịp từ chối.
+  @ApiProperty({ description: 'Username hoặc URL TikTok cần buff' })
   @Transform(({ obj, key }: { obj: Record<string, unknown>; key: string }) => {
     const raw = obj[key];
     return typeof raw === 'string' ? raw.trim() : raw;
   })
   @IsString()
   @IsNotEmpty()
-  @MaxLength(100)
-  inviteCode!: string;
+  @MaxLength(200)
+  tiktokTarget!: string;
 
-  @ApiProperty({ description: 'Số tài khoản hỗ trợ cho mã mời này' })
+  @ApiProperty({ description: 'Số lượt buff yêu cầu' })
   @RawValue()
   @IsInt()
   @Min(1)
@@ -155,9 +163,9 @@ export class JoinCampaignDto {
 }
 
 export class UpdateRequestStatusDto {
-  @ApiProperty({ enum: ParticipantStatus })
-  @IsEnum(ParticipantStatus)
-  status!: ParticipantStatus;
+  @ApiProperty({ enum: RequestStatus })
+  @IsEnum(RequestStatus)
+  status!: RequestStatus;
 
   @ApiPropertyOptional({ description: 'Ghi chú nội bộ của admin' })
   @IsOptional()

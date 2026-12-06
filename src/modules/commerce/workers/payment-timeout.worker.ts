@@ -67,11 +67,11 @@ export class PaymentTimeoutWorker {
 
     return this.orderRepo.find({
       where: {
-        orderStatus: OrderStatus.PENDING,
-        paymentStatus: PaymentStatus.UNPAID,
+        status: OrderStatus.PENDING,
+        paymentStatus: PaymentStatus.PENDING,
         expiresAt: LessThan(now),
       },
-      relations: ['orderItems'],
+      relations: { orderItems: true },
     });
   }
 
@@ -81,6 +81,7 @@ export class PaymentTimeoutWorker {
     await this.orderRepo.manager.transaction(async (manager) => {
       await this.releaseInventory(order, manager);
 
+      order.status = OrderStatus.CANCELLED;
       order.orderStatus = OrderStatus.CANCELLED;
       order.paymentStatus = PaymentStatus.FAILED;
       order.updatedAt = new Date();
@@ -107,19 +108,22 @@ export class PaymentTimeoutWorker {
     manager: any,
   ): Promise<void> {
     for (const item of order.orderItems) {
+      if (!item.inventoryItemId) {
+        continue;
+      }
       try {
         await this.inventoryService.releaseReservation(
-          item.inventoryId,
+          item.inventoryItemId,
           item.quantity,
           manager,
         );
 
         this.logger.debug(
-          `Released ${item.quantity} units of inventory ${item.inventoryId}`,
+          `Released ${item.quantity} units of inventory ${item.inventoryItemId}`,
         );
       } catch (error) {
         this.logger.error(
-          `Failed to release inventory ${item.inventoryId}: ${error.message}`,
+          `Failed to release inventory ${item.inventoryItemId}: ${error.message}`,
         );
       }
     }

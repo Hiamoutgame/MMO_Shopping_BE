@@ -31,6 +31,7 @@ import { CouponsModule } from './modules/coupons/coupons.module';
 import { PurchaseModule } from './modules/purchase/purchase.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { SeedModule } from './database/seeds/seed.module';
+import { NotificationModule } from './modules/notification/notification.module';
 
 @Module({
   imports: [
@@ -77,6 +78,7 @@ import { SeedModule } from './database/seeds/seed.module';
     PurchaseModule,
     AnalyticsModule,
     SeedModule,
+    NotificationModule,
   ],
   controllers: [AppController],
   providers: [AppService, ApiExceptionFilter],

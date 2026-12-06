@@ -11,15 +11,15 @@ import { In, Not, Repository } from 'typeorm';
 import { CryptoService } from '../../../common/crypto/crypto.service';
 import { formatMoney, money } from '../../../common/utils/money';
 import { BuffCampaign } from '../entities/buff-campaign.entity';
-import { BuffParticipant } from '../entities/buff-participant.entity';
+import { BuffRequest } from '../entities/buff-request.entity';
 import { Product } from '../../catalog/entities/product.entity';
 import { PriceEngineService } from '../../pricing/services/price-engine.service';
 import { CampaignStatus } from '../enums/campaign-status.enum';
 import {
   ADMIN_STATUS_TRANSITIONS,
-  OPEN_PARTICIPANT_STATUSES,
-  ParticipantStatus,
-} from '../enums/participant-status.enum';
+  OPEN_REQUEST_STATUSES,
+  RequestStatus,
+} from '../enums/request-status.enum';
 import {
   CreateCampaignDto,
   JoinCampaignDto,
@@ -48,15 +48,17 @@ const ALLOWED_FROM: Record<LifecycleAction, CampaignStatus[]> = {
   ],
 };
 
-// Mã mời không bao giờ rời server ở dạng đầy đủ, hash hay bản mã hóa.
-export interface ParticipantView {
+// Target TikTok không bao giờ rời server ở dạng đầy đủ, chỉ có hash và encrypted.
+export interface RequestView {
   id: string;
   campaignId: string;
   accountId: string;
   orderId: string | null;
-  inviteCodeMasked: string;
-  quantity: number;
-  status: ParticipantStatus;
+  targetMasked: string;
+  requestedQuantity: number;
+  completedQuantity: number;
+  failedQuantity: number;
+  status: RequestStatus;
   unitPrice: string;
   currency: string;
   joinedAt: Date;
@@ -66,18 +68,18 @@ export interface ParticipantView {
 
 // Lưu trong metadata.statusHistory để biết ai đổi trạng thái, lúc nào.
 export interface StatusHistoryEntry {
-  from: ParticipantStatus;
-  to: ParticipantStatus;
+  from: RequestStatus;
+  to: RequestStatus;
   at: string;
   by: string;
   note?: string;
 }
 
-export interface MyRequestView extends ParticipantView {
+export interface MyRequestView extends RequestView {
   campaign: { id: string; name: string; slug: string } | null;
 }
 
-export interface CampaignParticipantView extends ParticipantView {
+export interface CampaignRequestView extends RequestView {
   account: { id: string; email: string; name: string } | null;
 }
 
@@ -88,8 +90,8 @@ export class BuffTuongTacService {
   constructor(
     @InjectRepository(BuffCampaign)
     private campaignRepo: Repository<BuffCampaign>,
-    @InjectRepository(BuffParticipant)
-    private participantRepo: Repository<BuffParticipant>,
+    @InjectRepository(BuffRequest)
+    private requestRepo: Repository<BuffRequest>,
     @InjectRepository(Product)
     private productRepo: Repository<Product>,
     private priceEngine: PriceEngineService,
@@ -131,7 +133,8 @@ export class BuffTuongTacService {
       slug: dto.slug,
       description: dto.description,
       imageUrl: dto.imageUrl,
-      targetQuantity: dto.targetQuantity,
+      buffType: dto.buffType,
+      maxQuantityPerOrder: dto.maxQuantityPerOrder,
       startTime,
       endTime,
       completionConditions: dto.completionConditions,
@@ -206,8 +209,9 @@ export class BuffTuongTacService {
     if (dto.name !== undefined) campaign.name = dto.name;
     if (dto.description !== undefined) campaign.description = dto.description;
     if (dto.imageUrl !== undefined) campaign.imageUrl = dto.imageUrl;
-    if (dto.targetQuantity !== undefined)
-      campaign.targetQuantity = dto.targetQuantity;
+    if (dto.maxQuantityPerOrder !== undefined)
+      campaign.maxQuantityPerOrder = dto.maxQuantityPerOrder;
+    if (dto.buffType !== undefined) campaign.buffType = dto.buffType;
     if (dto.completionConditions !== undefined) {
       campaign.completionConditions = dto.completionConditions;
     }
@@ -222,7 +226,7 @@ export class BuffTuongTacService {
     campaignId: string,
     accountId: string,
     dto: JoinCampaignDto,
-  ): Promise<ParticipantView> {
+  ): Promise<RequestView> {
     if (dto.accountId && dto.accountId !== accountId) {
       throw new ForbiddenException(
         'Cannot join a campaign on behalf of another account',
@@ -246,14 +250,14 @@ export class BuffTuongTacService {
       throw new BadRequestException('Campaign is not currently running');
     }
 
-    if (dto.quantity > campaign.targetQuantity) {
+    if (dto.quantity > campaign.maxQuantityPerOrder) {
       throw new BadRequestException(
-        `Quantity exceeds the maximum of ${campaign.targetQuantity} per invite code`,
+        `Quantity exceeds the maximum of ${campaign.maxQuantityPerOrder} per request`,
       );
     }
 
-    const codeHash = this.cryptoService.hashLookup(dto.inviteCode);
-    await this.assertCodeNotOpen(campaignId, codeHash);
+    const targetAccountHash = this.cryptoService.hashLookup(dto.tiktokTarget);
+    await this.assertTargetNotOpen(campaignId, targetAccountHash);
 
     const price = await this.priceEngine.calculatePrice({
       productId: campaign.productId,
@@ -271,44 +275,44 @@ export class BuffTuongTacService {
     }
 
     try {
-      const participant = await this.participantRepo.save(
-        this.participantRepo.create({
+      const request = await this.requestRepo.save(
+        this.requestRepo.create({
           campaignId,
           accountId,
-          codeHash,
-          encryptedCode: this.cryptoService.encryptJson(dto.inviteCode),
-          quantity: dto.quantity,
-          status: ParticipantStatus.PENDING,
+          targetAccountHash,
+          encryptedTarget: this.cryptoService.encryptJson(dto.tiktokTarget),
+          requestedQuantity: dto.quantity,
+          status: RequestStatus.PENDING,
           unitPrice: formatMoney(price.finalPrice),
           currency: 'VND',
           joinedAt: now,
         }),
       );
-      return this.toParticipantView(participant);
+      return this.toRequestView(request);
     } catch (error) {
       // Hai request cùng mã chạy song song: unique index chặn request đến sau.
       if (this.isUniqueViolation(error)) {
-        throw this.codeAlreadyOpen();
+        throw this.targetAlreadyOpen();
       }
       throw error;
     }
   }
 
   async listMyRequests(accountId: string): Promise<MyRequestView[]> {
-    const participants = await this.participantRepo.find({
+    const participants = await this.requestRepo.find({
       where: { accountId },
       relations: { campaign: true },
       order: { joinedAt: 'DESC' },
       take: 50,
     });
 
-    return participants.map((participant) => ({
-      ...this.toParticipantView(participant),
-      campaign: participant.campaign
+    return participants.map((request) => ({
+      ...this.toRequestView(request),
+      campaign: request.campaign
         ? {
-            id: participant.campaign.id,
-            name: participant.campaign.name,
-            slug: participant.campaign.slug,
+            id: request.campaign.id,
+            name: request.campaign.name,
+            slug: request.campaign.slug,
           }
         : null,
     }));
@@ -317,17 +321,17 @@ export class BuffTuongTacService {
   async cancelRequest(
     requestId: string,
     accountId: string,
-  ): Promise<ParticipantView> {
+  ): Promise<RequestView> {
     // Update có điều kiện để không hủy đè lên một yêu cầu vừa được xử lý.
-    const result = await this.participantRepo.update(
-      { id: requestId, accountId, status: ParticipantStatus.PENDING },
-      { status: ParticipantStatus.CANCELLED, cancelledAt: new Date() },
+    const result = await this.requestRepo.update(
+      { id: requestId, accountId, status: RequestStatus.PENDING },
+      { status: RequestStatus.CANCELLED, cancelledAt: new Date() },
     );
 
-    const participant = await this.participantRepo.findOne({
+    const request = await this.requestRepo.findOne({
       where: { id: requestId, accountId },
     });
-    if (!participant) {
+    if (!request) {
       throw new NotFoundException(`Request with ID "${requestId}" not found`);
     }
     if (!result.affected) {
@@ -339,61 +343,61 @@ export class BuffTuongTacService {
       });
     }
 
-    return this.toParticipantView(participant);
+    return this.toRequestView(request);
   }
 
   async updateRequestStatus(
     requestId: string,
     adminId: string,
     dto: UpdateRequestStatusDto,
-  ): Promise<ParticipantView> {
-    const participant = await this.participantRepo.findOne({
+  ): Promise<RequestView> {
+    const request = await this.requestRepo.findOne({
       where: { id: requestId },
     });
-    if (!participant) {
+    if (!request) {
       throw new NotFoundException(`Request with ID "${requestId}" not found`);
     }
 
-    const allowed = ADMIN_STATUS_TRANSITIONS[participant.status] ?? [];
+    const allowed = ADMIN_STATUS_TRANSITIONS[request.status] ?? [];
     if (!allowed.includes(dto.status)) {
-      throw this.statusNotAllowed(participant.status, dto.status);
+      throw this.statusNotAllowed(request.status, dto.status);
     }
 
     const entry: StatusHistoryEntry = {
-      from: participant.status,
+      from: request.status,
       to: dto.status,
       at: new Date().toISOString(),
       by: adminId,
       ...(dto.note ? { note: dto.note } : {}),
     };
     const metadata = {
-      ...(participant.metadata ?? {}),
-      statusHistory: [...this.statusHistory(participant), entry],
+      ...(request.metadata ?? {}),
+      statusHistory: [...this.statusHistory(request), entry],
     };
 
     // Cập nhật có điều kiện: nếu khách vừa hủy hoặc admin khác vừa đổi
     // trạng thái thì không ghi đè.
-    const result = await this.participantRepo.update(
-      { id: requestId, status: participant.status },
+    const result = await this.requestRepo.update(
+      { id: requestId, status: request.status },
       { status: dto.status, metadata },
     );
     if (!result.affected) {
-      const latest = await this.participantRepo.findOneOrFail({
+      const latest = await this.requestRepo.findOneOrFail({
         where: { id: requestId },
       });
       throw this.statusNotAllowed(latest.status, dto.status);
     }
 
-    return this.toParticipantView({
-      ...participant,
+    return this.toRequestView({
+      ...request,
       status: dto.status,
       metadata,
     });
   }
 
   private statusNotAllowed(
-    from: ParticipantStatus,
-    to: ParticipantStatus,
+    from: RequestStatus,
+    to: RequestStatus,
   ): ConflictException {
     return new ConflictException({
       success: false,
@@ -404,31 +408,31 @@ export class BuffTuongTacService {
   }
 
   private statusHistory(
-    participant: BuffParticipant,
+    request: BuffRequest,
   ): StatusHistoryEntry[] {
-    const history: unknown = participant.metadata?.statusHistory;
+    const history: unknown = request.metadata?.statusHistory;
     return Array.isArray(history) ? (history as StatusHistoryEntry[]) : [];
   }
 
   async getCampaignParticipants(
     campaignId: string,
-  ): Promise<CampaignParticipantView[]> {
+  ): Promise<CampaignRequestView[]> {
     await this.findById(campaignId);
 
-    const participants = await this.participantRepo.find({
+    const participants = await this.requestRepo.find({
       where: { campaignId },
       relations: { account: true },
       order: { joinedAt: 'DESC' },
     });
 
     // Không trả nguyên entity Account (có passwordHash).
-    return participants.map((participant) => ({
-      ...this.toParticipantView(participant),
-      account: participant.account
+    return participants.map((request) => ({
+      ...this.toRequestView(request),
+      account: request.account
         ? {
-            id: participant.account.id,
-            email: participant.account.email,
-            name: participant.account.name,
+            id: request.account.id,
+            email: request.account.email,
+            name: request.account.name,
           }
         : null,
     }));
@@ -441,11 +445,11 @@ export class BuffTuongTacService {
   }> {
     const campaign = await this.findById(campaignId);
 
-    const active = { campaignId, status: Not(ParticipantStatus.CANCELLED) };
-    const participantCount = await this.participantRepo.count({
+    const active = { campaignId, status: Not(RequestStatus.CANCELLED) };
+    const participantCount = await this.requestRepo.count({
       where: active,
     });
-    const totalQuantity = await this.participantRepo.sum('quantity', active);
+    const totalQuantity = await this.requestRepo.sum('requestedQuantity', active);
 
     return {
       campaign,
@@ -454,19 +458,19 @@ export class BuffTuongTacService {
     };
   }
 
-  private async assertCodeNotOpen(
+  private async assertTargetNotOpen(
     campaignId: string,
-    codeHash: string,
+    targetAccountHash: string,
   ): Promise<void> {
-    const open = await this.participantRepo.findOne({
-      where: { campaignId, codeHash, status: In(OPEN_PARTICIPANT_STATUSES) },
+    const open = await this.requestRepo.findOne({
+      where: { campaignId, targetAccountHash, status: In(OPEN_REQUEST_STATUSES) },
     });
     if (open) {
-      throw this.codeAlreadyOpen();
+      throw this.targetAlreadyOpen();
     }
   }
 
-  private codeAlreadyOpen(): ConflictException {
+  private targetAlreadyOpen(): ConflictException {
     return new ConflictException({
       success: false,
       data: null,
@@ -485,23 +489,25 @@ export class BuffTuongTacService {
     );
   }
 
-  private toParticipantView(participant: BuffParticipant): ParticipantView {
+  private toRequestView(request: BuffRequest): RequestView {
     const code = this.cryptoService.decryptJson<string>(
-      participant.encryptedCode,
+      request.encryptedTarget,
     );
     return {
-      id: participant.id,
-      campaignId: participant.campaignId,
-      accountId: participant.accountId,
-      orderId: participant.orderId ?? null,
-      inviteCodeMasked: `••••${code.length > 4 ? code.slice(-4) : ''}`,
-      quantity: participant.quantity,
-      status: participant.status,
-      unitPrice: participant.unitPrice,
-      currency: participant.currency,
-      joinedAt: participant.joinedAt,
-      cancelledAt: participant.cancelledAt ?? null,
-      statusHistory: this.statusHistory(participant),
+      id: request.id,
+      campaignId: request.campaignId,
+      accountId: request.accountId,
+      orderId: request.orderId ?? null,
+      targetMasked: `••••${code.length > 4 ? code.slice(-4) : ''}`,
+      requestedQuantity: request.requestedQuantity,
+      completedQuantity: request.completedQuantity,
+      failedQuantity: request.failedQuantity,
+      status: request.status,
+      unitPrice: request.unitPrice,
+      currency: request.currency,
+      joinedAt: request.joinedAt,
+      cancelledAt: request.cancelledAt ?? null,
+      statusHistory: this.statusHistory(request),
     };
   }
 

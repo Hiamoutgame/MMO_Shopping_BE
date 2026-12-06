@@ -907,6 +907,99 @@ export class CommerceService {
     };
   }
 
+  async getPaymentStatus(
+    orderId: string,
+    accountId: string | null,
+    paymentCode?: string,
+  ): Promise<{
+    orderId: string;
+    paymentStatus: string;
+    orderStatus: string;
+    paidAt?: Date;
+    expiresAt?: Date;
+    remainingSeconds?: number;
+  }> {
+    const cacheKey = `payment-status:${orderId}`;
+    const cached = await this.getCachedPaymentStatus(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
+    const order = await this.orderRepository.findOne({
+      where: { id: orderId },
+    });
+
+    if (!order) {
+      throw this.notFound('Order not found');
+    }
+
+    const isOwner = accountId && order.accountId === accountId;
+    const hasPaymentCode =
+      paymentCode && order.paymentCode === paymentCode;
+
+    if (!isOwner && !hasPaymentCode) {
+      throw new ForbiddenException('Access denied');
+    }
+
+    const result: {
+      orderId: string;
+      paymentStatus: string;
+      orderStatus: string;
+      paidAt?: Date;
+      expiresAt?: Date;
+      remainingSeconds?: number;
+    } = {
+      orderId: order.id,
+      paymentStatus: order.paymentStatus,
+      orderStatus: order.status,
+    };
+
+    if (order.paidAt) {
+      result.paidAt = order.paidAt;
+    }
+
+    if (order.expiresAt) {
+      result.expiresAt = order.expiresAt;
+      const now = new Date();
+      const remaining = Math.max(
+        0,
+        Math.floor((order.expiresAt.getTime() - now.getTime()) / 1000),
+      );
+      result.remainingSeconds = remaining;
+    }
+
+    await this.cachePaymentStatus(cacheKey, result);
+
+    return result;
+  }
+
+  private async getCachedPaymentStatus(
+    key: string,
+  ): Promise<{
+    orderId: string;
+    paymentStatus: string;
+    orderStatus: string;
+    paidAt?: Date;
+    expiresAt?: Date;
+    remainingSeconds?: number;
+  } | null> {
+    return null;
+  }
+
+  private async cachePaymentStatus(
+    key: string,
+    data: {
+      orderId: string;
+      paymentStatus: string;
+      orderStatus: string;
+      paidAt?: Date;
+      expiresAt?: Date;
+      remainingSeconds?: number;
+    },
+  ): Promise<void> {
+    // TODO: Implement Redis cache with 5s TTL
+  }
+
   private notFound(message: string) {
     return new NotFoundException({
       success: false,

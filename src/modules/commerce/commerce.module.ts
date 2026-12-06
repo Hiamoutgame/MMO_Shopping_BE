@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ScheduleModule } from '@nestjs/schedule';
 import { BullModule } from '@nestjs/bull';
@@ -27,7 +27,7 @@ import { OrderDeliveryWorker } from './workers/order-delivery.worker';
       name: 'order-delivery',
     }),
     ShoppingModule,
-    FinanceModule,
+    forwardRef(() => FinanceModule),
     IdentityModule,
     InventoryModule,
     SystemModule,

@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsObject, IsOptional, IsUUID } from 'class-validator';
-import { InventoryStatus } from '../enums/inventory-status.enum';
+import { InventoryItemStatus } from '../enums/inventory-item-status.enum';
 
 export class UpdateInventoryItemDto {
   @ApiPropertyOptional()
@@ -13,10 +13,10 @@ export class UpdateInventoryItemDto {
   @IsObject()
   payload?: Record<string, unknown>;
 
-  @ApiPropertyOptional({ enum: InventoryStatus })
+  @ApiPropertyOptional({ enum: InventoryItemStatus })
   @IsOptional()
-  @IsEnum(InventoryStatus)
-  status?: InventoryStatus;
+  @IsEnum(InventoryItemStatus)
+  status?: InventoryItemStatus;
 
   @ApiPropertyOptional({ type: Object })
   @IsOptional()

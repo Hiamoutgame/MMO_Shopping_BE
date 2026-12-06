@@ -13,6 +13,7 @@ import { Account } from '../../identity/entities/account.entity';
 import { OrderStatus } from '../enums/order-status.enum';
 import { OrderType } from '../enums/order-type.enum';
 import { PaymentStatus } from '../enums/payment-status.enum';
+import { PaymentMethod } from '../enums/payment-method.enum';
 import { OrderItem } from './order-item.entity';
 import { Voucher } from './voucher.entity';
 
@@ -102,6 +103,29 @@ export class Order extends AuditableEntity {
 
   @CreateDateColumn({ name: 'placed_at', type: 'timestamptz' })
   placedAt!: Date;
+
+  @Column({
+    name: 'payment_method',
+    type: 'varchar',
+    length: 50,
+    nullable: true,
+  })
+  paymentMethod?: PaymentMethod | null;
+
+  @Column({
+    name: 'expires_at',
+    type: 'timestamptz',
+    nullable: true,
+  })
+  expiresAt?: Date | null;
+
+  @Column({
+    name: 'payment_code',
+    type: 'varchar',
+    length: 50,
+    nullable: true,
+  })
+  paymentCode?: string | null;
 
   @OneToMany(() => OrderItem, (item) => item.order)
   items!: OrderItem[];

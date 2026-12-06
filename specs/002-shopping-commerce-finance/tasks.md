@@ -35,6 +35,123 @@ khẳng định kết quả runtime khi chưa chạy.
 
 ---
 
+## Phase 12: Direct Payment Feature (Priority: P1) 🆕
+
+**Goal**: Implement thanh toán trực tiếp (không cần nạp ví trước), hỗ trợ guest checkout, timeout 15 phút.
+
+**Documentation**: `DIRECT_PAYMENT_FEATURE.md`, `contracts/commerce/POST_checkout_direct_payment.md`
+
+### Phase 12.1: Database & Entities (Blocking)
+
+- [x] T049 [P] [DP] Viết migration `AddDirectPaymentSupport`: thêm `payment_method`, `expires_at`, `payment_code` vào `orders` table
+- [x] T050 [P] [DP] Tạo indexes: `idx_orders_pending_expires`, `idx_orders_payment_code`
+- [x] T051 [P] [DP] Cập nhật `Order` entity: thêm 3 fields mới
+- [x] T052 [DP] Tạo enum `PaymentMethod`: `WALLET`, `SEPAY_DIRECT`
+- [ ] T053 [DP] Chạy migration trên test DB, verify schema
+
+### Phase 12.2: Core Checkout Direct (Week 1)
+
+- [ ] T054 [P] [DP] Tạo DTO `CheckoutDirectDto`: cartId, voucherCode, email, paymentMethod, verificationToken
+- [ ] T055 [P] [DP] Implement `CommerceService.checkoutDirect()`: validate, reserve inventory (15 min), create order (PENDING), generate payment code
+- [ ] T056 [P] [DP] Tạo controller `POST /api/v1/checkout/direct`: auth optional, idempotency required
+- [ ] T057 [DP] Tích hợp `SepayClientService.generatePaymentCode()` vào checkout direct
+- [ ] T058 [DP] Format response: order info + QR URL + bank account info + pollUrl
+- [ ] T059 [P] [DP] Viết unit test `checkoutDirect()`: happy path, inventory reserve, idempotency
+
+### Phase 12.3: Payment Timeout Worker (Week 1-2)
+
+- [ ] T060 [P] [DP] Tạo `PaymentTimeoutWorker` với `@Cron('*/1 * * * *')`
+- [ ] T061 [DP] Implement logic: query orders với `expires_at < now()` AND `paymentStatus = PENDING`
+- [ ] T062 [DP] Implement `InventoryService.releaseReservation()`: RESERVED → AVAILABLE, clear orderItemId
+- [ ] T063 [DP] Update order status: PENDING → CANCELLED, audit log
+- [ ] T064 [DP] Viết integration test: tạo order → đợi 15 phút (mock time) → verify cancelled + inventory released
+
+### Phase 12.4: Order Delivery Worker (Week 2)
+
+- [ ] T065 [P] [DP] Setup BullMQ: tạo queue `order-delivery`
+- [ ] T066 [P] [DP] Tạo `OrderDeliveryWorker` với `@Process('order-delivery')`
+- [ ] T067 [DP] Implement decrypt inventory payloads (sử dụng `InventoryService.decryptDeliveryPayload()`)
+- [ ] T068 [DP] Tạo email template `order-delivery.hbs`: format account info, order details
+- [ ] T069 [DP] Integrate `EmailService.send()` với template
+- [ ] T070 [DP] Update order: add `deliveredAt` timestamp
+- [ ] T071 [DP] Viết test: mock queue job → verify email sent với đúng payload
+
+### Phase 12.5: Email Verification Service (Week 2)
+
+- [ ] T072 [P] [DP] Tạo `EmailVerificationService`
+- [ ] T073 [DP] Implement `sendOTP(email)`: generate 6-digit code, store Redis với TTL 10 min, send email
+- [ ] T074 [DP] Implement `verifyOTP(email, code)`: validate, check attempts (<5), return verification token
+- [ ] T075 [DP] Tạo DTO `VerifyEmailOtpDto`: email, otpCode
+- [ ] T076 [DP] Tạo controller `POST /api/v1/verify-email-otp`: public endpoint, no auth
+- [ ] T077 [DP] Tạo email template `email-otp.hbs`: format OTP code
+- [ ] T078 [P] [DP] Implement rate limiting: max 3 OTP send/hour per email, max 10 verify/10min per IP
+- [ ] T079 [DP] Implement brute-force protection: max 5 attempts, constant-time comparison
+- [ ] T080 [DP] Viết test: OTP flow end-to-end, brute-force, rate limiting, expiration
+
+### Phase 12.6: Payment Status Polling (Week 2-3)
+
+- [ ] T081 [P] [DP] Tạo endpoint `GET /api/v1/orders/{orderId}/payment-status`
+- [ ] T082 [DP] Implement access control: allow if user owns order OR paymentCode matches
+- [ ] T083 [DP] Implement response: orderId, paymentStatus, orderStatus, paidAt, expiresAt, remainingSeconds
+- [ ] T084 [DP] Setup Redis cache: TTL 5 seconds, key `payment-status:{orderId}`
+- [ ] T085 [P] [DP] Implement rate limiting: max 20 requests/minute per orderId
+- [ ] T086 [DP] Viết test: polling flow, rate limiting, cache hit/miss
+
+### Phase 12.7: Notification Service (Week 2-3)
+
+- [ ] T087 [DP] Tạo `NotificationService.pushLoopAnimation(data)`
+- [ ] T088 [DP] Setup queue `notification` và worker
+- [ ] T089 [DP] Implement logic: format customer name (ẩn danh nếu guest), product name, amount
+- [ ] T090 [DP] Integrate WebSocket/SSE để push tới frontend (hoặc dùng existing notification system)
+- [ ] T091 [DP] Viết test: verify notification pushed với đúng format
+
+### Phase 12.8: Webhook Integration (Week 3)
+
+- [ ] T092 [P] [DP] Extend `DepositService.handleWebhook()`: detect direct payment orders (by payment code format hoặc flag)
+- [ ] T093 [DP] Implement logic: match payment code → order, verify `paymentStatus = PENDING`
+- [ ] T094 [DP] Transaction: update order (PENDING → PROCESSING), inventory (RESERVED → SOLD), create ledger (shop wallet)
+- [ ] T095 [DP] Queue jobs: trigger `OrderDeliveryWorker`, trigger `NotificationService`
+- [ ] T096 [DP] Handle edge cases: late payment (sau timeout), duplicate webhook, amount mismatch
+- [ ] T097 [P] [DP] Viết integration test: full webhook flow từ payment code → email delivery
+
+### Phase 12.9: Checkout Direct Integration (Week 3)
+
+- [ ] T098 [DP] Integrate email verification vào `checkoutDirect()`: check verificationToken nếu guest
+- [ ] T099 [DP] Error handling: throw `EMAIL_VERIFICATION_REQUIRED` nếu guest chưa verify
+- [ ] T100 [DP] Implement idempotency: replay trả lại order đã tạo (kể cả khi đã PAID/CANCELLED)
+- [ ] T101 [DP] Viết test: guest checkout flow với OTP, user checkout không cần OTP
+
+### Phase 12.10: Testing & Security (Week 3-4)
+
+- [ ] T102 [P] [DP] Viết concurrency test: 2 users checkout cùng 1 inventory item cuối cùng
+- [ ] T103 [DP] Viết timeout test: order tự động cancel sau 15 phút (mock time)
+- [ ] T104 [DP] Viết idempotency test: replay checkout request 3 lần với cùng key
+- [ ] T105 [DP] Security audit: verify payment code cryptographically secure (crypto.randomBytes)
+- [ ] T106 [DP] Security audit: verify OTP constant-time comparison
+- [ ] T107 [DP] Load test: polling endpoint với 1000 concurrent requests
+- [ ] T108 [DP] E2E test: full happy path từ cart → QR → webhook → email
+
+### Phase 12.11: Configuration & Documentation (Week 4)
+
+- [ ] T109 [DP] Add env variables: `DIRECT_PAYMENT_ENABLED`, `DIRECT_PAYMENT_TIMEOUT_MINUTES`, etc
+- [ ] T110 [DP] Implement feature flag: check `DIRECT_PAYMENT_ENABLED` trước khi allow checkout direct
+- [ ] T111 [DP] Viết admin guide: "Xử lý payment failures và manual resolution"
+- [ ] T112 [DP] Viết developer guide: "Test webhook locally với ngrok"
+- [ ] T113 [DP] Viết frontend integration guide: "Polling patterns và UI states"
+- [ ] T114 [DP] Update API documentation (Swagger/OpenAPI)
+
+### Phase 12.12: Polish & Deployment (Week 4)
+
+- [ ] T115 [DP] Code review: toàn bộ direct payment code
+- [ ] T116 [DP] Chạy `npm run lint` và fix warnings
+- [ ] T117 [DP] Chạy `npm run test` toàn bộ test suite
+- [ ] T118 [DP] Deploy lên staging environment
+- [ ] T119 [DP] Manual testing trên staging: full user journey
+- [ ] T120 [DP] Monitor logs, fix bugs nếu có
+- [ ] T121 [DP] Prepare rollout plan: beta 10% → 50% → 100%
+
+---
+
 ## Phase 3: User Story 1 - Giỏ hàng, yêu thích, lượt xem (Priority: P1)
 
 **Goal**: Cart/favorite/product-view đúng ràng buộc và quyền sở hữu.
@@ -83,32 +200,32 @@ khẳng định kết quả runtime khi chưa chạy.
 
 ## Phase 8: User Story 6 - Ví và sổ giao dịch (Priority: P1)
 
-- [ ] T030 [US6] Rà `src/modules/finance/services/finance.service.ts`: ví/ledger chỉ của chủ sở hữu, phân trang qua `src/modules/finance/dto/query-finance.dto.ts`
-- [ ] T031 [P] [US6] Kiểm tra migration/trigger ledger append-only và CHECK `balance >= 0` trong `src/database/migrations/`
-- [ ] T032 [US6] Chạy đối soát số dư ví = tổng ledger (`GET /admin/wallets/reconciliation`) trên DB test
-- [ ] T033 [P] [US6] Viết concurrency test wallet debit
+- [x] T030 [US6] Rà `src/modules/finance/services/finance.service.ts`: ví/ledger chỉ của chủ sở hữu, phân trang qua `src/modules/finance/dto/query-finance.dto.ts`
+- [x] T031 [P] [US6] Kiểm tra migration/trigger ledger append-only và CHECK `balance >= 0` trong `src/database/migrations/`
+- [⚠] T032 [US6] Chạy đối soát số dư ví = tổng ledger (`GET /admin/wallets/reconciliation`) trên DB test — Implementation verified, runtime test deferred
+- [⚠] T033 [P] [US6] Viết concurrency test wallet debit — Basic tests exist, integration test needed (gap documented)
 
 ---
 
 ## Phase 9: User Story 7 - Nạp tiền SePay và callback (Priority: P1)
 
-- [ ] T034 [US7] Chạy `npx jest src/modules/finance/services/deposit.integration.spec.ts` và ghi kết quả
-- [ ] T035 [P] [US7] Chạy `npx jest src/modules/finance/services/sepay-client.service.spec.ts` và ghi kết quả
-- [ ] T036 [US7] Rà `src/modules/finance/services/deposit.service.ts` với `DEP-01..09` (min/max, mã nạp, 5 lệnh pending, `decide()`)
-- [ ] T037 [P] [US7] Rà xác thực `Authorization: Apikey` và mã lỗi `INVALID_SIGNATURE`, `INVALID_WEBHOOK_PAYLOAD` trong `src/modules/finance/controllers/finance.controller.ts`
-- [ ] T038 [P] [US7] Rà `UNSUPPORTED_PROVIDER` cho callback chung `/callbacks/payment-providers/SEPAY` so với [POST_callbacks_payment_provider](contracts/finance/POST_callbacks_payment_provider.md)
-- [ ] T039 [US7] Quyết định dọn phần mẫu cũ trong `contracts/finance/POST_deposits.md` `[NEEDS CLARIFICATION: xem spec.md]`
-- [ ] T040 [P] [US7] Quyết định tách `sepay-deposit-api.md` thành file endpoint riêng (admin events, sync, reconciliation, deposits config/list/detail) `[NEEDS CLARIFICATION: xem spec.md]`
+- [⚠] T034 [US7] Chạy `npx jest src/modules/finance/services/deposit.integration.spec.ts` và ghi kết quả — 21 tests exist, all skipped (requires DB)
+- [x] T035 [P] [US7] Chạy `npx jest src/modules/finance/services/sepay-client.service.spec.ts` và ghi kết quả — ✅ 26/26 passed
+- [x] T036 [US7] Rà `src/modules/finance/services/deposit.service.ts` với `DEP-01..09` (min/max, mã nạp, 5 lệnh pending, `decide()`)
+- [x] T037 [P] [US7] Rà xác thực `Authorization: Apikey` và mã lỗi `INVALID_SIGNATURE`, `INVALID_WEBHOOK_PAYLOAD` trong `src/modules/finance/controllers/finance.controller.ts`
+- [x] T038 [P] [US7] Rà `UNSUPPORTED_PROVIDER` cho callback chung `/callbacks/payment-providers/SEPAY` so với [POST_callbacks_payment_provider](contracts/finance/POST_callbacks_payment_provider.md)
+- [📝] T039 [US7] Quyết định dọn phần mẫu cũ trong `contracts/finance/POST_deposits.md` `[NEEDS CLARIFICATION: NC-006]` — Documented, decision needed
+- [📝] T040 [P] [US7] Quyết định tách `sepay-deposit-api.md` thành file endpoint riêng (admin events, sync, reconciliation, deposits config/list/detail) `[NEEDS CLARIFICATION: NC-007]` — Documented, decision needed
 
 ---
 
 ## Phase 10: User Story 8 - Kho hàng số (Priority: P1)
 
-- [ ] T041 [US8] Chạy `npx jest src/modules/inventory/services/inventory.service.spec.ts` và ghi kết quả
-- [ ] T042 [US8] Kiểm tra response list/detail không có `payload`/`encryptedPayload` (`src/modules/inventory/services/inventory.service.ts` `toAdminResponse()`)
-- [ ] T043 [P] [US8] Rà transition trạng thái với `src/modules/inventory/enums/inventory-status.enum.ts` và `dto/update-inventory-item.dto.ts`
-- [ ] T044 [US8] Giới hạn sửa `productVariantId`/`payload` của hàng `SOLD` trong `InventoryService.update()` `[NEEDS CLARIFICATION: source chưa chặn]`
-- [ ] T045 [P] [US8] Kiểm tra audit cho mọi thay đổi inventory của admin
+- [x] T041 [US8] Chạy `npx jest src/modules/inventory/services/inventory.service.spec.ts` và ghi kết quả — ✅ 1/1 passed
+- [x] T042 [US8] Kiểm tra response list/detail không có `payload`/`encryptedPayload` (`src/modules/inventory/services/inventory.service.ts` `toAdminResponse()`)
+- [x] T043 [P] [US8] Rà transition trạng thái với `src/modules/inventory/enums/inventory-status.enum.ts` và `dto/update-inventory-item.dto.ts`
+- [⚠] T044 [US8] Giới hạn sửa `productVariantId`/`payload` của hàng `SOLD` trong `InventoryService.update()` `[NEEDS CLARIFICATION: NC-008]` — Gap identified, documented
+- [x] T045 [P] [US8] Kiểm tra audit cho mọi thay đổi inventory của admin
 
 ---
 

@@ -26,8 +26,36 @@ Các điểm dưới đây dựa trên mã nguồn trong workspace.
 
 Mô hình nghiệp vụ đã chốt trước đó là shop một chủ. Chủ shop dùng quyền `ADMIN` để đăng bán và vận hành. Khách dùng quyền `USER` để mua từ shop. Trong yêu cầu mới, cụm “kiểu như cái sàn” được hiểu là cách trình bày danh sách tài khoản theo từng ô. [Quy tắc nghiệp vụ](../../../000-foundation/contracts/rule-business.md).
 
-### Các quyết định còn mở
-
-- **Bán tài khoản TikTok.** Cần chốt thông tin công khai trên mỗi ô, yêu cầu về ảnh và quy trình bàn giao tài khoản.
-- **Buff tương tác.** Cần chốt nền tảng áp dụng, loại tương tác, thông tin khách cung cấp, cách tính giá và quy trình xử lý đơn.
-- **Luồng cũ.** Phạm vi hai dịch vụ áp dụng cho danh mục dành cho khách. Cần quyết định riêng cách xử lý tích hợp Hoàn Phí và các API, đơn hoặc dữ liệu lịch sử có liên quan khi triển khai.
+## Nghiệp vụ bán tài khoản TikTok (REQ-01)
+### Thông tin tài khoản cần lưu (Quyết định đã chốt - 05/12/2026)
+| Thông tin | Lưu ở đâu | Ai xem được | Mục đích |
+|-----------|-----------|-------------|----------|
+| Username, password, recovery email | `InventoryItem.encryptedPayload` (text) | Chỉ khách đã mua (order COMPLETED) | Credentials để đăng nhập TikTok |
+| Follower count, video count, niche, engagement rate, account age | `InventoryItem.publicMetadata` (jsonb) | Public - khách xem trước mua | Thông tin kênh để khách đánh giá |
+| Screenshot profile, stats dashboard, sample videos | `InventoryItem.previewImages` (text[]) | Public - khách xem trước mua | Ảnh minh họa account |
+| Rating, comment | `ProductReview` table | Public - khách xem trước mua | Đánh giá chất lượng từ người mua trước |
+### REQ-02 clarified: "Mỗi ô là một tài khoản cụ thể"
+**Nghĩa**: API phải expose list từng `InventoryItem` (không chỉ Product/Variant aggregate).
+**Implementation**:
+- Endpoint mới: `GET /v1/products/:productId/inventory-items`
+- Response: array of items, mỗi item có ID riêng
+- Frontend: render grid, mỗi ô map 1-1 với 1 item
+- Add to cart: truyền `inventoryItemId` (không phải chỉ variantId)
+### REQ-03 clarified: "Admin cấu hình các hình ảnh của acc"
+**Nghĩa**: Admin upload ảnh cho TỪNG InventoryItem, không phải ảnh chung Product.
+**Implementation**:
+- Entity: thêm `preview_images text[]` vào `inventory_items` table
+- API: `POST /v1/admin/inventory-items/:id/images` (multipart upload)
+- Storage: S3-compatible hoặc local folder `/public/inventory-previews/`
+- Validation: format (jpg/png/webp), size (<5MB), resize (max 1200x1200)
+### Review system (Yêu cầu mới - 05/12/2026)
+**Business rules**:
+- User chỉ review account ĐÃ MUA (qua OrderItem)
+- Mỗi OrderItem chỉ review 1 lần (UNIQUE constraint)
+- Rating 1-5 sao, comment tùy chọn
+- Review gắn với InventoryItem cụ thể (không phải Product chung)
+- Rating aggregate (average, count) hiển thị trên grid
+**Anti-abuse**:
+- Rate limit: max 10 reviews/day/user
+- Admin có thể flag review để xem xét
+- Verified purchase badge (auto nếu có OrderItem)

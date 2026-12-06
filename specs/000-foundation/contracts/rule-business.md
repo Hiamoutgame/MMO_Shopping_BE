@@ -73,4 +73,28 @@ Nguồn: [spec 005](../../005-admin-panel/spec.md). Các quy tắc này chưa tr
 | BIZ-36 | Secret cài đặt (`smtp.password`, `telegram.botToken`) chỉ ghi, mã hoá khi lưu, response chỉ trả `...Configured`, audit che. Bảo trì không chặn `/admin/*`, đăng nhập và webhook thanh toán | Không mất tiền khách khi bật bảo trì |
 | BIZ-37 | Tiền tệ/ngôn ngữ chỉ để hiển thị; ví, ledger, checkout, đơn luôn `VND` | Cập nhật `Currency` không đổi số tiền lưu |
 
+## 7. Quy tắc nghiệp vụ bán TikTok account (REQ-01)
+
+Nguồn: [Nghiệp vụ bán TikTok](../../004-single-owner-shop/contracts/business/single-owner-shop.md), yêu cầu mới ngày 05/12/2026.
+
+| Mã | Quy tắc | Vì sao / cách kiểm tra |
+| --- | --- | --- |
+| BIZ-TIKTOK-01 | API list inventory items chỉ trả status = AVAILABLE; không trả RESERVED/SOLD/VOID | Khách không thấy account đã bán hoặc đang giữ |
+| BIZ-TIKTOK-02 | Tách rõ publicMetadata (followerCount, niche, engagementRate) và previewImages public cho khách xem; encryptedPayload (credentials) chỉ chủ đơn COMPLETED xem | Bảo mật theo BIZ-09, không lộ username/password trước mua |
+| BIZ-TIKTOK-03 | Rating aggregate query từ bảng product_reviews JOIN inventory_item_id; cache kết quả, invalidate khi có review mới | Performance, consistency |
+| BIZ-TIKTOK-04 | Pagination bắt buộc cho list inventory items; không có option "trả tất cả" | Tránh query quá lớn khi shop có hàng nghìn account |
+| BIZ-TIKTOK-05 | Nếu variantId trong query không thuộc productId thì trả 400 BAD_REQUEST | Validate FK relationship, không cho filter sai scope |
+
+## 8. Quy tắc review và rating
+
+Nguồn: [Review system](../../004-single-owner-shop/contracts/business/single-owner-shop.md), yêu cầu mới ngày 05/12/2026.
+
+| Mã | Quy tắc | Vì sao / cách kiểm tra |
+| --- | --- | --- |
+| BIZ-REVIEW-01 | User chỉ review account ĐÃ MUA (phải có OrderItem thuộc họ, Order status = COMPLETED) | Chống review fake, verified purchase badge |
+| BIZ-REVIEW-02 | Mỗi OrderItem chỉ được review 1 lần (UNIQUE constraint order_item_id); retry gửi lại trả 409 CONFLICT | Idempotency tự nhiên, không spam review |
+| BIZ-REVIEW-03 | Review gắn với InventoryItem cụ thể (không phải Product chung); rating aggregate theo inventory_item_id | Khách đánh giá TỪNG account, không đánh giá product chung |
+| BIZ-REVIEW-04 | Sau khi tạo review thành công, invalidate cache rating aggregate của InventoryItem tương ứng | Đảm bảo rating hiển thị realtime |
+| BIZ-REVIEW-05 | Rate limit 10 reviews/day/user để chống spam | Anti-abuse, kết hợp với BIZ-REVIEW-01/02 |
+
 Khi review thay đổi, dùng các mã `BIZ-*` để chỉ rõ quy tắc liên quan và dẫn kết quả kiểm thử. **Review** là đọc/kiểm tra thay đổi trước khi đưa vào sử dụng; không cần đưa toàn bộ bảng quy tắc vào giao diện dành cho khách.

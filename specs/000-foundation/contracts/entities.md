@@ -87,6 +87,7 @@ Rating/review chưa thuộc V1, nên filter theo rating chuyển sang V2.
 | `support`     | `SupportTicket`       | Thread hỗ trợ user-admin.                                     |
 | `support`     | `SupportMessage`      | Tin nhắn trong ticket.                                        |
 | `support`     | `WarrantyClaim`       | Yêu cầu bảo hành/đổi hàng số.                                 |
+| `shopping`    | `ProductReview`       | Review của user về InventoryItem đã mua.                      |
 | `system`      | `OutboxEvent`         | Hàng đợi side effect sau commit DB.                           |
 | `system`      | `SystemSetting`       | Cấu hình hệ thống không nhạy cảm.                             |
 | `system`      | `AdminAuditLog`       | Audit hành động admin.                                        |
@@ -111,6 +112,8 @@ Rating/review chưa thuộc V1, nên filter theo rating chuyển sang V2.
 | `payment_transactions`  | `idempotency_key` unique, `merchant_reference` unique, unique `(provider, provider_transaction_id)`, `amount > 0`. |
 | `wallet_transactions`   | `idempotency_key` unique, `purpose`, partial unique nullable `payment_transaction_id`, `balance_after >= 0`.      |
 | `idempotency_records`   | unique `(scope, key)`, lưu request hash và response đã xử lý để replay an toàn.                                  |
+| `inventory_items`       | `preview_images` NOT NULL, CHECK `array_length(preview_images, 1) >= 1`; `public_metadata` NOT NULL, validate required keys (followerCount, videoCount, niche). |
+| `product_reviews`       | UNIQUE `order_item_id`, CHECK `rating BETWEEN 1 AND 5`, FK `order_item_id` → `order_items`, FK `inventory_item_id` → `inventory_items`. |
 | `support_code_requests` | `quantity > 0`, partial unique nullable `order_id`, stores `result_flags boolean[]`.                              |
 | `support_dispatches`    | unique `(request_id, endpoint_id)`, partial unique nullable `external_request_id`.                                |
 | `integration_endpoints` | `code` unique, `timeout_ms > 0`, `priority >= 0`.                                                                 |
@@ -127,6 +130,15 @@ Rating/review chưa thuộc V1, nên filter theo rating chuyển sang V2.
 4. Ghi `WalletTransaction` debit với idempotency key.
 5. Chuyển inventory sang `RESERVED`/`SOLD`, gắn `orderItemId`.
 6. Nếu có external side effect, ghi `OutboxEvent`, worker xử lý sau commit.
+
+### 6.3 Khách mua và review tài khoản TikTok
+
+1. Khách gọi `GET /v1/products/:id/inventory-items` để xem grid.
+2. Chọn account, add to cart (lưu `cart_item.inventory_item_id`).
+3. Checkout → tạo Order, debit wallet, reserve inventory.
+4. Order COMPLETED → khách xem payload (credentials) trong order detail.
+5. Sau 24-72h, khách gọi `POST /v1/reviews` với `orderItemId`, `rating`, `comment`.
+6. Backend validate ownership, insert `ProductReview`, invalidate rating cache.
 
 ### 6.2 Nạp Ví
 

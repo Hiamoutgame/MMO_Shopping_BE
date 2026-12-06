@@ -61,34 +61,79 @@ bảo vệ admin hoạt động cuối cùng (kể cả request đồng thời),
 ---
 
 ### User Story 2 - Dịch vụ Bán tài khoản TikTok (Priority: P1)
-
 Là khách, tôi muốn xem các tài khoản TikTok đang bán dưới dạng lưới (mỗi ô là một tài khoản
-cụ thể) và thấy ảnh gắn với từng tài khoản; là chủ shop, tôi muốn tải ảnh cho từng tài khoản
-đăng bán.
-
-Nguồn: [REQ-01..03](contracts/business/single-owner-shop.md) (cập nhật 03/12/2026),
+cụ thể), thấy ảnh preview (screenshot profile, stats, sample videos), thông tin kênh 
+(follower count, video count, niche, engagement rate) và rating từ người mua trước để 
+quyết định mua account nào; là chủ shop, tôi muốn upload ảnh và nhập metadata công khai 
+cho từng account; sau khi mua, tôi muốn đánh giá chất lượng account đã mua.
+Nguồn: [REQ-01..03](contracts/business/single-owner-shop.md) (cập nhật 03/12/2026 và 05/12/2026),
 [Kho của shop](contracts/api-single-owner-shop.md).
-
-**Why this priority**: Là một trong hai dịch vụ khách hàng yêu cầu (REQ-01); nhưng tài liệu
-chưa chốt thông tin công khai trên ô, yêu cầu ảnh và quy trình bàn giao nên mức hoàn thiện
-còn thấp.
-
-**Independent Test**: Gọi `GET /products` và chi tiết sản phẩm, kiểm tra hai tài khoản khác
-nhau xuất hiện ở hai ô riêng; tạo/sửa sản phẩm kèm ảnh bằng tài khoản `ADMIN`.
-
+**Why this priority**: Đây là dịch vụ CHÍNH theo yêu cầu khách hàng 03/12/2026 
+(REQ-01: hai dịch vụ là Bán tài khoản TikTok và Buff tương tác). Phải ưu tiên 
+hơn Buff vì khách hàng ghi rõ "tập trung bán các sản phẩm như acc tiktok".
+**Independent Test**: 
+1. Gọi `GET /v1/products/:productId/inventory-items` với productId hợp lệ
+2. Verify response trả list items với previewImages, publicMetadata, rating
+3. Admin upload ảnh qua `POST /v1/admin/inventory-items/:id/images`
+4. User mua account, sau đó POST review qua `/v1/reviews`
+5. Verify rating aggregate xuất hiện trên inventory item
 **Acceptance Scenarios**:
-
-1. **Given** hai tài khoản TikTok khác nhau trong kho, **When** khách mở danh mục, **Then** mỗi
-   tài khoản ở một ô riêng và chọn một ô xác định đúng tài khoản tương ứng (`REQ-02`, `FR-007`).
-2. **Given** chủ shop tải ảnh cho một tài khoản, **When** khách xem, **Then** ảnh gắn với đúng ô
-   tài khoản đó (`REQ-03`, `FR-008`).
-3. **Given** chủ shop nhập hàng số, **When** gọi `POST /api/v1/admin/inventory-items` (một item
-   mỗi request), **Then** payload được backend mã hoá và không lộ ở response/list/audit
-   (`FR-009`).
-
-**Hiện trạng code**: `CatalogService` mới lưu danh sách URL `imageUrls` ở cấp **sản phẩm**; chưa
-có tải tệp ảnh cho từng tài khoản (REQ-03) và `InventoryItem` liên kết biến thể qua
-`productVariantId`. Hiện chưa có API nhập nhiều item một lần.
+1. **Given** product "Tài khoản TikTok 10K follower" có 20 inventory items AVAILABLE,
+   **When** khách gọi `GET /v1/products/:productId/inventory-items?page=1&pageSize=20`,
+   **Then** API trả 20 items, mỗi item có:
+   - `previewImages: string[]` (ít nhất 1 ảnh)
+   - `publicMetadata: { followerCount, videoCount, niche, engagementRate, ... }`
+   - `rating?: { average: number, count: number }` (nếu đã có review)
+   - Không trả `encryptedPayload` hay `metadata` nội bộ
+   (`FR-007 enhanced`, `FR-008 enhanced`, `FR-009`)
+2. **Given** admin tạo inventory item mới,
+   **When** gọi `POST /v1/admin/inventory-items` với body gồm 
+   `productVariantId`, `payload` (credentials), `previewImages`, `publicMetadata`,
+   **Then** validation yêu cầu:
+   - `previewImages` không rỗng, mỗi URL hợp lệ
+   - `publicMetadata` có các field bắt buộc: followerCount (>= 0), 
+     videoCount (>= 0), niche (non-empty string)
+   - Backend mã hóa `payload`, lưu `previewImages` và `publicMetadata` không mã hóa
+   (`FR-030`)
+3. **Given** admin có inventory item đã tạo,
+   **When** upload ảnh qua `POST /v1/admin/inventory-items/:id/images` 
+   (multipart/form-data),
+   **Then** ảnh được validate (format jpg/png/webp, size < 5MB), 
+   resize về max 1200x1200px, upload lên storage, URL được append vào 
+   `previewImages` array của item
+   (`FR-031`)
+4. **Given** user đã mua inventory item (order status = COMPLETED),
+   **When** gọi `POST /v1/reviews` với 
+   `{ orderItemId, rating: 1-5, comment?: string }`,
+   **Then** validation kiểm tra:
+   - OrderItem thuộc account đăng nhập
+   - Order đã COMPLETED
+   - OrderItem chưa được review (UNIQUE constraint)
+   - Tạo ProductReview, cập nhật rating aggregate của InventoryItem
+   (`FR-032`)
+5. **Given** inventory item có 3 reviews (5 sao, 4 sao, 5 sao),
+   **When** gọi `GET /v1/products/:id/inventory-items`,
+   **Then** item đó có `rating: { average: 4.7, count: 3 }`
+   (`FR-033`)
+6. **Given** user chưa mua inventory item hoặc order chưa COMPLETED,
+   **When** cố review,
+   **Then** API trả 404 NOT_FOUND (nếu không tìm thấy order item thuộc user) 
+   hoặc 400 BAD_REQUEST (nếu order chưa completed)
+   (`FR-034`)
+**Hiện trạng code**: 
+- Entity: [`src/modules/inventory/entities/inventory-item.entity.ts`](../../../src/modules/inventory/entities/inventory-item.entity.ts) 
+  chỉ có `encryptedPayload`, `metadata` (jsonb), không có `previewImages` hay `publicMetadata`
+- Service: [`src/modules/catalog/services/catalog.service.ts`](../../../src/modules/catalog/services/catalog.service.ts) 
+  có `createProduct` với `imageUrls` cho Product, không phải InventoryItem
+- Controller: [`src/modules/catalog/controllers/catalog.controller.ts`](../../../src/modules/catalog/controllers/catalog.controller.ts) 
+  có `GET /products` và `GET /products/:id` nhưng không có endpoint list inventory items
+- Review: Chưa có entity ProductReview, module reviews, hay bất kỳ API review nào
+**Phần còn mở - cần chốt trước implement**:
+- Storage service cho preview images (AWS S3, Cloudflare R2, local MinIO, hoặc folder tĩnh?)
+- CDN URL structure cho images
+- Image optimization pipeline (resize on upload hay lazy?)
+- Pagination default cho inventory items list (20, 50, 100?)
+- Review moderation (admin có thể xóa review spam không?)
 
 ---
 

@@ -24,7 +24,7 @@ import { InventoryService } from '../../inventory/services/inventory.service';
 import { ShoppingService } from '../../shopping/services/shopping.service';
 import { AuditService } from '../../system/services/audit.service';
 import { IdempotencyService } from '../../system/services/idempotency.service';
-import { CheckoutDto, ValidateVoucherDto } from '../dto/checkout.dto';
+import { CheckoutDto, CheckoutDirectDto, ValidateVoucherDto } from '../dto/checkout.dto';
 import { QueryOrdersDto, RefundOrderDto } from '../dto/order.dto';
 import { CreateVoucherDto, UpdateVoucherDto } from '../dto/voucher.dto';
 import { OrderItem } from '../entities/order-item.entity';
@@ -35,6 +35,8 @@ import { DiscountType } from '../enums/discount-type.enum';
 import { OrderStatus } from '../enums/order-status.enum';
 import { OrderType } from '../enums/order-type.enum';
 import { PaymentStatus } from '../enums/payment-status.enum';
+import { PaymentMethod } from '../enums/payment-method.enum';
+import { randomBytes } from 'crypto';
 
 @Injectable()
 export class CommerceService {
@@ -223,6 +225,191 @@ export class CommerceService {
           manager,
         ),
       };
+      await this.idempotencyService.complete(
+        manager,
+        idempotency.record,
+        response,
+      );
+      return response;
+    });
+  }
+
+  async checkoutDirect(
+    accountId: string | null,
+    dto: CheckoutDirectDto,
+    idempotencyKey?: string,
+  ) {
+    if (!idempotencyKey) {
+      throw new BadRequestException({
+        success: false,
+        data: null,
+        message: 'Idempotency-Key header is required.',
+        errorCode: 'IDEMPOTENCY_KEY_REQUIRED',
+      });
+    }
+
+    if (dto.paymentMethod !== PaymentMethod.SEPAY_DIRECT) {
+      throw new BadRequestException({
+        success: false,
+        data: null,
+        message: 'Only SEPAY_DIRECT payment method is supported for direct checkout.',
+        errorCode: 'INVALID_PAYMENT_METHOD',
+      });
+    }
+
+    if (!accountId && !dto.verificationToken) {
+      throw new BadRequestException({
+        success: false,
+        data: null,
+        message: 'Email verification required for guest checkout.',
+        errorCode: 'EMAIL_VERIFICATION_REQUIRED',
+      });
+    }
+
+    return this.dataSource.transaction(async (manager) => {
+      const requestHash = this.idempotencyService.hash(dto);
+      const idempotency = await this.idempotencyService.begin(
+        manager,
+        'checkout-direct',
+        idempotencyKey,
+        requestHash,
+        accountId || dto.email,
+      );
+      if (idempotency.state === 'REPLAY') {
+        return idempotency.record.responseBody;
+      }
+
+      const effectiveAccountId = accountId || dto.email;
+      const { cart, items } = await this.shoppingService.getCartForCheckout(
+        manager,
+        effectiveAccountId,
+      );
+      if (dto.cartId && dto.cartId !== cart.id) {
+        throw new ForbiddenException(
+          'Cart does not belong to current account.',
+        );
+      }
+
+      for (const item of items) {
+        const variant = item.productVariant;
+        if (
+          !variant ||
+          variant.status !== VariantStatus.ACTIVE ||
+          variant.product?.status !== ProductStatus.ACTIVE
+        ) {
+          throw new BadRequestException('Cart contains inactive product.');
+        }
+        if (variant.fulfillmentType !== FulfillmentType.AUTO) {
+          throw new BadRequestException({
+            success: false,
+            data: null,
+            message: 'Only AUTO fulfillment is supported in direct checkout.',
+            errorCode: 'UNSUPPORTED_FULFILLMENT',
+          });
+        }
+      }
+
+      const subtotal = this.calculateSubtotal(items);
+      const voucherResult = dto.voucherCode
+        ? await this.getVoucherResult(
+            manager,
+            dto.voucherCode,
+            effectiveAccountId,
+            subtotal,
+            true,
+          )
+        : null;
+      const discountAmount = voucherResult?.discountAmount || '0.0000';
+      const totalAmount = subtractMoney(subtotal, discountAmount);
+
+      const paymentCode = this.generatePaymentCode();
+      const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+
+      const order = await manager.save(
+        Order,
+        manager.create(Order, {
+          accountId: effectiveAccountId,
+          voucherId: voucherResult?.id || null,
+          orderNumber: this.createOrderNumber(),
+          orderType: OrderType.STANDARD,
+          status: OrderStatus.PENDING,
+          paymentStatus: PaymentStatus.PENDING,
+          subtotal,
+          discountAmount,
+          totalAmount,
+          refundedAmount: '0.0000',
+          currency: 'VND',
+          idempotencyKey,
+          paymentMethod: dto.paymentMethod,
+          paymentCode,
+          expiresAt,
+        }),
+      );
+
+      const savedItems: OrderItem[] = [];
+      for (const cartItem of items) {
+        const variant = cartItem.productVariant;
+        const line = await manager.save(
+          OrderItem,
+          manager.create(OrderItem, {
+            orderId: order.id,
+            productVariantId: cartItem.productVariantId,
+            productName: variant.product.name,
+            variantName: variant.name,
+            sku: variant.sku,
+            unitPrice: formatMoney(variant.price),
+            quantity: cartItem.quantity,
+            totalAmount: multiplyMoney(variant.price, cartItem.quantity),
+            warrantyExpiresAt: variant.warrantyDurationDays
+              ? new Date(Date.now() + variant.warrantyDurationDays * 86400000)
+              : null,
+          }),
+        );
+        savedItems.push(line);
+        for (let index = 0; index < cartItem.quantity; index += 1) {
+          await this.inventoryService.reserveForOrderItem(
+            manager,
+            cartItem.productVariantId,
+            line.id,
+            expiresAt,
+          );
+        }
+      }
+
+      if (voucherResult) {
+        await manager.save(
+          VoucherRedemption,
+          manager.create(VoucherRedemption, {
+            voucherId: voucherResult.id,
+            accountId: effectiveAccountId,
+            orderId: order.id,
+            discountAmount,
+          }),
+        );
+      }
+
+      const qrUrl = `https://api.sepay.vn/qr?amount=${totalAmount}&content=${paymentCode}`;
+      const pollUrl = `/api/v1/orders/${order.id}/payment-status`;
+
+      const response = {
+        success: true,
+        data: {
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          totalAmount,
+          currency: 'VND',
+          paymentCode,
+          expiresAt: expiresAt.toISOString(),
+          qrUrl,
+          pollUrl,
+          bankAccount: {
+            bankName: 'MBBank',
+            accountNumber: '0123456789',
+            accountName: 'CONG TY MMO SHOP',
+          },
+        },
+      };
+
       await this.idempotencyService.complete(
         manager,
         idempotency.record,
@@ -694,6 +881,12 @@ export class CommerceService {
   private createOrderNumber() {
     const suffix = Math.random().toString(36).slice(2, 8).toUpperCase();
     return `ORD${Date.now()}${suffix}`.slice(0, 32);
+  }
+
+  private generatePaymentCode() {
+    const timestamp = Date.now().toString(36).toUpperCase();
+    const random = randomBytes(4).toString('hex').toUpperCase();
+    return `PAY${timestamp}${random}`.slice(0, 32);
   }
 
   private paginated<T>(

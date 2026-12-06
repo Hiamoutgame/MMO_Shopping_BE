@@ -15,9 +15,10 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../../../common/guards/optional-jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
 import { createApiResponse } from '../../../common/utils/api-response';
-import { CheckoutDto, ValidateVoucherDto } from '../dto/checkout.dto';
+import { CheckoutDto, CheckoutDirectDto, ValidateVoucherDto } from '../dto/checkout.dto';
 import {
   QueryOrdersDto,
   RefundOrderDto,
@@ -53,6 +54,19 @@ export class CommerceController {
   ) {
     return createApiResponse(
       await this.commerceService.checkout(accountId, dto, idempotencyKey),
+    );
+  }
+
+  @Post('checkout/direct')
+  @UseGuards(OptionalJwtAuthGuard, RolesGuard)
+  @ApiOperation({ summary: 'Checkout direct payment (guest or logged-in)' })
+  async checkoutDirect(
+    @CurrentUser('subject') accountId: string | null,
+    @Body() dto: CheckoutDirectDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    return createApiResponse(
+      await this.commerceService.checkoutDirect(accountId, dto, idempotencyKey),
     );
   }
 

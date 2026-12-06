@@ -138,6 +138,7 @@ export class InventoryService {
     manager: EntityManager,
     productVariantId: string,
     orderItemId: string,
+    reservedUntil?: Date,
   ): Promise<InventoryItem> {
     const item = await manager
       .getRepository(InventoryItem)
@@ -161,7 +162,7 @@ export class InventoryService {
 
     item.status = InventoryStatus.RESERVED;
     item.orderItemId = orderItemId;
-    item.reservedUntil = new Date(Date.now() + 10 * 60 * 1000);
+    item.reservedUntil = reservedUntil || new Date(Date.now() + 10 * 60 * 1000);
     return manager.save(InventoryItem, item);
   }
 

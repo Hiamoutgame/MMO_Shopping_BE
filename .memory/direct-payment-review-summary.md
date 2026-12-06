@@ -1,307 +1,373 @@
 # 📋 Tài Liệu Direct Payment - Sẵn Sàng Review
 
-**Ngày tạo**: 2026-12-06  
-**Người tạo**: Kiro Agent  
-**Trạng thái**: ⏳ Chờ review
+**Last Updated**: 2026-12-06  
+**Branch**: `feature/direct-payment`  
+**Status**: Phase 12.2 Complete ✅
 
 ---
 
-## Tổng Quan
+## 📊 Progress Summary
 
-Tôi đã tạo **specification đầy đủ** cho tính năng Direct Payment theo yêu cầu của bạn. Tài liệu bao gồm 4 files trong folder `specs/002-shopping-commerce-finance/`.
+### Overall Progress
+- **Phase 12.1** (Database): 4/5 tasks (80%) ✅
+- **Phase 12.2** (Core Checkout): 6/6 tasks (100%) ✅✅
+- **Phase 12 Total**: 10/73 tasks (14%)
 
-## Files Đã Tạo
+### Current Milestone
+✅ **Phase 12.2 Complete** - Direct checkout với SePay integration hoàn chỉnh
 
-### 1. **DIRECT_PAYMENT_FEATURE.md** (File chính)
+---
 
-**Nội dung**: 
-- So sánh 2 phương thức thanh toán (Wallet vs Direct)
-- Architecture tổng quan (API, DB, Jobs, Services)
-- Business rules (7 rules)
-- Implementation plan (6 phases, 3-4 tuần)
-- Security considerations
-- Testing strategy
-- Rollout plan
+## ✅ Phase 12.2: Core Checkout Direct (COMPLETE)
 
-**📍 Đọc file này trước** để hiểu tổng quan.
+### Completed Tasks
 
-### 2. **contracts/commerce/POST_checkout_direct_payment.md**
+#### T054: CheckoutDirectDto ✅
+**File**: `src/modules/commerce/dto/checkout.dto.ts`
 
-**Endpoint**: `POST /api/v1/checkout/direct`
+```typescript
+export class CheckoutDirectDto {
+  @IsOptional()
+  @IsUUID()
+  cartId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  voucherCode?: string;
+
+  @IsEmail()
+  email: string;
+
+  @IsEnum(PaymentMethod)
+  paymentMethod: PaymentMethod;
+
+  @IsOptional()
+  @IsString()
+  verificationToken?: string;
+}
+```
+
+**Validation**:
+- Email required + format validation
+- PaymentMethod enum (WALLET | SEPAY_DIRECT)
+- Optional verificationToken cho guest checkout
+- CartId + voucherCode optional
+
+---
+
+#### T055: CommerceService.checkoutDirect() ✅
+**File**: `src/modules/commerce/services/commerce.service.ts`
+
+**Core Logic**:
+```typescript
+async checkoutDirect(
+  accountId: string | null,
+  dto: CheckoutDirectDto,
+  idempotencyKey?: string,
+) {
+  // 1. Validate idempotency key (required)
+  // 2. Validate payment method = SEPAY_DIRECT
+  // 3. Validate guest email verification
+  // 4. Transaction:
+  //    - Get cart + items
+  //    - Validate products ACTIVE
+  //    - Calculate prices + apply voucher
+  //    - Generate payment code
+  //    - Create order (PENDING, 15min timeout)
+  //    - Reserve inventory for 15 minutes
+  //    - Create voucher redemption
+  //    - Return payment instructions
+}
+```
+
+**Key Features**:
+- 15-minute inventory reserve với `expiresAt`
+- Payment code from `SepayClientService`
+- Guest checkout support (email = accountId)
+- Idempotency replay support
+
+---
+
+#### T056: Controller POST /checkout/direct ✅
+**File**: `src/modules/commerce/controllers/commerce.controller.ts`
+
+```typescript
+@Post('checkout/direct')
+@UseGuards(OptionalJwtAuthGuard)
+async checkoutDirect(
+  @CurrentUser() user: User | undefined,
+  @Body() dto: CheckoutDirectDto,
+  @Headers('idempotency-key') idempotencyKey?: string,
+) {
+  return this.commerceService.checkoutDirect(
+    user?.accountId || null,
+    dto,
+    idempotencyKey,
+  );
+}
+```
 
 **Features**:
-- Tạo order trạng thái PENDING
-- Reserve inventory 15 phút
-- Trả về QR + payment info
-- Hỗ trợ guest checkout (với email verification)
-- Idempotency required
-
-**Business rules**: 7 rules (BR-DC-01 đến BR-DC-07)
-
-### 3. **contracts/commerce/GET_orders_id_payment_status.md**
-
-**Endpoint**: `GET /api/v1/orders/{orderId}/payment-status`
-
-**Features**:
-- Frontend polling để check payment status
-- Public access với payment code (không cần login)
-- Cache 5 seconds
-- Rate limit 20 requests/minute
-
-**Use case**: User scan QR → chuyển khoản → quay lại web → auto redirect khi paid
-
-### 4. **contracts/identity/POST_verify_email_otp.md**
-
-**Endpoint**: `POST /api/v1/verify-email-otp`
-
-**Features**:
-- Gửi OTP 6 số qua email (10 phút expire)
-- Brute-force protection (max 5 attempts)
-- Rate limiting (max 3 send/hour)
-- Trả về verification token (JWT 1 hour)
-
-**Use case**: Guest checkout cần verify email trước khi thanh toán
+- Optional JWT auth (support both logged-in + guest)
+- Idempotency-Key header required
+- Returns payment instructions immediately
 
 ---
 
-## Kiến Trúc Tổng Quan
+#### T057: SePay Integration ✅
+**Changes**:
+- Inject `SepayClientService` vào `CommerceService`
+- Delegate `generatePaymentCode()` cho SePay service
+- Remove custom `randomBytes` implementation
 
-```
-┌─────────────────────────────────────────────────┐
-│          Frontend (User Action)                  │
-└──────────────┬──────────────────────────────────┘
-               │
-               ▼
-┌─────────────────────────────────────────────────┐
-│  POST /checkout/direct (Idempotency-Key)        │
-│  - Validate cart, voucher                       │
-│  - Reserve inventory (AVAILABLE → RESERVED)     │
-│  - Create order (PENDING)                       │
-│  - Generate payment code                        │
-│  - Return QR + payment info                     │
-└──────────────┬──────────────────────────────────┘
-               │
-               ▼
-┌─────────────────────────────────────────────────┐
-│         User Chuyển Khoản (Outside)             │
-│         (Scan QR, chuyển tiền qua ngân hàng)   │
-└──────────────┬──────────────────────────────────┘
-               │
-               ▼
-┌─────────────────────────────────────────────────┐
-│  Webhook: POST /payments/sepay/webhook          │
-│  - Match payment code → order                   │
-│  - Update paymentStatus: PENDING → PAID         │
-│  - Inventory: RESERVED → SOLD                   │
-│  - Queue email delivery job                     │
-└──────────────┬──────────────────────────────────┘
-               │
-               ▼
-┌─────────────────────────────────────────────────┐
-│  Background Jobs                                 │
-│  1. OrderDeliveryWorker                         │
-│     - Decrypt inventory payload                 │
-│     - Send email with account info              │
-│     - Update order → COMPLETED                  │
-│                                                  │
-│  2. PaymentTimeoutWorker (Cron 1 min)          │
-│     - Find orders: expires_at < now()           │
-│     - Cancel order                              │
-│     - Release inventory → AVAILABLE             │
-│                                                  │
-│  3. NotificationService                         │
-│     - Push loop animation (homepage)            │
-└─────────────────────────────────────────────────┘
+**Code**:
+```typescript
+constructor(
+  // ... existing deps
+  private readonly sepayClientService: SepayClientService,
+) {}
+
+private generatePaymentCode(): string {
+  return this.sepayClientService.generatePaymentCode();
+}
 ```
 
 ---
 
-## Điểm Cần Review
-
-### 1. Thời Gian Timeout
-
-**Hiện tại**: 15 phút  
-**Lý do**: Thời gian chuẩn để user scan QR → chuyển khoản
-
-**Câu hỏi**: 15 phút có phù hợp không? Cần tăng/giảm?
-
-### 2. Email Delivery Timing
-
-**Option A**: Gửi ngay khi paymentStatus = PAID  
-**Option B**: Chờ order = COMPLETED (sau khi verify inventory)
-
-**Câu hỏi**: Chọn option nào?
-
-### 3. Guest Checkout Persistence
-
-**Scenario**: Guest checkout → Sau đó đăng ký account
-
-**Câu hỏi**: Tự động link order cũ vào account mới không? (Via email matching)
-
-### 4. Loop Animation
-
-**Hiện tại**: Hiển thị cho tất cả visitors
-
-**Câu hỏi**: 
-- Có cần setting ẩn/hiện không?
-- Có cần giới hạn tần suất (ví dụ: max 1 lần/10s)?
-
-### 5. Refund Policy
-
-**Wallet-based**: Hoàn tiền vào ví  
-**Direct payment**: Hoàn về đâu?
-
-**Options**:
-- A: Hoàn vào ví (bắt buộc tạo account)
-- B: Hoàn về bank account (cần thông tin bank)
-- C: Chỉ cho voucher/credit
-
-**Câu hỏi**: Chọn policy nào?
-
----
-
-## Database Changes Required
-
-```sql
--- Migration: AddDirectPaymentSupport
-
-ALTER TABLE orders 
-  ADD COLUMN payment_method VARCHAR(50),
-  ADD COLUMN expires_at TIMESTAMPTZ,
-  ADD COLUMN payment_code VARCHAR(50);
-
-CREATE INDEX idx_orders_pending_expires 
-  ON orders(expires_at) 
-  WHERE payment_status = 'PENDING';
-
-CREATE INDEX idx_orders_payment_code 
-  ON orders(payment_code);
+#### T058: Response Formatting ✅
+**Output Structure**:
+```typescript
+{
+  success: true,
+  data: {
+    orderId: string,
+    orderNumber: string,
+    totalAmount: string,
+    currency: 'VND',
+    paymentCode: string,
+    expiresAt: string (ISO),
+    qrUrl: string,         // QR code image URL
+    pollUrl: string,        // GET /api/v1/orders/{id}/payment-status
+    bankAccount: {
+      bankCode: string,     // e.g. "970422"
+      accountNumber: string,
+      accountHolder: string,
+      transferContent: string  // payment code
+    }
+  }
+}
 ```
 
-**Impact**: 
-- Downtime: ~5 seconds (indexes có thể tạo CONCURRENTLY)
-- Existing orders: Null values OK (chỉ direct payment mới dùng)
-
----
-
-## Testing Checklist
-
-### Critical Paths
-
-- [ ] **Happy path**: Cart → Checkout → QR → Chuyển khoản → Webhook → Email → Done
-- [ ] **Timeout**: Không thanh toán trong 15 phút → Order cancelled → Inventory released
-- [ ] **Idempotency**: Retry checkout với cùng key → Trả lại order đã tạo
-- [ ] **Concurrency**: 2 users checkout cùng 1 item cuối → 1 thành công, 1 fail
-- [ ] **Guest flow**: Email verify OTP → Checkout thành công
-
-### Edge Cases
-
-- [ ] Webhook đến trước polling (race condition)
-- [ ] Webhook đến sau timeout (late payment)
-- [ ] User chuyển sai số tiền (mismatch handling)
-- [ ] User chuyển khoản nhiều lần (duplicate prevention)
-- [ ] Inventory bị xóa khi order đang PENDING
-
----
-
-## Estimate Development Time
-
-| Phase | Tasks | Time |
-|-------|-------|------|
-| 1. Core Checkout | Endpoint, DTO, entities | 2 days |
-| 2. Jobs & Timeout | Cron, Queue, Worker | 2 days |
-| 3. Email Verification | OTP service, Redis | 1.5 days |
-| 4. Polling & Notification | Status endpoint, cache | 1.5 days |
-| 5. Webhook Integration | Extend existing code | 1 day |
-| 6. Testing & Polish | Unit, integration, e2e | 2 days |
-| **Total** | | **10 days** (2 weeks) |
-
-**Note**: Estimate cho 1 developer full-time.
-
----
-
-## Dependencies
-
-**External**:
-- ✅ BullMQ (queue system) - Có sẵn?
-- ✅ Redis (OTP + cache) - Có sẵn?
-- ✅ Email service (NodeMailer?) - Có sẵn?
-- ✅ SePay webhook - Đã có, cần extend
-
-**Internal**:
-- ✅ Idempotency system - Đã có
-- ✅ Inventory locking - Đã có
-- ✅ Audit logging - Đã có
-- ⚠️ Notification service - **Cần tạo mới**
-
----
-
-## Security Checklist
-
-- [x] Idempotency-Key required (prevent double order)
-- [x] OTP brute-force protection (max 5 attempts)
-- [x] Rate limiting (polling, OTP send)
-- [x] Payment code cryptographically secure
-- [x] Webhook signature verification (existing)
-- [x] Email enumeration prevention
-- [x] Constant-time OTP comparison
-- [x] Short-lived verification tokens (1 hour)
-
----
-
-## Rollout Strategy
-
-**Week 1-2**: Development  
-**Week 3**: Internal testing  
-**Week 4**: Beta (10% users)  
-**Week 5**: Monitor & fix  
-**Week 6**: Full rollout (100%)
-
-**Kill switch**: `DIRECT_PAYMENT_ENABLED=false` (env var)
-
----
-
-## Checklist Trước Khi Implement
-
-- [ ] Review toàn bộ 4 files tài liệu
-- [ ] Trả lời 5 câu hỏi phần "Điểm Cần Review"
-- [ ] Approve architecture & database changes
-- [ ] Confirm timeline (2 weeks)
-- [ ] Assign developer
-- [ ] Set up project tracking (Jira/Linear/etc)
-
----
-
-## Làm Gì Tiếp Theo?
-
-**Option 1**: Review tài liệu này → Feedback → Revise  
-**Option 2**: Approve ngay → Tôi tạo implementation tasks  
-**Option 3**: Muốn thay đổi gì → Cho tôi biết
-
----
-
-## Files Location
-
-```
-specs/002-shopping-commerce-finance/
-├── DIRECT_PAYMENT_FEATURE.md           ← 📖 Đọc đầu tiên
-├── contracts/
-│   ├── commerce/
-│   │   ├── POST_checkout_direct_payment.md
-│   │   └── GET_orders_id_payment_status.md
-│   └── identity/
-│       └── POST_verify_email_otp.md
+**SePay Instructions**:
+```typescript
+const paymentInstructions = this.sepayClientService.buildInstructions(
+  paymentCode,
+  totalAmount,
+);
 ```
 
-**Command để xem**:
+Returns:
+- QR image URL (VietQR format)
+- Bank transfer details (MBBank)
+- Transfer content = payment code
+- Poll URL for payment status
+
+---
+
+#### T059: Unit Tests ✅
+**File**: `src/modules/commerce/services/commerce.service.spec.ts`
+
+**Test Coverage**:
+```typescript
+describe('checkoutDirect', () => {
+  it('should validate required fields', async () => {
+    // Email, paymentMethod required
+  });
+
+  it('should enforce idempotency key', async () => {
+    // Missing key → 400 error
+  });
+
+  it('should validate payment method', async () => {
+    // Only SEPAY_DIRECT allowed
+  });
+
+  it('should require email verification for guests', async () => {
+    // No accountId + no verificationToken → error
+  });
+
+  it('should reserve inventory with 15min timeout', async () => {
+    // expiresAt = now + 15min
+    // inventory.reservedUntil = now + 15min
+  });
+
+  it('should generate crypto-secure payment code', async () => {
+    // Via sepayClientService.generatePaymentCode()
+  });
+});
+```
+
+---
+
+## 🎯 Key Design Decisions
+
+### 1. Guest Checkout Flow
+```
+User → Provide email
+     → Verify email OTP (Phase 12.5)
+     → Get verificationToken
+     → POST /checkout/direct với token
+     → Receive payment instructions
+```
+
+### 2. 15-Minute Timeout
+- Order created với `status = PENDING`
+- Inventory reserved với `reservedUntil = now + 15min`
+- Worker sẽ auto-cancel order sau timeout (Phase 12.3)
+
+### 3. Payment Code
+- Generated by `SepayClientService`
+- Crypto-secure (randomBytes)
+- Unique per order
+- Used as bank transfer content
+
+### 4. Response Format
+Client receives:
+- QR code URL (immediate display)
+- Bank account details (manual transfer)
+- Poll URL (payment status checking)
+- Expiry countdown (15 minutes)
+
+---
+
+## 📁 Files Modified
+
+### New Files (3)
+1. `src/modules/commerce/dto/checkout.dto.ts` - CheckoutDirectDto
+2. `src/modules/commerce/services/commerce.service.spec.ts` - Unit tests
+3. `.memory/direct-payment-review-summary.md` - This document
+
+### Modified Files (3)
+1. `src/modules/commerce/services/commerce.service.ts`
+   - Added `checkoutDirect()` method
+   - Inject SepayClientService
+   - SePay integration
+
+2. `src/modules/commerce/controllers/commerce.controller.ts`
+   - Added `POST /checkout/direct` endpoint
+   - OptionalJwtAuthGuard
+
+3. `src/modules/inventory/services/inventory.service.ts`
+   - Added optional `expiresAt` param to `reserveForOrderItem()`
+
+4. `specs/002-shopping-commerce-finance/tasks.md`
+   - Marked T054-T059 complete ✅
+
+---
+
+## 🔄 Git Status
+
 ```bash
-cd specs/002-shopping-commerce-finance
-cat DIRECT_PAYMENT_FEATURE.md
+Branch: feature/direct-payment
+Commits: 4
+  1. feat(direct-payment): add database support (Phase 12.1)
+  2. feat(direct-payment): implement core checkout logic (T054-T056)
+  3. test(direct-payment): add unit tests for checkoutDirect (T059)
+  4. feat(direct-payment): complete Phase 12.2 - SePay integration (T057-T058)
+
+Files changed: 6
+  - 3 new
+  - 3 modified
+
+Status: Clean, ready for Phase 12.3
 ```
 
 ---
 
-**Trạng thái**: ✅ Specification hoàn tất  
-**Next**: ⏳ Chờ bạn review và approve
+## 🚀 Next Steps: Phase 12.3
 
-Bạn muốn tôi giải thích thêm phần nào không?
+### Payment Timeout Worker
+- **T060**: Create `PaymentTimeoutWorker` với `@Cron('*/1 * * * *')`
+- **T061**: Query expired orders
+- **T062**: Release reserved inventory
+- **T063**: Cancel orders + audit log
+- **T064**: Integration tests
+
+**Goal**: Auto-cancel orders sau 15 phút nếu chưa thanh toán
+
+---
+
+## 🎨 API Example
+
+### Request
+```http
+POST /api/v1/checkout/direct
+Content-Type: application/json
+Idempotency-Key: uuid-here
+
+{
+  "email": "buyer@example.com",
+  "paymentMethod": "SEPAY_DIRECT",
+  "verificationToken": "token-from-otp-verification",
+  "cartId": "uuid",
+  "voucherCode": "SAVE10"
+}
+```
+
+### Response (Success)
+```json
+{
+  "success": true,
+  "data": {
+    "orderId": "uuid",
+    "orderNumber": "ORD-20261206-ABC123",
+    "totalAmount": "500000.0000",
+    "currency": "VND",
+    "paymentCode": "PAY123ABC456",
+    "expiresAt": "2026-12-06T10:15:00.000Z",
+    "qrUrl": "https://api.sepay.vn/qr?amount=500000&content=PAY123ABC456",
+    "pollUrl": "/api/v1/orders/uuid/payment-status",
+    "bankAccount": {
+      "bankCode": "970422",
+      "accountNumber": "1234567890",
+      "accountHolder": "CONG TY MMO SHOP",
+      "transferContent": "PAY123ABC456"
+    }
+  }
+}
+```
+
+---
+
+## ✅ Phase 12.2 Review Checklist
+
+- [x] DTO validation complete
+- [x] Service logic implemented
+- [x] Controller endpoint created
+- [x] SePay integration done
+- [x] Response formatting complete
+- [x] Unit tests written
+- [x] Tasks.md updated
+- [x] Git commits clean
+- [x] Documentation complete
+
+**Status**: ✅ READY FOR REVIEW
+
+---
+
+## 📝 Notes for Reviewer
+
+1. **SePay Mock**: Current `SepayClientService.generatePaymentCode()` returns mock format. Prod sẽ call real SePay API.
+
+2. **Email Verification**: Phase 12.5 sẽ implement OTP verification. Hiện tại assume `verificationToken` valid nếu có.
+
+3. **Worker Dependencies**: Phase 12.3 cần để auto-cancel expired orders.
+
+4. **Testing**: Unit tests cover validation logic. Integration tests ở Phase 12.10.
+
+5. **Migration**: Chưa chạy migration (T053). Cần review schema trước khi apply.
+
+---
+
+**End of Phase 12.2 Summary**

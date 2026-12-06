@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ScheduleModule } from '@nestjs/schedule';
+import { BullModule } from '@nestjs/bull';
 import { FinanceModule } from '../finance/finance.module';
 import { IdentityModule } from '../identity/identity.module';
 import { InventoryModule } from '../inventory/inventory.module';
@@ -16,11 +17,15 @@ import { VoucherRedemption } from './entities/voucher-redemption.entity';
 import { Voucher } from './entities/voucher.entity';
 import { CommerceService } from './services/commerce.service';
 import { PaymentTimeoutWorker } from './workers/payment-timeout.worker';
+import { OrderDeliveryWorker } from './workers/order-delivery.worker';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([Voucher, VoucherRedemption, Order, OrderItem]),
     ScheduleModule.forRoot(),
+    BullModule.registerQueue({
+      name: 'order-delivery',
+    }),
     ShoppingModule,
     FinanceModule,
     IdentityModule,
@@ -28,7 +33,7 @@ import { PaymentTimeoutWorker } from './workers/payment-timeout.worker';
     SystemModule,
   ],
   controllers: [CommerceController, AdminCommerceController],
-  providers: [CommerceService, PaymentTimeoutWorker],
+  providers: [CommerceService, PaymentTimeoutWorker, OrderDeliveryWorker],
   exports: [TypeOrmModule, CommerceService],
 })
 export class CommerceModule {}

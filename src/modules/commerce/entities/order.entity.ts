@@ -127,6 +127,13 @@ export class Order extends AuditableEntity {
   })
   paymentCode?: string | null;
 
+  @Column({
+    name: 'delivered_at',
+    type: 'timestamptz',
+    nullable: true,
+  })
+  deliveredAt?: Date | null;
+
   @OneToMany(() => OrderItem, (item) => item.order)
   items!: OrderItem[];
 }

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { BullModule } from '@nestjs/bull';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { ApiExceptionFilter } from './common/filters/api-exception.filter';
@@ -8,6 +9,7 @@ import appConfig from './config/app.config';
 import databaseConfig from './config/database.config';
 import jwtConfig from './config/jwt.config';
 import sepayConfig from './config/sepay.config';
+import redisConfig from './config/redis.config';
 import { validate } from './config/env.validation';
 import { AutomationModule } from './modules/automation/automation.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
@@ -39,13 +41,20 @@ import { SeedModule } from './database/seeds/seed.module';
         `.env.${process.env.NODE_ENV ?? 'development'}`,
         '.env',
       ],
-      load: [appConfig, databaseConfig, jwtConfig, sepayConfig],
+      load: [appConfig, databaseConfig, jwtConfig, sepayConfig, redisConfig],
       validate,
     }),
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       useFactory: (configService: ConfigService) =>
         configService.get('database')!,
+      inject: [ConfigService],
+    }),
+    BullModule.forRootAsync({
+      imports: [ConfigModule],
+      useFactory: (configService: ConfigService) => ({
+        redis: configService.get('redis')!,
+      }),
       inject: [ConfigService],
     }),
     IdentityModule,

@@ -68,13 +68,13 @@ khẳng định kết quả runtime khi chưa chạy.
 
 ### Phase 12.4: Order Delivery Worker (Week 2)
 
-- [ ] T065 [P] [DP] Setup BullMQ: tạo queue `order-delivery`
-- [ ] T066 [P] [DP] Tạo `OrderDeliveryWorker` với `@Process('order-delivery')`
-- [ ] T067 [DP] Implement decrypt inventory payloads (sử dụng `InventoryService.decryptDeliveryPayload()`)
-- [ ] T068 [DP] Tạo email template `order-delivery.hbs`: format account info, order details
-- [ ] T069 [DP] Integrate `EmailService.send()` với template
-- [ ] T070 [DP] Update order: add `deliveredAt` timestamp
-- [ ] T071 [DP] Viết test: mock queue job → verify email sent với đúng payload
+- [x] T065 [P] [DP] Setup BullMQ: tạo queue `order-delivery`
+- [x] T066 [P] [DP] Tạo `OrderDeliveryWorker` với `@Process('order-delivery')`
+- [x] T067 [DP] Implement decrypt inventory payloads (sử dụng `InventoryService.decryptDeliveryPayload()`)
+- [x] T068 [DP] Tạo email template `order-delivery.hbs`: format account info, order details (mocked, TODO Phase 12.9)
+- [x] T069 [DP] Integrate `EmailService.send()` với template (mocked, TODO Phase 12.9)
+- [x] T070 [DP] Update order: add `deliveredAt` timestamp
+- [x] T071 [DP] Viết test: mock queue job → verify email sent với đúng payload
 
 ### Phase 12.5: Email Verification Service (Week 2)
 

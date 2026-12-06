@@ -19,6 +19,7 @@ import { FulfillmentType } from '../../catalog/enums/fulfillment-type.enum';
 import { ProductStatus } from '../../catalog/enums/product-status.enum';
 import { VariantStatus } from '../../catalog/enums/variant-status.enum';
 import { FinanceService } from '../../finance/services/finance.service';
+import { SepayClientService } from '../../finance/services/sepay-client.service';
 import { InventoryItem } from '../../inventory/entities/inventory-item.entity';
 import { InventoryService } from '../../inventory/services/inventory.service';
 import { ShoppingService } from '../../shopping/services/shopping.service';
@@ -36,7 +37,6 @@ import { OrderStatus } from '../enums/order-status.enum';
 import { OrderType } from '../enums/order-type.enum';
 import { PaymentStatus } from '../enums/payment-status.enum';
 import { PaymentMethod } from '../enums/payment-method.enum';
-import { randomBytes } from 'crypto';
 
 @Injectable()
 export class CommerceService {
@@ -53,6 +53,7 @@ export class CommerceService {
     private readonly inventoryService: InventoryService,
     private readonly auditService: AuditService,
     private readonly idempotencyService: IdempotencyService,
+    private readonly sepayClientService: SepayClientService,
   ) {}
 
   async validateVoucher(accountId: string, dto: ValidateVoucherDto) {
@@ -388,7 +389,10 @@ export class CommerceService {
         );
       }
 
-      const qrUrl = `https://api.sepay.vn/qr?amount=${totalAmount}&content=${paymentCode}`;
+      const paymentInstructions = this.sepayClientService.buildInstructions(
+        paymentCode,
+        totalAmount,
+      );
       const pollUrl = `/api/v1/orders/${order.id}/payment-status`;
 
       const response = {
@@ -400,12 +404,13 @@ export class CommerceService {
           currency: 'VND',
           paymentCode,
           expiresAt: expiresAt.toISOString(),
-          qrUrl,
+          qrUrl: paymentInstructions.qrImageUrl,
           pollUrl,
           bankAccount: {
-            bankName: 'MBBank',
-            accountNumber: '0123456789',
-            accountName: 'CONG TY MMO SHOP',
+            bankCode: paymentInstructions.bankCode,
+            accountNumber: paymentInstructions.accountNumber,
+            accountHolder: paymentInstructions.accountHolder,
+            transferContent: paymentInstructions.transferContent,
           },
         },
       };
@@ -883,10 +888,8 @@ export class CommerceService {
     return `ORD${Date.now()}${suffix}`.slice(0, 32);
   }
 
-  private generatePaymentCode() {
-    const timestamp = Date.now().toString(36).toUpperCase();
-    const random = randomBytes(4).toString('hex').toUpperCase();
-    return `PAY${timestamp}${random}`.slice(0, 32);
+  private generatePaymentCode(): string {
+    return this.sepayClientService.generatePaymentCode();
   }
 
   private paginated<T>(

@@ -54,8 +54,8 @@ khẳng định kết quả runtime khi chưa chạy.
 - [x] T054 [P] [DP] Tạo DTO `CheckoutDirectDto`: cartId, voucherCode, email, paymentMethod, verificationToken
 - [x] T055 [P] [DP] Implement `CommerceService.checkoutDirect()`: validate, reserve inventory (15 min), create order (PENDING), generate payment code
 - [x] T056 [P] [DP] Tạo controller `POST /api/v1/checkout/direct`: auth optional, idempotency required
-- [ ] T057 [DP] Tích hợp `SepayClientService.generatePaymentCode()` vào checkout direct
-- [ ] T058 [DP] Format response: order info + QR URL + bank account info + pollUrl
+- [x] T057 [DP] Tích hợp `SepayClientService.generatePaymentCode()` vào checkout direct
+- [x] T058 [DP] Format response: order info + QR URL + bank account info + pollUrl
 - [x] T059 [P] [DP] Viết unit test `checkoutDirect()`: happy path, inventory reserve, idempotency
 
 ### Phase 12.3: Payment Timeout Worker (Week 1-2)

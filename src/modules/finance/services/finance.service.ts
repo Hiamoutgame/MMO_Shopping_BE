@@ -45,6 +45,44 @@ export class FinanceService {
     return { wallet: this.serializeWallet(wallet) };
   }
 
+  async creditOwnAdminWallet(
+    adminAccountId: string,
+    amount: string,
+    idempotencyKey?: string,
+  ) {
+    const key = idempotencyKey?.trim();
+    if (!key || key.length > 100) {
+      throw new BadRequestException('Idempotency-Key must contain between 1 and 100 characters.');
+    }
+
+    const ledgerKey = `admin-self-credit:${this.idempotencyService.hash([adminAccountId, key])}`;
+    const formattedAmount = formatMoney(amount);
+    return this.dataSource.transaction(async (manager) => {
+      await manager.createQueryBuilder().insert().into(Wallet)
+        .values({ accountId: adminAccountId, currency: 'VND', balance: '0' })
+        .orIgnore()
+        .execute();
+
+      const transaction = await this.credit(manager, {
+        accountId: adminAccountId,
+        amount: formattedAmount,
+        currency: 'VND',
+        purpose: 'ADMIN_SELF_CREDIT',
+        idempotencyKey: ledgerKey,
+        description: 'Admin self-credit',
+      });
+      if (transaction.amount !== formattedAmount) {
+        throw new ConflictException({
+          success: false,
+          data: null,
+          message: 'Idempotency key was reused with a different amount.',
+          errorCode: 'IDEMPOTENCY_CONFLICT',
+        });
+      }
+      return { walletTransaction: this.serializeLedger(transaction) };
+    });
+  }
+
   getOrCreateWallet(accountId: string, manager: EntityManager) {
     return this.ensureWallet(accountId, manager);
   }

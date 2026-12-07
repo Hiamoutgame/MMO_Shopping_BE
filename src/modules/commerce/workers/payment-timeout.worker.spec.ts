@@ -67,13 +67,13 @@ describe('PaymentTimeoutWorker', () => {
     it('should cancel expired orders and release inventory', async () => {
       const mockOrder: Partial<Order> = {
         id: 'order-1',
-        orderStatus: OrderStatus.PENDING,
-        paymentStatus: PaymentStatus.UNPAID,
+        status: OrderStatus.PENDING,
+        paymentStatus: PaymentStatus.PENDING,
         expiresAt: new Date(Date.now() - 1000),
         orderItems: [
           {
             id: 'item-1',
-            inventoryId: 'inv-1',
+            inventoryItemId: 'inv-1',
             quantity: 2,
           } as OrderItem,
         ],
@@ -91,11 +91,11 @@ describe('PaymentTimeoutWorker', () => {
 
       expect(orderRepo.find).toHaveBeenCalledWith({
         where: {
-          orderStatus: OrderStatus.PENDING,
-          paymentStatus: PaymentStatus.UNPAID,
+          status: OrderStatus.PENDING,
+          paymentStatus: PaymentStatus.PENDING,
           expiresAt: expect.any(Object),
         },
-        relations: ['orderItems'],
+        relations: { orderItems: true },
       });
 
       expect(inventoryService.releaseReservation).toHaveBeenCalledWith(
@@ -119,16 +119,16 @@ describe('PaymentTimeoutWorker', () => {
     it('should continue processing if one order fails', async () => {
       const order1: Partial<Order> = {
         id: 'order-1',
-        orderStatus: OrderStatus.PENDING,
-        paymentStatus: PaymentStatus.UNPAID,
+        status: OrderStatus.PENDING,
+        paymentStatus: PaymentStatus.PENDING,
         expiresAt: new Date(Date.now() - 1000),
         orderItems: [],
       };
 
       const order2: Partial<Order> = {
         id: 'order-2',
-        orderStatus: OrderStatus.PENDING,
-        paymentStatus: PaymentStatus.UNPAID,
+        status: OrderStatus.PENDING,
+        paymentStatus: PaymentStatus.PENDING,
         expiresAt: new Date(Date.now() - 1000),
         orderItems: [],
       };

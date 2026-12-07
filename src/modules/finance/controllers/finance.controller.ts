@@ -22,6 +22,7 @@ import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
 import { createApiResponse } from '../../../common/utils/api-response';
 import { PaginationQueryDto } from '../../../common/dto/pagination-query.dto';
+import { AdminWalletCreditDto } from '../dto/admin-wallet-credit.dto';
 import { CreateDepositDto } from '../dto/create-deposit.dto';
 import { PaymentCallbackDto } from '../dto/payment-callback.dto';
 import {
@@ -192,6 +193,18 @@ export class AdminFinanceController {
     private readonly financeService: FinanceService,
     private readonly depositService: DepositService,
   ) {}
+
+  @Post('wallet/credit')
+  @ApiOperation({ summary: 'Credit the signed-in admin’s own wallet' })
+  async creditOwnWallet(
+    @CurrentUser('subject') adminAccountId: string,
+    @Body() dto: AdminWalletCreditDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    return createApiResponse(
+      await this.financeService.creditOwnAdminWallet(adminAccountId, dto.amount, idempotencyKey),
+    );
+  }
 
   @Get('payment-webhook-events')
   @ApiOperation({ summary: 'Admin list SePay bank transaction events (trace)' })

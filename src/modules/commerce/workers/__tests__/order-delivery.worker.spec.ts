@@ -1,9 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { OrderDeliveryWorker } from '../workers/order-delivery.worker';
-import { Order } from '../entities/order.entity';
-import { InventoryService } from '../../inventory/services/inventory.service';
+import { OrderDeliveryWorker } from '../order-delivery.worker';
+import { Order } from '../../entities/order.entity';
+import { InventoryService } from '../../../inventory/services/inventory.service';
 
 describe('OrderDeliveryWorker', () => {
   let worker: OrderDeliveryWorker;
@@ -50,8 +50,8 @@ describe('OrderDeliveryWorker', () => {
         totalAmount: '100000',
         deliveredAt: null,
         orderItems: [
-          { inventoryId: 'inv-1' },
-          { inventoryId: 'inv-2' },
+          { inventoryItemId: 'inv-1' },
+          { inventoryItemId: 'inv-2' },
         ],
       } as Order;
 
@@ -72,7 +72,7 @@ describe('OrderDeliveryWorker', () => {
 
       expect(mockOrderRepo.findOne).toHaveBeenCalledWith({
         where: { id: 'order-1' },
-        relations: ['orderItems'],
+        relations: { orderItems: true },
       });
 
       expect(mockInventoryService.decryptDeliveryPayload).toHaveBeenCalledTimes(
@@ -120,7 +120,7 @@ describe('OrderDeliveryWorker', () => {
       const mockOrder = {
         id: 'order-1',
         deliveredAt: null,
-        orderItems: [{ inventoryId: 'inv-1' }],
+        orderItems: [{ inventoryItemId: 'inv-1' }],
       } as Order;
 
       mockOrderRepo.findOne.mockResolvedValue(mockOrder);

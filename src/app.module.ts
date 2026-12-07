@@ -32,6 +32,7 @@ import { PurchaseModule } from './modules/purchase/purchase.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { SeedModule } from './database/seeds/seed.module';
 import { NotificationModule } from './modules/notification/notification.module';
+import { ExternalIntegrationsModule } from './modules/external-integrations/external-integrations.module';
 
 @Module({
   imports: [
@@ -79,6 +80,7 @@ import { NotificationModule } from './modules/notification/notification.module';
     AnalyticsModule,
     SeedModule,
     NotificationModule,
+    ExternalIntegrationsModule,
   ],
   controllers: [AppController],
   providers: [AppService, ApiExceptionFilter],

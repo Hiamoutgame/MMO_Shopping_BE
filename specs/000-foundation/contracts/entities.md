@@ -119,6 +119,237 @@ Rating/review chưa thuộc V1, nên filter theo rating chuyển sang V2.
 | `integration_endpoints` | `code` unique, `timeout_ms > 0`, `priority >= 0`.                                                                 |
 | `cashback_connections`  | `account_id` unique/FK, token và challenge mã hóa, xóa cascade theo account.                                      |
 | `outbox_events`         | partial unique nullable `idempotency_key`, `attempts >= 0`.                                                       |
+| `buff_requests`         | Rename từ `chung_suc_participants`. Partial unique `(campaign_id, target_account_hash)` where status IN ('PENDING','CHECKING','PROCESSING'). `requested_quantity > 0`, `completed_quantity >= 0`, `failed_quantity >= 0`. Partial unique nullable `external_order_id`. |
+
+## 5a. Buff Tương Tác Entities (Updated 2026-12-07)
+
+### BuffCampaign
+
+**Table**: `chung_suc_campaigns`  
+**Purpose**: Campaign buff tương tác cho social media accounts
+
+| Column | Type | Constraints | Description |
+| --- | --- | --- | --- |
+| `id` | uuid | PK | Campaign ID |
+| `season_id` | uuid | FK nullable | Reference to Season (optional) |
+| `product_id` | uuid | FK NOT NULL | Reference to Product |
+| `name` | varchar(255) | NOT NULL | Campaign display name |
+| `slug` | varchar(255) | UNIQUE NOT NULL | URL-friendly slug |
+| `description` | text | nullable | Campaign description |
+| `image_url` | varchar(500) | nullable | Campaign banner image |
+| `buff_type` | enum | NOT NULL | VIEW, LIKE, FOLLOW, COMMENT, SHARE |
+| `platform` | varchar(50) | nullable | Nền tảng của gói |
+| `external_service_id` | int | nullable | Mã dịch vụ Tăng Tương Tác Việt |
+| `external_service_type` | varchar(30) | nullable | Loại đã xác minh là Default hoặc Custom Comments |
+| `external_min_quantity` | int | nullable | Số lượt tối thiểu từ dịch vụ |
+| `external_max_quantity` | int | nullable | Số lượt tối đa từ dịch vụ |
+| `max_quantity_per_order` | int | NOT NULL | Giới hạn số lượng buff **PER REQUEST** (không phải tổng campaign) |
+| `start_time` | timestamptz | NOT NULL | Campaign start time |
+| `end_time` | timestamptz | NOT NULL | Campaign end time, CHECK `end_time > start_time` |
+| `status` | enum | NOT NULL, default DRAFT | DRAFT, UPCOMING, ACTIVE, PAUSED, ENDED, COMPLETED, CLOSED |
+| `completion_conditions` | jsonb | nullable | Điều kiện hoàn thành (future use) |
+| `rewards` | jsonb | nullable | Rewards config (future use) |
+| `created_at` | timestamptz | NOT NULL | Creation timestamp |
+| `updated_at` | timestamptz | NOT NULL | Last update timestamp |
+| `deleted_at` | timestamptz | nullable | Soft delete timestamp |
+
+**Indexes**:
+- PK: `id`
+- Unique: `slug`
+- Index: `(status, start_time, end_time)` cho query active campaigns
+- Index: `product_id`
+- Index: `season_id`
+
+**Notes**:
+- `max_quantity_per_order` là limit cho MỖI request, không phải tổng campaign
+- `external_service_id` link với service ID từ tangtuongtacviet.com API
+- Gói đặt tự động cần cấu hình nền tảng và dịch vụ đã xác minh.
+
+### BuffRequest
+
+**Table**: `buff_requests` (rename từ `chung_suc_participants`)  
+**Purpose**: User request để buff tương tác cho social media account
+
+| Column | Type | Constraints | Description |
+| --- | --- | --- | --- |
+| `id` | uuid | PK | Request ID |
+| `campaign_id` | uuid | FK NOT NULL | Reference to BuffCampaign |
+| `account_id` | uuid | FK NOT NULL | User account |
+| `order_id` | uuid | FK nullable | Reference to Order (future: payment integration) |
+| `target_account_hash` | varchar(64) | NOT NULL | SHA256 hash of target account (for duplicate check) |
+| `encrypted_target` | text | NOT NULL | Encrypted target account (username/URL) |
+| `platform` | varchar(50) | nullable | TIKTOK, FACEBOOK, INSTAGRAM, YOUTUBE, TWITTER |
+| `requested_quantity` | int | NOT NULL, CHECK > 0 | Số lượt buff yêu cầu |
+| `completed_quantity` | int | NOT NULL, default 0, CHECK >= 0 | Số lượt đã hoàn thành |
+| `failed_quantity` | int | NOT NULL, default 0, CHECK >= 0 | Số lượt thất bại |
+| `external_order_id` | varchar(100) | nullable | Mã đơn từ Tăng Tương Tác Việt |
+| `external_submission` | jsonb | nullable | Mã dịch vụ và loại đã lưu lúc đặt, gồm bình luận đã mã hóa nếu có |
+| `status` | enum | NOT NULL, default PENDING | PENDING, CHECKING, PROCESSING, COMPLETED, PARTIAL_SUCCESS, FAILED, CANCELLED |
+| `unit_price` | numeric(19,4) | NOT NULL, CHECK >= 0 | Giá snapshot lúc tạo request |
+| `currency` | char(3) | NOT NULL, default 'VND' | Currency |
+| `joined_at` | timestamptz | NOT NULL, default now() | Thời điểm tạo request |
+| `cancelled_at` | timestamptz | nullable | Thời điểm cancel |
+| `tools_results` | jsonb | nullable | Raw response từ tangtuongtacviet.com API |
+| `metadata` | jsonb | nullable | Additional metadata (status history, notes, etc.) |
+
+**Indexes**:
+- PK: `id`
+- Index: `(campaign_id, account_id)`
+- Index: `(campaign_id, joined_at)`
+- Index: `status`
+- Partial Unique: `(campaign_id, target_account_hash)` WHERE `status IN ('PENDING','CHECKING','PROCESSING')` — Ngăn trùng target đang xử lý
+- Partial Unique: `external_order_id` WHERE `external_order_id IS NOT NULL` — External order ID phải unique
+
+**Migration notes**:
+- Rename table: `chung_suc_participants` → `buff_requests`
+- Rename columns:
+  - `code_hash` → `target_account_hash`
+  - `encrypted_code` → `encrypted_target`
+  - `quantity` → `requested_quantity`
+- Add columns: `completed_quantity`, `failed_quantity`, `external_order_id`, `tools_results`, `platform`
+- Update unique index name
+
+**Notes**:
+- `target_account_hash` dùng để check duplicate request cho cùng target trong cùng campaign
+- `encrypted_target` lưu username/@username/URL đã encrypted
+- `external_order_id` được fill khi BuffWorker gọi tangtuongtacviet.com API
+- `tools_results` lưu full response từ API calls để audit và debug
+- `completed_quantity + failed_quantity <= requested_quantity`
+
+### RequestStatus Enum
+
+```typescript
+enum RequestStatus {
+  PENDING = 'PENDING',                 // Chờ BuffWorker xử lý
+  CHECKING = 'CHECKING',               // Admin đang verify target account
+  PROCESSING = 'PROCESSING',           // Đang buff (có external_order_id)
+  COMPLETED = 'COMPLETED',             // Hoàn thành 100%
+  PARTIAL_SUCCESS = 'PARTIAL_SUCCESS', // Hoàn thành một phần
+  FAILED = 'FAILED',                   // Thất bại hoàn toàn
+  CANCELLED = 'CANCELLED'              // User hoặc admin cancel
+}
+```
+
+**Status transitions**:
+- PENDING → CHECKING (admin manual check)
+- PENDING → PROCESSING (BuffWorker tạo external order)
+- PENDING → CANCELLED (user cancel)
+- CHECKING → PROCESSING (admin approve)
+- CHECKING → FAILED (admin reject)
+- PROCESSING → COMPLETED (100% success từ API)
+- PROCESSING → PARTIAL_SUCCESS (một phần success)
+- PROCESSING → FAILED (API failed hoặc timeout)
+
+## 5b. Commerce Enhancement Entities (New 2026-12-07)
+
+### InventoryItem Enhancements
+
+**Existing columns** remain unchanged. **Add new columns**:
+
+| Column | Type | Constraints | Description |
+| --- | --- | --- | --- |
+| `preview_images` | text[] | NOT NULL, CHECK `array_length(preview_images, 1) >= 1` | Array of image URLs (screenshots, stats) |
+| `public_metadata` | jsonb | NOT NULL | Public info: followerCount, videoCount, niche, engagementRate, etc. |
+
+**public_metadata schema**:
+```typescript
+interface PublicMetadata {
+  // Required
+  followerCount: number;     // >= 0
+  videoCount: number;        // >= 0
+  niche: string;             // Non-empty, max 100 chars
+  
+  // Optional
+  engagementRate?: number;   // 0.0 - 1.0 (ví dụ: 0.05 = 5%)
+  verifiedBadge?: boolean;   // Có dấu tích xanh không
+  lastActiveDate?: string;   // ISO 8601 date
+  averageViews?: number;     // Trung bình views per video
+  averageLikes?: number;     // Trung bình likes per video
+  region?: string;           // "Vietnam", "US", "Global"
+  language?: string;         // "vi", "en", "zh"
+}
+```
+
+**Validation**:
+- `preview_images` must have at least 1 image
+- `public_metadata` must contain required keys: `followerCount`, `videoCount`, `niche`
+- `followerCount >= 0`, `videoCount >= 0`
+- `niche` must be non-empty string
+- If `engagementRate` present, must be between 0.0 and 1.0
+
+**Migration**:
+```sql
+ALTER TABLE inventory_items 
+  ADD COLUMN preview_images text[] NOT NULL DEFAULT '{}',
+  ADD COLUMN public_metadata jsonb NOT NULL DEFAULT '{}',
+  ADD CONSTRAINT chk_preview_images_not_empty 
+    CHECK (array_length(preview_images, 1) >= 1),
+  ADD CONSTRAINT chk_public_metadata_required_keys
+    CHECK (
+      public_metadata ? 'followerCount' AND
+      public_metadata ? 'videoCount' AND
+      public_metadata ? 'niche' AND
+      (public_metadata->>'followerCount')::int >= 0 AND
+      (public_metadata->>'videoCount')::int >= 0 AND
+      length(public_metadata->>'niche') > 0
+    );
+```
+
+### ProductReview (New Table)
+
+**Table**: `product_reviews`  
+**Purpose**: User reviews cho inventory items đã mua
+
+| Column | Type | Constraints | Description |
+| --- | --- | --- | --- |
+| `id` | uuid | PK | Review ID |
+| `order_item_id` | uuid | FK UNIQUE NOT NULL | Reference to OrderItem (one review per order item) |
+| `inventory_item_id` | uuid | FK NOT NULL | Reference to InventoryItem |
+| `account_id` | uuid | FK NOT NULL | Reviewer account |
+| `rating` | int | NOT NULL, CHECK `rating BETWEEN 1 AND 5` | Star rating (1-5) |
+| `comment` | text | nullable | Review comment (optional) |
+| `created_at` | timestamptz | NOT NULL, default now() | Review submission time |
+| `updated_at` | timestamptz | NOT NULL, default now() | Last update time |
+
+**Indexes**:
+- PK: `id`
+- Unique: `order_item_id` — Mỗi OrderItem chỉ được review một lần
+- Index: `inventory_item_id` — Để aggregate rating
+- Index: `account_id` — Để query reviews của user
+- Index: `(inventory_item_id, created_at DESC)` — Để query recent reviews
+
+**Foreign Keys**:
+- `order_item_id` → `order_items(id)` ON DELETE CASCADE
+- `inventory_item_id` → `inventory_items(id)` ON DELETE CASCADE
+- `account_id` → `accounts(id)` ON DELETE CASCADE
+
+**Business rules**:
+- Review chỉ được tạo khi Order đã COMPLETED
+- User phải là chủ order (validation trong service layer)
+- Rating từ 1-5, comment optional nhưng nếu có thì không rỗng sau trim
+- Một OrderItem chỉ được review một lần (UNIQUE constraint)
+
+**Rating aggregate calculation**:
+```sql
+SELECT 
+  inventory_item_id,
+  ROUND(AVG(rating)::numeric, 1) as average_rating,
+  COUNT(*) as review_count,
+  COUNT(CASE WHEN rating = 5 THEN 1 END) as five_star,
+  COUNT(CASE WHEN rating = 4 THEN 1 END) as four_star,
+  COUNT(CASE WHEN rating = 3 THEN 1 END) as three_star,
+  COUNT(CASE WHEN rating = 2 THEN 1 END) as two_star,
+  COUNT(CASE WHEN rating = 1 THEN 1 END) as one_star
+FROM product_reviews
+WHERE inventory_item_id = :itemId
+GROUP BY inventory_item_id;
+```
+
+**Cache strategy**:
+- Option A: Computed column trong InventoryItem (requires trigger)
+- Option B: Materialized view (refresh on review insert/update)
+- Option C: Redis cache (invalidate on review changes)
+- **Recommended**: Option C (most flexible, no DB trigger needed)
 
 ## 6. Luồng Nghiệp Vụ
 

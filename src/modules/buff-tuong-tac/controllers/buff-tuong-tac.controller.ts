@@ -17,9 +17,8 @@ import { RolesGuard } from '../../../common/guards/roles.guard';
 import { createApiResponse } from '../../../common/utils/api-response';
 import {
   CreateCampaignDto,
-  JoinCampaignDto,
-  UpdateCampaignDto,
   UpdateRequestStatusDto,
+  UpdateCampaignDto,
 } from '../dto/campaign.dto';
 import { BuffTuongTacService } from '../services/buff-tuong-tac.service';
 
@@ -119,23 +118,6 @@ export class BuffTuongTacController {
   ) {
     const campaign = await this.buffTuongTacService.updateCampaign(id, dto);
     return createApiResponse(campaign);
-  }
-
-  @Post(':id/join')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
-  @ApiOperation({ summary: 'User tham gia campaign' })
-  async joinCampaign(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: JoinCampaignDto,
-    @CurrentUser('subject') accountId: string,
-  ) {
-    const participant = await this.buffTuongTacService.joinCampaign(
-      id,
-      accountId,
-      dto,
-    );
-    return createApiResponse(participant);
   }
 
   @Get(':id/participants')

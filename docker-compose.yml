@@ -1,10 +1,22 @@
-# Production-like local stack: backend + PostgreSQL.
+# Production-like local stack: backend + PostgreSQL + Redis.
 # Usage:  docker compose up -d --build
 # Secrets are read from the repo .env file if present (compose interpolation),
 # otherwise the defaults below are used (development only!).
 name: mmo-shopping
 
 services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   db:
     image: postgres:16-alpine
     restart: unless-stopped
@@ -37,9 +49,15 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       NODE_ENV: production
       PORT: '3000'
+      REDIS_HOST: redis
+      REDIS_PORT: '6379'
+      REDIS_PASSWORD: ''
+      REDIS_DB: ${REDIS_DB:-0}
       # --- database: points at the compose "db" service ---
       DB_HOST: db
       DB_PORT: '5432'
@@ -57,6 +75,8 @@ services:
       INTEGRATION_ENCRYPTION_KEY: ${INTEGRATION_ENCRYPTION_KEY:-change-me-integration}
       HOANPHI_API_BASE_URL: ${HOANPHI_API_BASE_URL:-https://hoanphi247.vn/api/v1/openapi}
       HOANPHI_TIMEOUT_MS: ${HOANPHI_TIMEOUT_MS:-10000}
+      TANG_TUONG_TAC_API_URL: ${TANG_TUONG_TAC_API_URL:-https://tangtuongtacviet.com/api/v2}
+      TANG_TUONG_TAC_API_KEY: ${TANG_TUONG_TAC_API_KEY:-}
       # --- SePay deposits (bank transfer + webhook) ---
       SEPAY_WEBHOOK_API_KEY: ${SEPAY_WEBHOOK_API_KEY:-}
       SEPAY_API_TOKEN: ${SEPAY_API_TOKEN:-}
@@ -99,3 +119,4 @@ services:
 
 volumes:
   db-data:
+  redis-data:

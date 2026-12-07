@@ -66,6 +66,16 @@ Nghiệp vụ và bất biến: [sepay-deposit.md](../../business/sepay-deposit.
 
 ## Admin (`Roles: ADMIN`)
 
+### Cộng tiền vào ví của chính admin
+
+`POST /api/v1/admin/wallet/credit` dùng JWT admin và header `Idempotency-Key`. Body chỉ có `amount` là chuỗi số VND nguyên dương.
+
+```json
+{ "amount": "50000" }
+```
+
+Backend lấy tài khoản nhận tiền từ JWT và kiểm tra quyền admin hiện tại. API trả HTTP 201 với `data.walletTransaction`. Giao dịch được ghi vào sổ ví với `purpose = ADMIN_SELF_CREDIT` và số dư trước, sau. Luồng này hoạt động độc lập với SePay. Gửi lại cùng khóa và số tiền trả giao dịch cũ; dùng lại khóa với số tiền khác trả HTTP 409.
+
 | Method | URL | Mô tả |
 | --- | --- | --- |
 | `GET` | `/api/v1/admin/payment-webhook-events?status&search&page&pageSize` | Danh sách giao dịch ngân hàng đã nhận (trace) |

@@ -4,6 +4,7 @@ import { Season } from '../../seasons/entities/season.entity';
 import { Product } from '../../catalog/entities/product.entity';
 import { CampaignStatus } from '../enums/campaign-status.enum';
 import { BuffType } from '../enums/buff-type.enum';
+import type { TangTuongTacOrderType } from '../../external-integrations/services/tang-tuong-tac-api.service';
 
 @Entity('chung_suc_campaigns')
 export class BuffCampaign extends SoftDeletableEntity {
@@ -38,6 +39,21 @@ export class BuffCampaign extends SoftDeletableEntity {
   // Số lượt buff tối đa cho MỖI request, không phải tổng của campaign
   @Column({ name: 'max_quantity_per_order', type: 'int' })
   maxQuantityPerOrder!: number;
+
+  @Column({ name: 'platform', type: 'varchar', length: 50, nullable: true })
+  platform?: string | null;
+
+  @Column({ name: 'external_service_id', type: 'int', nullable: true })
+  externalServiceId?: number | null;
+
+  @Column({ name: 'external_service_type', type: 'varchar', length: 30, nullable: true })
+  externalServiceType?: TangTuongTacOrderType | null;
+
+  @Column({ name: 'external_min_quantity', type: 'int', nullable: true })
+  externalMinQuantity?: number | null;
+
+  @Column({ name: 'external_max_quantity', type: 'int', nullable: true })
+  externalMaxQuantity?: number | null;
 
   @Column({ name: 'start_time', type: 'timestamptz' })
   startTime!: Date;

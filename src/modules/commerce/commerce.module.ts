@@ -11,17 +11,26 @@ import {
   AdminCommerceController,
   CommerceController,
 } from './controllers/commerce.controller';
+import { ProductReviewController } from './controllers/product-review.controller';
 import { OrderItem } from './entities/order-item.entity';
 import { Order } from './entities/order.entity';
 import { VoucherRedemption } from './entities/voucher-redemption.entity';
 import { Voucher } from './entities/voucher.entity';
+import { ProductReview } from './entities/product-review.entity';
 import { CommerceService } from './services/commerce.service';
+import { ProductReviewService } from './services/product-review.service';
 import { PaymentTimeoutWorker } from './workers/payment-timeout.worker';
 import { OrderDeliveryWorker } from './workers/order-delivery.worker';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Voucher, VoucherRedemption, Order, OrderItem]),
+    TypeOrmModule.forFeature([
+      Voucher,
+      VoucherRedemption,
+      Order,
+      OrderItem,
+      ProductReview,
+    ]),
     ScheduleModule.forRoot(),
     BullModule.registerQueue({
       name: 'order-delivery',
@@ -32,8 +41,17 @@ import { OrderDeliveryWorker } from './workers/order-delivery.worker';
     InventoryModule,
     SystemModule,
   ],
-  controllers: [CommerceController, AdminCommerceController],
-  providers: [CommerceService, PaymentTimeoutWorker, OrderDeliveryWorker],
-  exports: [TypeOrmModule, CommerceService],
+  controllers: [
+    CommerceController,
+    AdminCommerceController,
+    ProductReviewController,
+  ],
+  providers: [
+    CommerceService,
+    ProductReviewService,
+    PaymentTimeoutWorker,
+    OrderDeliveryWorker,
+  ],
+  exports: [TypeOrmModule, CommerceService, ProductReviewService],
 })
 export class CommerceModule {}

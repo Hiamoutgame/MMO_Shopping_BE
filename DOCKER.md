@@ -33,6 +33,13 @@ Chạy Adminer: `docker compose --profile tools up -d adminer`, mở
 http://localhost:8080. Không dùng `down --volumes` nếu cần giữ dữ liệu.
 
 Compose đọc `.env` để nội suy biến; app nhận cấu hình qua `environment`.
+Các stack Compose cũng chạy Redis cho queue và OTP; app kết nối tới service
+`redis:6379` sau khi healthcheck thành công. Dữ liệu Redis được giữ trong named
+volume, và Redis chỉ truy cập được từ mạng Compose. Dùng `docker compose exec
+redis redis-cli ping` để kiểm tra (thêm `-f docker-compose.dev.yml` hoặc
+`-f docker-compose.neon.yml` khi dùng stack tương ứng). Các stack này dùng Redis
+nội bộ không mật khẩu và ghi đè `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`
+trong `.env`; `REDIS_DB` vẫn có thể cấu hình.
 Compose dùng `POSTGRES_*` và luôn kết nối service `db`, không dùng DATABASE_URL
 trong `.env`. Chạy Node trực tiếp dùng `DB_*` hoặc `DATABASE_URL`.
 

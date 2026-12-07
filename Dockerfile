@@ -41,7 +41,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 FROM dev-deps AS development
 COPY . .
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh && chmod +x /usr/local/bin/docker-entrypoint.sh
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["npm", "run", "start:dev"]
 
@@ -60,7 +60,7 @@ COPY --from=build     --chown=node:node /app/dist         ./dist
 COPY --chown=node:node package.json ./
 COPY --chown=node:node scripts ./scripts
 COPY --chown=node:node docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh && chmod +x /usr/local/bin/docker-entrypoint.sh
 
 USER node
 

@@ -29,6 +29,23 @@ export class InventoryItem extends AuditableEntity {
   @Column({ name: 'encryption_key_version', type: 'int', default: 1 })
   encryptionKeyVersion!: number;
 
+  @Column({ name: 'preview_images', type: 'text', array: true })
+  previewImages!: string[];
+
+  @Column({ name: 'public_metadata', type: 'jsonb' })
+  publicMetadata!: {
+    followerCount: number;
+    videoCount: number;
+    niche: string;
+    engagementRate?: number;
+    verifiedBadge?: boolean;
+    lastActiveDate?: string;
+    averageViews?: number;
+    averageLikes?: number;
+    region?: string;
+    language?: string;
+  };
+
   @Column({ type: 'jsonb', nullable: true })
   metadata?: Record<string, unknown> | null;
 

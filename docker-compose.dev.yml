@@ -1,8 +1,20 @@
-# Development stack: backend with hot reload + PostgreSQL.
+# Development stack: backend with hot reload + PostgreSQL + Redis.
 # Usage:  docker compose -f docker-compose.dev.yml up -d --build
 name: mmo-shopping-dev
 
 services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis-data-dev:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   db:
     image: postgres:16-alpine
     restart: unless-stopped
@@ -38,9 +50,15 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       NODE_ENV: development
       PORT: '3000'
+      REDIS_HOST: redis
+      REDIS_PORT: '6379'
+      REDIS_PASSWORD: ''
+      REDIS_DB: ${REDIS_DB:-0}
       DB_HOST: db
       DB_PORT: '5432'
       DB_USERNAME: ${POSTGRES_USER:-mmo}
@@ -56,6 +74,8 @@ services:
       INTEGRATION_ENCRYPTION_KEY: ${INTEGRATION_ENCRYPTION_KEY:-dev-integration-key}
       HOANPHI_API_BASE_URL: ${HOANPHI_API_BASE_URL:-https://hoanphi247.vn/api/v1/openapi}
       HOANPHI_TIMEOUT_MS: ${HOANPHI_TIMEOUT_MS:-10000}
+      TANG_TUONG_TAC_API_URL: ${TANG_TUONG_TAC_API_URL:-https://tangtuongtacviet.com/api/v2}
+      TANG_TUONG_TAC_API_KEY: ${TANG_TUONG_TAC_API_KEY:-}
       SWAGGER_ENABLED: ${SWAGGER_ENABLED:-true}
       SWAGGER_PATH: ${SWAGGER_PATH:-api/docs}
       SWAGGER_TITLE: ${SWAGGER_TITLE:-MMO Shopping API (dev)}
@@ -78,3 +98,4 @@ services:
 
 volumes:
   db-data-dev:
+  redis-data-dev:

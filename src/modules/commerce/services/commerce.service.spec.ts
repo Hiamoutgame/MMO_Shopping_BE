@@ -7,6 +7,7 @@ import { OrderItem } from '../entities/order-item.entity';
 import { Voucher } from '../entities/voucher.entity';
 import { ShoppingService } from '../../shopping/services/shopping.service';
 import { FinanceService } from '../../finance/services/finance.service';
+import { SepayClientService } from '../../finance/services/sepay-client.service';
 import { InventoryService } from '../../inventory/services/inventory.service';
 import { AuditService } from '../../system/services/audit.service';
 import { IdempotencyService } from '../../system/services/idempotency.service';
@@ -42,6 +43,7 @@ describe('CommerceService - Direct Payment', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         CommerceService,
+        { provide: SepayClientService, useValue: {} },
         {
           provide: getRepositoryToken(Voucher),
           useValue: { createQueryBuilder: jest.fn() },

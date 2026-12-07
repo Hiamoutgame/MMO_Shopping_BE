@@ -126,6 +126,49 @@ describe('FinanceService Concurrency Tests (BIZ-11)', () => {
     });
   });
 
+  it('credits the admin ledger once and rejects reusing a key with a different amount', async () => {
+    const wallet = { id: 'admin-wallet', currency: 'VND', balance: '10.0000' };
+    let ledger: WalletTransaction | undefined;
+    const insert = {
+      insert: jest.fn().mockReturnThis(),
+      into: jest.fn().mockReturnThis(),
+      values: jest.fn().mockReturnThis(),
+      orIgnore: jest.fn().mockReturnThis(),
+      execute: jest.fn().mockResolvedValue(undefined),
+    };
+    const manager = {
+      createQueryBuilder: () => insert,
+      getRepository: () => ({ findOne: async () => wallet }),
+      findOne: async () => ledger ?? null,
+      create: (_entity: unknown, value: WalletTransaction) => value,
+      save: jest.fn(async (entity: unknown, value: WalletTransaction) => {
+        if (entity === WalletTransaction) ledger = value;
+        return value;
+      }),
+    };
+    jest.mocked(dataSource.transaction).mockImplementation(
+      async (work) => work(manager as unknown as EntityManager),
+    );
+
+    const credited = await service.creditOwnAdminWallet('admin-id', '50000', 'credit-1');
+    const replay = await service.creditOwnAdminWallet('admin-id', '50000', 'credit-1');
+    expect(replay).toEqual(credited);
+    expect(credited.walletTransaction).toMatchObject({
+      type: 'CREDIT',
+      purpose: 'ADMIN_SELF_CREDIT',
+      paymentTransactionId: null,
+      amount: '50000.0000',
+      balanceBefore: '10.0000',
+      balanceAfter: '50010.0000',
+    });
+    expect(insert.values).toHaveBeenCalledWith({ accountId: 'admin-id', currency: 'VND', balance: '0' });
+    expect(manager.save).toHaveBeenCalledTimes(2);
+    await expect(service.creditOwnAdminWallet('admin-id', '50001', 'credit-1')).rejects.toThrow(ConflictException);
+    await expect(service.creditOwnAdminWallet('admin-id', '50000')).rejects.toThrow('Idempotency-Key');
+    expect(wallet.balance).toBe('50010.0000');
+    expect(manager.save).toHaveBeenCalledTimes(2);
+  });
+
   describe('Balance consistency (BIZ-14)', () => {
     it('should maintain balance_after >= 0 constraint', () => {
       // This test documents that the database constraint exists

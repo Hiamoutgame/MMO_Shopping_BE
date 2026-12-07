@@ -5,18 +5,40 @@
 name: mmo-shopping
 
 services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   app:
     build:
       context: .
       dockerfile: Dockerfile
     image: ${APP_IMAGE:-mmo-shopping-be:local}
     restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
     env_file: .env
     environment:
       # Luôn chạy bản build production trong container, bất kể NODE_ENV trong .env
       NODE_ENV: production
       PORT: '3000'
+      REDIS_HOST: redis
+      REDIS_PORT: '6379'
+      REDIS_PASSWORD: ''
+      REDIS_DB: ${REDIS_DB:-0}
       RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}
       RUN_SEED_ADMIN: ${RUN_SEED_ADMIN:-false}
     ports:
       - '${APP_BIND:-127.0.0.1}:${APP_PORT:-3000}:3000'
+
+volumes:
+  redis-data:

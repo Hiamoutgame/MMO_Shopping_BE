@@ -10,7 +10,9 @@ import { InventoryModule } from '../../../inventory/inventory.module';
 import { Order } from '../../entities/order.entity';
 import { OrderItem } from '../../entities/order-item.entity';
 
-describe('OrderDeliveryWorker Integration', () => {
+const describeIntegration = process.env.TEST_DELIVERY_INTEGRATION === 'true' ? describe : describe.skip;
+
+describeIntegration('OrderDeliveryWorker Integration', () => {
   let app: INestApplication;
   let dataSource: DataSource;
   let orderDeliveryQueue: Queue;

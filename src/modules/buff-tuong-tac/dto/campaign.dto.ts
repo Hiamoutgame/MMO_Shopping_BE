@@ -59,6 +59,19 @@ export class CreateCampaignDto {
   @IsEnum(BuffType)
   buffType!: BuffType;
 
+  @ApiPropertyOptional({ description: 'Platform: tiktok, facebook, instagram, youtube, twitter' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  platform?: string;
+
+  @ApiPropertyOptional({ description: 'External service ID từ tangtuongtacviet.com' })
+  @IsOptional()
+  @RawValue()
+  @IsInt()
+  @Min(1)
+  externalServiceId?: number;
+
   @ApiProperty({ description: 'Số lượng tối đa mỗi request' })
   @RawValue()
   @IsInt()
@@ -108,6 +121,19 @@ export class UpdateCampaignDto {
   @IsOptional()
   @IsEnum(BuffType)
   buffType?: BuffType;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  platform?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @RawValue()
+  @IsInt()
+  @Min(1)
+  externalServiceId?: number;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -166,6 +192,12 @@ export class UpdateRequestStatusDto {
   @ApiProperty({ enum: RequestStatus })
   @IsEnum(RequestStatus)
   status!: RequestStatus;
+
+  @ApiPropertyOptional({ description: 'Provider order ID for reconciliation' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  externalOrderId?: string;
 
   @ApiPropertyOptional({ description: 'Ghi chú nội bộ của admin' })
   @IsOptional()

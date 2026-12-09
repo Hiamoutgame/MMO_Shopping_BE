@@ -52,13 +52,13 @@ export class NotificationService {
 
   private async broadcastNotification(notification: unknown): Promise<void> {
     this.logger.debug('Broadcasting notification:', notification);
-    
+
     // TODO: Integrate with WebSocket Gateway or SSE
     // Options:
     // 1. WebSocket: @nestjs/websockets + socket.io
     // 2. SSE: Create SSE endpoint in controller
     // 3. Use existing notification system if available
-    
+
     // For now, just log. When integrated:
     // - WebSocket: this.wsGateway.broadcast('purchase-animation', notification)
     // - SSE: this.sseService.send('purchase-animation', notification)

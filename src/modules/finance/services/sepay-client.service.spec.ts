@@ -83,7 +83,9 @@ describe('SepayClientService', () => {
     });
 
     it('returns null when no full code is present', () => {
-      expect(service.extractPaymentCode(null, 'chuyen tien MMOAB12')).toBeNull();
+      expect(
+        service.extractPaymentCode(null, 'chuyen tien MMOAB12'),
+      ).toBeNull();
       expect(service.extractPaymentCode(null, null)).toBeNull();
     });
   });
@@ -146,7 +148,10 @@ describe('SepayClientService', () => {
 
   it('builds a VietQR image url with exact amount and content', () => {
     const service = makeService();
-    const instructions = service.buildInstructions('MMOAB12CD34EF', '50000.0000');
+    const instructions = service.buildInstructions(
+      'MMOAB12CD34EF',
+      '50000.0000',
+    );
     expect(instructions.amount).toBe('50000');
     const url = new URL(instructions.qrImageUrl);
     expect(url.origin + url.pathname).toBe('https://qr.sepay.vn/img');

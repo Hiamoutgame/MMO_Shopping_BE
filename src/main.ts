@@ -5,6 +5,12 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
+import { SWAGGER_TAG_DEFINITIONS } from './common/swagger/swagger-tags';
+import {
+  ApiEnvelopeBaseDto,
+  ApiErrorResponseDto,
+  PaginatedMetaDto,
+} from './common/swagger/api-envelope.decorator';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -46,27 +52,24 @@ async function bootstrap() {
 
   // Swagger documentation
   if (process.env.SWAGGER_ENABLED === 'true') {
-    const config = new DocumentBuilder()
+    const builder = new DocumentBuilder()
       .setTitle(process.env.SWAGGER_TITLE || 'MMO Shopping API')
       .setDescription(
         process.env.SWAGGER_DESCRIPTION ||
           'MMO Shopping Backend API (TikTok Accounts & Buff Tuong Tac)',
       )
       .setVersion(process.env.SWAGGER_VERSION || '1.0.0')
-      .addBearerAuth()
-      .addTag('Auth', 'Authentication endpoints')
-      .addTag('Seasons', 'Season/Event management')
-      .addTag('Buff Tuong Tac', 'Interaction buff campaigns')
-      .addTag('Pricing', 'Price calculation and rules')
-      .addTag('Packages', 'Product bundles')
-      .addTag('Coupons', 'Coupon validation and usage')
-      .addTag('Purchase', 'Purchase batches and cost management')
-      .addTag('Analytics', 'Profit tracking and test campaigns')
-      .addTag('Products', 'Product catalog')
-      .addTag('Orders', 'Order management')
-      .build();
+      .addBearerAuth();
 
-    const document = SwaggerModule.createDocument(app, config);
+    for (const tag of SWAGGER_TAG_DEFINITIONS) {
+      builder.addTag(tag.name, tag.description);
+    }
+
+    const config = builder.build();
+
+    const document = SwaggerModule.createDocument(app, config, {
+      extraModels: [ApiEnvelopeBaseDto, ApiErrorResponseDto, PaginatedMetaDto],
+    });
     SwaggerModule.setup(process.env.SWAGGER_PATH || 'api/docs', app, document, {
       swaggerOptions: {
         persistAuthorization: true,

@@ -512,11 +512,17 @@ export class DepositService implements OnModuleInit, OnModuleDestroy {
 
     // T092: Check if direct payment order
     if (code.startsWith('DP')) {
-      const result = await this.directPaymentHandler.handleDirectPaymentWebhook(event, manager);
+      const result = await this.directPaymentHandler.handleDirectPaymentWebhook(
+        event,
+        manager,
+      );
       if (result) {
         return { status: PaymentWebhookEventStatus.PROCESSED, reason: null };
       } else {
-        return { status: PaymentWebhookEventStatus.IGNORED, reason: 'DIRECT_PAYMENT_ALREADY_PROCESSED' };
+        return {
+          status: PaymentWebhookEventStatus.IGNORED,
+          reason: 'DIRECT_PAYMENT_ALREADY_PROCESSED',
+        };
       }
     }
 

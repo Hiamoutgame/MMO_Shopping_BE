@@ -8,6 +8,8 @@
 
 **Input**: User description: "Luồng mua hàng của khách và vận hành của chủ shop: giỏ hàng, yêu thích, lượt xem sản phẩm; checkout, đơn hàng, hoàn tiền, voucher; ví, sổ giao dịch, nạp tiền SePay và callback; kho hàng số do admin quản lý."
 
+Dự thảo checkout theo một inventory item dành cho backend đối tác dùng lại ví, ledger và kho của mảng này. [Spec API bán lại 007](../007-user-partner-api/spec.md)
+
 ## User Scenarios & Testing *(mandatory)*
 
 <!--

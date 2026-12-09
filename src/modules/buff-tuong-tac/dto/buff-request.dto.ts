@@ -21,7 +21,9 @@ const RawValue = () =>
   );
 
 export class CreateBuffRequestDto {
-  @ApiPropertyOptional({ description: 'Legacy campaign ID. Must match the path.' })
+  @ApiPropertyOptional({
+    description: 'Legacy campaign ID. Must match the path.',
+  })
   @IsOptional()
   @IsUUID()
   campaignId?: string;
@@ -33,7 +35,11 @@ export class CreateBuffRequestDto {
   })
   @IsString()
   @IsNotEmpty()
-  @IsUrl({ protocols: ['http', 'https'], require_protocol: true, disallow_auth: true })
+  @IsUrl({
+    protocols: ['http', 'https'],
+    require_protocol: true,
+    disallow_auth: true,
+  })
   @MaxLength(200)
   targetAccount!: string;
 
@@ -52,7 +58,9 @@ export class CreateBuffRequestDto {
   @IsString({ each: true })
   comments?: string[];
 
-  @ApiPropertyOptional({ description: 'Platform: tiktok, facebook, instagram, youtube, twitter' })
+  @ApiPropertyOptional({
+    description: 'Platform: tiktok, facebook, instagram, youtube, twitter',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(50)
@@ -69,7 +77,9 @@ export class UpdateBuffRequestStatusDto {
   @IsEnum(RequestStatus)
   status!: RequestStatus;
 
-  @ApiPropertyOptional({ description: 'External order ID từ tangtuongtacviet.com' })
+  @ApiPropertyOptional({
+    description: 'External order ID từ tangtuongtacviet.com',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(100)

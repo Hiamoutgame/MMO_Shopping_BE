@@ -16,13 +16,14 @@ import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
+import { SWAGGER_TAGS } from '../../../common/swagger/swagger-tags';
 import { createApiResponse } from '../../../common/utils/api-response';
 import { CreateInventoryItemDto } from '../dto/create-inventory-item.dto';
 import { QueryInventoryItemsDto } from '../dto/query-inventory-items.dto';
 import { UpdateInventoryItemDto } from '../dto/update-inventory-item.dto';
 import { InventoryService } from '../services/inventory.service';
 
-@ApiTags('admin')
+@ApiTags(SWAGGER_TAGS.ADMIN_INVENTORY)
 @Controller('v1/admin/inventory-items')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('ADMIN')

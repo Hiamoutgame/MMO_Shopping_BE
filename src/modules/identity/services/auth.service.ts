@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -21,7 +22,9 @@ import { Account } from '../entities/account.entity';
 import { AuthSession } from '../entities/auth-session.entity';
 import { Role } from '../entities/role.entity';
 import { AccountStatus } from '../enums/account-status.enum';
+import { UserActivityAction } from '../enums/user-activity-action.enum';
 import { getEffectiveRoleCode } from '../../../common/auth/account-role';
+import { ActivityLogService } from './activity-log.service';
 
 @Injectable()
 export class AuthService {
@@ -35,6 +38,7 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly dataSource: DataSource,
+    @Optional() private readonly activityLogService?: ActivityLogService,
   ) {}
 
   private hashToken(token: string): string {
@@ -196,6 +200,16 @@ export class AuthService {
     });
 
     if (!account) {
+      await this.activityLogService?.record({
+        accountId: null,
+        action: UserActivityAction.LOGIN_FAILED,
+        ipAddress: meta?.ip,
+        userAgent: meta?.userAgent,
+        metadata: {
+          email: dto.email.toLowerCase(),
+          reason: 'ACCOUNT_NOT_FOUND',
+        },
+      });
       throw new UnauthorizedException({
         success: false,
         data: null,
@@ -206,6 +220,13 @@ export class AuthService {
 
     const isMatch = await bcrypt.compare(dto.password, account.passwordHash);
     if (!isMatch) {
+      await this.activityLogService?.record({
+        accountId: account.id,
+        action: UserActivityAction.LOGIN_FAILED,
+        ipAddress: meta?.ip,
+        userAgent: meta?.userAgent,
+        metadata: { reason: 'INVALID_PASSWORD' },
+      });
       throw new UnauthorizedException({
         success: false,
         data: null,
@@ -250,6 +271,15 @@ export class AuthService {
       roleCode,
       savedSession.id,
     );
+
+    await this.activityLogService?.record({
+      accountId: account.id,
+      action: UserActivityAction.LOGIN_SUCCESS,
+      ipAddress: meta?.ip,
+      userAgent: meta?.userAgent,
+      refType: 'AUTH_SESSION',
+      refId: savedSession.id,
+    });
 
     return {
       account: {
@@ -361,8 +391,13 @@ export class AuthService {
     };
   }
 
-  async logout(dto: LogoutDto, currentSessionId?: string) {
+  async logout(
+    dto: LogoutDto,
+    currentSessionId?: string,
+    meta?: { accountId?: string; ip?: string; userAgent?: string },
+  ) {
     let targetSessionId = currentSessionId;
+    let resolvedAccountId = meta?.accountId ?? null;
 
     if (dto.refreshToken) {
       const hash = this.hashToken(dto.refreshToken);
@@ -373,12 +408,22 @@ export class AuthService {
         session.revokedAt = new Date();
         await this.sessionRepository.save(session);
         targetSessionId = session.id;
+        resolvedAccountId = session.accountId;
       }
     } else if (currentSessionId) {
       await this.sessionRepository.update(currentSessionId, {
         revokedAt: new Date(),
       });
     }
+
+    await this.activityLogService?.record({
+      accountId: resolvedAccountId,
+      action: UserActivityAction.LOGOUT,
+      ipAddress: meta?.ip,
+      userAgent: meta?.userAgent,
+      refType: 'AUTH_SESSION',
+      refId: targetSessionId || null,
+    });
 
     return {
       revokedAt: {

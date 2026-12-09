@@ -26,28 +26,55 @@ export class IdempotencyService {
     accountId?: string | null,
   ): Promise<{ state: IdempotencyState; record: IdempotencyRecord }> {
     const repository = manager.getRepository(IdempotencyRecord);
-    let record = await repository.findOne({
-      where: { scope, key },
-      lock: { mode: 'pessimistic_write' },
-    });
+    let record: IdempotencyRecord | null = null;
 
-    if (!record) {
-      record = repository.create({
-        scope,
-        key,
-        accountId: accountId || null,
-        requestHash,
-        status: 'PROCESSING',
-        lockedAt: new Date(),
+    // On real TypeORM EntityManager (PostgreSQL), INSERT ... ON CONFLICT DO NOTHING
+    // serializes concurrent writers on the unique index without aborting the active
+    // transaction on duplicate key (SQLSTATE 23505 -> 25P02).
+    if (typeof manager.createQueryBuilder === 'function') {
+      await manager
+        .createQueryBuilder()
+        .insert()
+        .into(IdempotencyRecord)
+        .values({
+          scope,
+          key,
+          accountId: accountId || null,
+          requestHash,
+          status: 'PROCESSING',
+          lockedAt: new Date(),
+        })
+        .orIgnore()
+        .execute();
+
+      record = await repository.findOneOrFail({
+        where: { scope, key },
+        lock: { mode: 'pessimistic_write' },
       });
-      try {
-        record = await repository.save(record);
-        return { state: 'NEW', record };
-      } catch {
-        record = await repository.findOneOrFail({
-          where: { scope, key },
-          lock: { mode: 'pessimistic_write' },
+    } else {
+      record = await repository.findOne({
+        where: { scope, key },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (!record) {
+        record = repository.create({
+          scope,
+          key,
+          accountId: accountId || null,
+          requestHash,
+          status: 'PROCESSING',
+          lockedAt: new Date(),
         });
+        try {
+          record = await repository.save(record);
+          return { state: 'NEW', record };
+        } catch {
+          record = await repository.findOneOrFail({
+            where: { scope, key },
+            lock: { mode: 'pessimistic_write' },
+          });
+        }
       }
     }
 

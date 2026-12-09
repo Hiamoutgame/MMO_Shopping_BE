@@ -1,8 +1,6 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class AddBuffCampaignPlatform1796600500000
-  implements MigrationInterface
-{
+export class AddBuffCampaignPlatform1796600500000 implements MigrationInterface {
   public async up(queryRunner: QueryRunner): Promise<void> {
     // Add platform and external_service_id columns
     await queryRunner.query(`

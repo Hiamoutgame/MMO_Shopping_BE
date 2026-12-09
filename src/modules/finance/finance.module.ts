@@ -1,4 +1,4 @@
-import { Module, forwardRef } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { BullModule } from '@nestjs/bull';
 import { CryptoService } from '../../common/crypto/crypto.service';
@@ -12,6 +12,7 @@ import {
   FinanceController,
   SepayWebhookController,
 } from './controllers/finance.controller';
+import { AdminBalanceController } from './controllers/admin-balance.controller';
 import { PaymentTransaction } from './entities/payment-transaction.entity';
 import { PaymentWebhookEvent } from './entities/payment-webhook-event.entity';
 import { WalletTransaction } from './entities/wallet-transaction.entity';
@@ -42,6 +43,7 @@ import { SepayClientService } from './services/sepay-client.service';
     FinanceController,
     SepayWebhookController,
     AdminFinanceController,
+    AdminBalanceController,
   ],
   providers: [
     FinanceService,

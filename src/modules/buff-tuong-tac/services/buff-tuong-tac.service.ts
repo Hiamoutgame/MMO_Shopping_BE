@@ -14,7 +14,10 @@ import type { Queue } from 'bull';
 import { CryptoService } from '../../../common/crypto/crypto.service';
 import { formatMoney, money } from '../../../common/utils/money';
 import { BuffCampaign } from '../entities/buff-campaign.entity';
-import { BuffRequest, type BuffSubmission } from '../entities/buff-request.entity';
+import {
+  BuffRequest,
+  type BuffSubmission,
+} from '../entities/buff-request.entity';
 import { Product } from '../../catalog/entities/product.entity';
 import { PriceEngineService } from '../../pricing/services/price-engine.service';
 import { CampaignStatus } from '../enums/campaign-status.enum';
@@ -144,7 +147,10 @@ export class BuffTuongTacService {
       maxQuantityPerOrder: dto.maxQuantityPerOrder,
       platform: dto.platform?.trim(),
       ...(dto.externalServiceId != null
-        ? await this.resolveExternalService(dto.externalServiceId, dto.maxQuantityPerOrder)
+        ? await this.resolveExternalService(
+            dto.externalServiceId,
+            dto.maxQuantityPerOrder,
+          )
         : {}),
       startTime,
       endTime,
@@ -228,12 +234,21 @@ export class BuffTuongTacService {
     if (dto.maxQuantityPerOrder !== undefined)
       campaign.maxQuantityPerOrder = dto.maxQuantityPerOrder;
     if (dto.platform != null) campaign.platform = dto.platform.trim();
-    const externalServiceId = dto.externalServiceId ?? campaign.externalServiceId;
-    if (externalServiceId != null && (dto.externalServiceId != null ||
-      !campaign.externalServiceType || dto.maxQuantityPerOrder !== undefined)) {
-      Object.assign(campaign, await this.resolveExternalService(
-        externalServiceId, campaign.maxQuantityPerOrder,
-      ));
+    const externalServiceId =
+      dto.externalServiceId ?? campaign.externalServiceId;
+    if (
+      externalServiceId != null &&
+      (dto.externalServiceId != null ||
+        !campaign.externalServiceType ||
+        dto.maxQuantityPerOrder !== undefined)
+    ) {
+      Object.assign(
+        campaign,
+        await this.resolveExternalService(
+          externalServiceId,
+          campaign.maxQuantityPerOrder,
+        ),
+      );
     }
     if (dto.buffType !== undefined) campaign.buffType = dto.buffType;
     if (dto.completionConditions !== undefined) {
@@ -277,35 +292,69 @@ export class BuffTuongTacService {
       throw new BadRequestException('Campaign is not currently running');
     }
 
-    const { externalServiceId, externalServiceType, externalMinQuantity, externalMaxQuantity } = campaign;
-    if (!campaign.platform || !externalServiceId || !externalServiceType ||
-      externalMinQuantity == null || externalMaxQuantity == null) {
-      throw new BadRequestException('Campaign is not configured for automatic buff orders');
+    const {
+      externalServiceId,
+      externalServiceType,
+      externalMinQuantity,
+      externalMaxQuantity,
+    } = campaign;
+    if (
+      !campaign.platform ||
+      !externalServiceId ||
+      !externalServiceType ||
+      externalMinQuantity == null ||
+      externalMaxQuantity == null
+    ) {
+      throw new BadRequestException(
+        'Campaign is not configured for automatic buff orders',
+      );
     }
-    if (dto.platform != null && dto.platform.toLowerCase() !== campaign.platform.toLowerCase()) {
-      throw new BadRequestException('Platform must match the selected campaign');
+    if (
+      dto.platform != null &&
+      dto.platform.toLowerCase() !== campaign.platform.toLowerCase()
+    ) {
+      throw new BadRequestException(
+        'Platform must match the selected campaign',
+      );
     }
 
     let quantity: number;
     let externalSubmission: BuffSubmission;
     if (externalServiceType === 'Custom Comments') {
-      if (dto.requestedQuantity != null || !dto.comments?.length ||
-        dto.comments.some((comment) => !comment.trim() || /[\r\n]/.test(comment))) {
-        throw new BadRequestException('Provide one non-empty comment per entry without a quantity');
+      if (
+        dto.requestedQuantity != null ||
+        !dto.comments?.length ||
+        dto.comments.some(
+          (comment) => !comment.trim() || /[\r\n]/.test(comment),
+        )
+      ) {
+        throw new BadRequestException(
+          'Provide one non-empty comment per entry without a quantity',
+        );
       }
       quantity = dto.comments.length;
       externalSubmission = {
         type: externalServiceType,
         serviceId: externalServiceId,
-        encryptedComments: this.cryptoService.encryptJson(dto.comments.map((comment) => comment.trim())),
+        encryptedComments: this.cryptoService.encryptJson(
+          dto.comments.map((comment) => comment.trim()),
+        ),
       };
     } else {
-      if (dto.comments != null || dto.requestedQuantity == null ||
-        !Number.isSafeInteger(dto.requestedQuantity)) {
-        throw new BadRequestException('Provide an integer quantity without comments');
+      if (
+        dto.comments != null ||
+        dto.requestedQuantity == null ||
+        !Number.isSafeInteger(dto.requestedQuantity)
+      ) {
+        throw new BadRequestException(
+          'Provide an integer quantity without comments',
+        );
       }
       quantity = dto.requestedQuantity;
-      externalSubmission = { type: externalServiceType, serviceId: externalServiceId };
+      externalSubmission = {
+        type: externalServiceType,
+        serviceId: externalServiceId,
+      };
     }
     const max = Math.min(campaign.maxQuantityPerOrder, externalMaxQuantity);
     if (quantity < externalMinQuantity || quantity > max) {
@@ -362,7 +411,9 @@ export class BuffTuongTacService {
   private async resolveExternalService(serviceId: number, campaignMax: number) {
     const service = await this.externalApi.getServiceConfiguration(serviceId);
     if (!service || campaignMax < service.min) {
-      throw new BadRequestException('Select a supported provider service with a valid quantity range');
+      throw new BadRequestException(
+        'Select a supported provider service with a valid quantity range',
+      );
     }
     return {
       externalServiceId: serviceId,
@@ -374,13 +425,19 @@ export class BuffTuongTacService {
 
   private async enqueueRequest(id: string) {
     try {
-      await this.requestQueue.add('create-buff-order', { buffRequestId: id }, {
-        jobId: id,
-        removeOnComplete: true,
-        removeOnFail: true,
-      });
+      await this.requestQueue.add(
+        'create-buff-order',
+        { buffRequestId: id },
+        {
+          jobId: id,
+          removeOnComplete: true,
+          removeOnFail: true,
+        },
+      );
     } catch {
-      this.logger.warn(`Could not enqueue buff request ${id}; it remains pending`);
+      this.logger.warn(
+        `Could not enqueue buff request ${id}; it remains pending`,
+      );
     }
   }
 
@@ -464,16 +521,25 @@ export class BuffTuongTacService {
       throw this.statusNotAllowed(request.status, dto.status);
     }
 
-    const reconcilesProviderOrder = request.status === RequestStatus.CHECKING &&
-      !request.externalOrderId && dto.status === RequestStatus.PROCESSING;
+    const reconcilesProviderOrder =
+      request.status === RequestStatus.CHECKING &&
+      !request.externalOrderId &&
+      dto.status === RequestStatus.PROCESSING;
     const externalOrderId = dto.externalOrderId;
     if (reconcilesProviderOrder) {
-      if (!externalOrderId || !/^[1-9]\d*$/.test(externalOrderId) ||
-        !Number.isSafeInteger(Number(externalOrderId))) {
-        throw new BadRequestException('A valid provider order ID is required to reconcile this request');
+      if (
+        !externalOrderId ||
+        !/^[1-9]\d*$/.test(externalOrderId) ||
+        !Number.isSafeInteger(Number(externalOrderId))
+      ) {
+        throw new BadRequestException(
+          'A valid provider order ID is required to reconcile this request',
+        );
       }
     } else if (externalOrderId != null) {
-      throw new BadRequestException('Provider order ID is only accepted for reconciliation');
+      throw new BadRequestException(
+        'Provider order ID is only accepted for reconciliation',
+      );
     }
 
     const entry: StatusHistoryEntry = {
@@ -495,16 +561,21 @@ export class BuffTuongTacService {
       metadata,
       ...(reconcilesProviderOrder ? { externalOrderId } : {}),
     };
-    const result = await this.requestRepo.update({
-      id: requestId,
-      status: request.status,
-      externalOrderId: request.externalOrderId ?? IsNull(),
-    }, changes).catch((error: unknown) => {
-      if (this.isUniqueViolation(error)) {
-        throw new ConflictException('Provider order ID is already in use');
-      }
-      throw error;
-    });
+    const result = await this.requestRepo
+      .update(
+        {
+          id: requestId,
+          status: request.status,
+          externalOrderId: request.externalOrderId ?? IsNull(),
+        },
+        changes,
+      )
+      .catch((error: unknown) => {
+        if (this.isUniqueViolation(error)) {
+          throw new ConflictException('Provider order ID is already in use');
+        }
+        throw error;
+      });
     if (!result.affected) {
       const latest = await this.requestRepo.findOneOrFail({
         where: { id: requestId },
@@ -530,9 +601,7 @@ export class BuffTuongTacService {
     });
   }
 
-  private statusHistory(
-    request: BuffRequest,
-  ): StatusHistoryEntry[] {
+  private statusHistory(request: BuffRequest): StatusHistoryEntry[] {
     const history: unknown = request.metadata?.statusHistory;
     return Array.isArray(history) ? (history as StatusHistoryEntry[]) : [];
   }
@@ -572,7 +641,10 @@ export class BuffTuongTacService {
     const participantCount = await this.requestRepo.count({
       where: active,
     });
-    const totalQuantity = await this.requestRepo.sum('requestedQuantity', active);
+    const totalQuantity = await this.requestRepo.sum(
+      'requestedQuantity',
+      active,
+    );
 
     return {
       campaign,
@@ -586,7 +658,11 @@ export class BuffTuongTacService {
     targetAccountHash: string,
   ): Promise<void> {
     const open = await this.requestRepo.findOne({
-      where: { campaignId, targetAccountHash, status: In(OPEN_REQUEST_STATUSES) },
+      where: {
+        campaignId,
+        targetAccountHash,
+        status: In(OPEN_REQUEST_STATUSES),
+      },
     });
     if (open) {
       throw this.targetAlreadyOpen();

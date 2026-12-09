@@ -40,19 +40,17 @@ export class DirectPaymentHandler {
 
     const order = await manager.findOne(Order, {
       where: { paymentCode: event.paymentCode },
-      relations: { 
-        items: { 
-          inventoryItem: true, 
-          product: true 
-        } 
+      relations: {
+        items: {
+          inventoryItem: true,
+          product: true,
+        },
       },
       lock: { mode: 'pessimistic_write' },
     });
 
     if (!order) {
-      throw new Error(
-        `Order not found for payment code: ${event.paymentCode}`,
-      );
+      throw new Error(`Order not found for payment code: ${event.paymentCode}`);
     }
 
     if (order.paymentStatus !== PaymentStatus.PENDING) {
@@ -80,11 +78,9 @@ export class DirectPaymentHandler {
       .map((item) => item.inventoryItemId);
 
     if (inventoryIds.length > 0) {
-      await manager.update(
-        InventoryItem,
-        inventoryIds,
-        { status: InventoryItemStatus.SOLD },
-      );
+      await manager.update(InventoryItem, inventoryIds, {
+        status: InventoryItemStatus.SOLD,
+      });
     }
 
     const shopWalletTx = await this.financeService.credit(manager, {
@@ -111,7 +107,7 @@ export class DirectPaymentHandler {
       amount: orderAmount,
       currency: 'VND',
       isGuest: !order.accountId,
-    } as LoopAnimationData);
+    });
 
     this.logger.log(
       `Direct payment processed for order ${order.id}, payment code ${event.paymentCode}`,

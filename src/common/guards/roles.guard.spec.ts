@@ -1,11 +1,16 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { ExecutionContext, ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import {
+  ExecutionContext,
+  ForbiddenException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { Repository } from 'typeorm';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { RolesGuard, ROLES_KEY } from './roles.guard';
 import { Account } from '../../modules/identity/entities/account.entity';
+import { AccountStatus } from '../../modules/identity/enums/account-status.enum';
 
 describe('RolesGuard - Access Control (BIZ-05, BIZ-20)', () => {
   let guard: RolesGuard;
@@ -87,17 +92,25 @@ describe('RolesGuard - Access Control (BIZ-05, BIZ-20)', () => {
 
       const context = createMockExecutionContext();
 
-      await expect(guard.canActivate(context)).rejects.toThrow(UnauthorizedException);
-      await expect(guard.canActivate(context)).rejects.toThrow('No token provided');
+      await expect(guard.canActivate(context)).rejects.toThrow(
+        UnauthorizedException,
+      );
+      await expect(guard.canActivate(context)).rejects.toThrow(
+        'No token provided',
+      );
     });
 
     it('should throw UnauthorizedException when token is invalid', async () => {
       jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['USER']);
-      jest.spyOn(jwtService, 'verifyAsync').mockRejectedValue(new Error('Invalid token'));
+      jest
+        .spyOn(jwtService, 'verifyAsync')
+        .mockRejectedValue(new Error('Invalid token'));
 
       const context = createMockExecutionContext('invalid-token');
 
-      await expect(guard.canActivate(context)).rejects.toThrow(UnauthorizedException);
+      await expect(guard.canActivate(context)).rejects.toThrow(
+        UnauthorizedException,
+      );
       await expect(guard.canActivate(context)).rejects.toThrow('Invalid token');
     });
 
@@ -111,8 +124,32 @@ describe('RolesGuard - Access Control (BIZ-05, BIZ-20)', () => {
 
       const context = createMockExecutionContext('valid-token');
 
-      await expect(guard.canActivate(context)).rejects.toThrow(UnauthorizedException);
-      await expect(guard.canActivate(context)).rejects.toThrow('Account not found');
+      await expect(guard.canActivate(context)).rejects.toThrow(
+        UnauthorizedException,
+      );
+      await expect(guard.canActivate(context)).rejects.toThrow(
+        'Account not found',
+      );
+    });
+
+    it('should throw UnauthorizedException when account is suspended', async () => {
+      jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['ADMIN']);
+      jest.spyOn(jwtService, 'verifyAsync').mockResolvedValue({
+        subject: 'admin-suspended',
+        email: 'suspended@example.com',
+      });
+      jest.spyOn(accountRepo, 'findOne').mockResolvedValue({
+        id: 'admin-suspended',
+        email: 'suspended@example.com',
+        status: AccountStatus.SUSPENDED,
+        role: { id: 'role-admin', code: 'ADMIN' } as any,
+      } as Account);
+
+      const context = createMockExecutionContext('valid-token');
+
+      await expect(guard.canActivate(context)).rejects.toThrow(
+        UnauthorizedException,
+      );
     });
   });
 
@@ -130,13 +167,17 @@ describe('RolesGuard - Access Control (BIZ-05, BIZ-20)', () => {
         role: { id: 'role-user', code: 'USER' } as any,
       };
 
-      jest.spyOn(accountRepo, 'findOne').mockResolvedValue(mockUserAccount as Account);
+      jest
+        .spyOn(accountRepo, 'findOne')
+        .mockResolvedValue(mockUserAccount as Account);
 
       const context = createMockExecutionContext('user-token');
 
-      await expect(guard.canActivate(context)).rejects.toThrow(ForbiddenException);
       await expect(guard.canActivate(context)).rejects.toThrow(
-        'Role USER does not have access to this resource'
+        ForbiddenException,
+      );
+      await expect(guard.canActivate(context)).rejects.toThrow(
+        'Role USER does not have access to this resource',
       );
     });
 
@@ -153,13 +194,15 @@ describe('RolesGuard - Access Control (BIZ-05, BIZ-20)', () => {
         role: { id: 'role-user', code: 'USER' } as any,
       };
 
-      jest.spyOn(accountRepo, 'findOne').mockResolvedValue(mockUserAccount as Account);
+      jest
+        .spyOn(accountRepo, 'findOne')
+        .mockResolvedValue(mockUserAccount as Account);
 
       const context = createMockExecutionContext('user-token');
       const result = await guard.canActivate(context);
 
       expect(result).toBe(true);
-      
+
       const request = context.switchToHttp().getRequest();
       expect(request.user).toBeDefined();
       expect(request.user.roleCode).toBe('USER');
@@ -180,13 +223,15 @@ describe('RolesGuard - Access Control (BIZ-05, BIZ-20)', () => {
         role: { id: 'role-admin', code: 'ADMIN' } as any,
       };
 
-      jest.spyOn(accountRepo, 'findOne').mockResolvedValue(mockAdminAccount as Account);
+      jest
+        .spyOn(accountRepo, 'findOne')
+        .mockResolvedValue(mockAdminAccount as Account);
 
       const context = createMockExecutionContext('admin-token');
       const result = await guard.canActivate(context);
 
       expect(result).toBe(true);
-      
+
       const request = context.switchToHttp().getRequest();
       expect(request.user).toBeDefined();
       expect(request.user.roleCode).toBe('ADMIN');
@@ -208,13 +253,17 @@ describe('RolesGuard - Access Control (BIZ-05, BIZ-20)', () => {
         role: { id: 'role-admin', code: 'ADMIN' } as any,
       };
 
-      jest.spyOn(accountRepo, 'findOne').mockResolvedValue(mockAdminAccount as Account);
+      jest
+        .spyOn(accountRepo, 'findOne')
+        .mockResolvedValue(mockAdminAccount as Account);
 
       const context = createMockExecutionContext('admin-token');
 
       // ADMIN should not pass USER role guard
       // If ADMIN needs to act as user, use impersonation or separate endpoints
-      await expect(guard.canActivate(context)).rejects.toThrow(ForbiddenException);
+      await expect(guard.canActivate(context)).rejects.toThrow(
+        ForbiddenException,
+      );
     });
   });
 
@@ -232,7 +281,9 @@ describe('RolesGuard - Access Control (BIZ-05, BIZ-20)', () => {
         role: { id: 'role-user', code: 'USER' } as any,
       };
 
-      jest.spyOn(accountRepo, 'findOne').mockResolvedValue(mockAccount as Account);
+      jest
+        .spyOn(accountRepo, 'findOne')
+        .mockResolvedValue(mockAccount as Account);
 
       const context = createMockExecutionContext('legacy-token');
       const result = await guard.canActivate(context);
@@ -248,11 +299,12 @@ describe('RolesGuard - Access Control (BIZ-05, BIZ-20)', () => {
 
       const context = createMockExecutionContext('no-subject-token');
 
-      await expect(guard.canActivate(context)).rejects.toThrow(UnauthorizedException);
       await expect(guard.canActivate(context)).rejects.toThrow(
-        'Account identifier missing from token'
+        UnauthorizedException,
+      );
+      await expect(guard.canActivate(context)).rejects.toThrow(
+        'Account identifier missing from token',
       );
     });
   });
 });
-

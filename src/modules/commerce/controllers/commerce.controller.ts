@@ -17,8 +17,13 @@ import { Roles } from '../../../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../../common/guards/optional-jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
+import { SWAGGER_TAGS } from '../../../common/swagger/swagger-tags';
 import { createApiResponse } from '../../../common/utils/api-response';
-import { CheckoutDto, CheckoutDirectDto, ValidateVoucherDto } from '../dto/checkout.dto';
+import {
+  CheckoutDto,
+  CheckoutDirectDto,
+  ValidateVoucherDto,
+} from '../dto/checkout.dto';
 import {
   QueryOrdersDto,
   RefundOrderDto,
@@ -27,7 +32,7 @@ import {
 import { CreateVoucherDto, UpdateVoucherDto } from '../dto/voucher.dto';
 import { CommerceService } from '../services/commerce.service';
 
-@ApiTags('commerce')
+@ApiTags(SWAGGER_TAGS.COMMERCE)
 @Controller('v1')
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -110,7 +115,7 @@ export class CommerceController {
   }
 }
 
-@ApiTags('admin')
+@ApiTags(SWAGGER_TAGS.ADMIN_COMMERCE)
 @Controller('v1/admin')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('ADMIN')

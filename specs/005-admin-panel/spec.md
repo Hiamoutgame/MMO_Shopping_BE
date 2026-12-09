@@ -10,6 +10,8 @@
 
 ## Nguồn và quy ước
 
+Đối soát đơn theo key và khoản nạp của đối tác được đặc tả trong [spec API bán lại 007](../007-user-partner-api/spec.md).
+
 Nguồn: [Khảo sát trang mẫu](../../docs/research/admin-panel-yetistore1st-2026-12-05.md),
 [Bối cảnh nghiệp vụ](../../docs/business/admin-panel.md),
 [Hiến pháp](../../.specify/memory/constitution.md),

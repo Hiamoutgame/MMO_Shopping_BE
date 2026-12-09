@@ -12,6 +12,7 @@ import type { Request } from 'express';
 import { Repository } from 'typeorm';
 import { ActiveUserData } from '../decorators/current-user.decorator';
 import { Account } from '../../modules/identity/entities/account.entity';
+import { AccountStatus } from '../../modules/identity/enums/account-status.enum';
 import { getEffectiveRoleCode } from '../auth/account-role';
 
 export const ROLES_KEY = 'roles';
@@ -59,8 +60,13 @@ export class RolesGuard implements CanActivate {
         relations: { role: true },
       });
 
-      if (!account) {
-        throw new UnauthorizedException('Account not found');
+      if (
+        !account ||
+        account.deletedAt ||
+        (account.status !== undefined &&
+          account.status !== AccountStatus.ACTIVE)
+      ) {
+        throw new UnauthorizedException('Account not found or inactive');
       }
 
       const roleCode = getEffectiveRoleCode(account.role?.code);

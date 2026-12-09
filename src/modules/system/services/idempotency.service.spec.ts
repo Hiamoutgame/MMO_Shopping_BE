@@ -118,4 +118,44 @@ describe('IdempotencyService', () => {
     expect(result.state).toBe('NEW');
     expect(repo.save).toHaveBeenCalled();
   });
+
+  it('uses insert-or-ignore + pessimistic lock when query builder is available', async () => {
+    const insertedRecord = {
+      id: 'id-qb-1',
+      scope: 'checkout',
+      key: 'key-qb-1',
+      accountId: 'account-1',
+      requestHash: 'hash',
+      status: 'COMPLETED',
+      responseBody: { order: { id: 'order-1' } },
+    };
+    const repo = repoWith(null);
+    repo.findOneOrFail.mockResolvedValue(insertedRecord);
+    const qb = {
+      insert: jest.fn().mockReturnThis(),
+      into: jest.fn().mockReturnThis(),
+      values: jest.fn().mockReturnThis(),
+      orIgnore: jest.fn().mockReturnThis(),
+      execute: jest.fn().mockResolvedValue({ raw: [] }),
+    };
+    const manager = {
+      getRepository: jest.fn().mockReturnValue(repo),
+      createQueryBuilder: jest.fn().mockReturnValue(qb),
+    } as never;
+    const service = new IdempotencyService({} as never);
+
+    const result = await service.begin(
+      manager,
+      'checkout',
+      'key-qb-1',
+      'hash',
+      'account-1',
+    );
+    expect(result.state).toBe('REPLAY');
+    expect(qb.orIgnore).toHaveBeenCalled();
+    expect(repo.findOneOrFail).toHaveBeenCalledWith({
+      where: { scope: 'checkout', key: 'key-qb-1' },
+      lock: { mode: 'pessimistic_write' },
+    });
+  });
 });

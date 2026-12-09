@@ -53,13 +53,15 @@ describe('FinanceService Concurrency Tests (BIZ-11)', () => {
         {
           provide: DataSource,
           useValue: {
-            transaction: jest.fn((callback) => callback({
-              findOne: jest.fn(),
-              save: jest.fn(),
-              create: jest.fn(),
-              increment: jest.fn(),
-              decrement: jest.fn(),
-            })),
+            transaction: jest.fn((callback) =>
+              callback({
+                findOne: jest.fn(),
+                save: jest.fn(),
+                create: jest.fn(),
+                increment: jest.fn(),
+                decrement: jest.fn(),
+              }),
+            ),
           },
         },
         {
@@ -100,10 +102,12 @@ describe('FinanceService Concurrency Tests (BIZ-11)', () => {
         currency: 'VND',
       };
 
-      jest.spyOn(walletRepository, 'findOne').mockResolvedValue(mockWallet as Wallet);
+      jest
+        .spyOn(walletRepository, 'findOne')
+        .mockResolvedValue(mockWallet as Wallet);
 
       const result = await service.getWallet(accountId);
-      
+
       expect(result.wallet).toBeDefined();
       expect(result.wallet.balance).toBe('100.0000');
       expect(walletRepository.findOne).toHaveBeenCalledWith({
@@ -146,12 +150,20 @@ describe('FinanceService Concurrency Tests (BIZ-11)', () => {
         return value;
       }),
     };
-    jest.mocked(dataSource.transaction).mockImplementation(
-      async (work) => work(manager as unknown as EntityManager),
-    );
+    jest
+      .mocked(dataSource.transaction)
+      .mockImplementation(async (work) => work(manager));
 
-    const credited = await service.creditOwnAdminWallet('admin-id', '50000', 'credit-1');
-    const replay = await service.creditOwnAdminWallet('admin-id', '50000', 'credit-1');
+    const credited = await service.creditOwnAdminWallet(
+      'admin-id',
+      '50000',
+      'credit-1',
+    );
+    const replay = await service.creditOwnAdminWallet(
+      'admin-id',
+      '50000',
+      'credit-1',
+    );
     expect(replay).toEqual(credited);
     expect(credited.walletTransaction).toMatchObject({
       type: 'CREDIT',
@@ -161,10 +173,18 @@ describe('FinanceService Concurrency Tests (BIZ-11)', () => {
       balanceBefore: '10.0000',
       balanceAfter: '50010.0000',
     });
-    expect(insert.values).toHaveBeenCalledWith({ accountId: 'admin-id', currency: 'VND', balance: '0' });
+    expect(insert.values).toHaveBeenCalledWith({
+      accountId: 'admin-id',
+      currency: 'VND',
+      balance: '0',
+    });
     expect(manager.save).toHaveBeenCalledTimes(2);
-    await expect(service.creditOwnAdminWallet('admin-id', '50001', 'credit-1')).rejects.toThrow(ConflictException);
-    await expect(service.creditOwnAdminWallet('admin-id', '50000')).rejects.toThrow('Idempotency-Key');
+    await expect(
+      service.creditOwnAdminWallet('admin-id', '50001', 'credit-1'),
+    ).rejects.toThrow(ConflictException);
+    await expect(
+      service.creditOwnAdminWallet('admin-id', '50000'),
+    ).rejects.toThrow('Idempotency-Key');
     expect(wallet.balance).toBe('50010.0000');
     expect(manager.save).toHaveBeenCalledTimes(2);
   });

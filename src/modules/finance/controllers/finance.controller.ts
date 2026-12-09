@@ -20,6 +20,7 @@ import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
+import { SWAGGER_TAGS } from '../../../common/swagger/swagger-tags';
 import { createApiResponse } from '../../../common/utils/api-response';
 import { PaginationQueryDto } from '../../../common/dto/pagination-query.dto';
 import { AdminWalletCreditDto } from '../dto/admin-wallet-credit.dto';
@@ -39,7 +40,7 @@ import { DepositService } from '../services/deposit.service';
 import { FinanceService } from '../services/finance.service';
 import { SepayClientService } from '../services/sepay-client.service';
 
-@ApiTags('finance')
+@ApiTags(SWAGGER_TAGS.FINANCE)
 @Controller('v1')
 export class FinanceController {
   constructor(
@@ -146,7 +147,7 @@ export class FinanceController {
  * Trả 200 `{ success: true }` theo yêu cầu SePay, kể cả khi giao dịch là
  * bản gửi lại hoặc cần admin xem xét — tránh SePay retry vô hạn.
  */
-@ApiTags('finance')
+@ApiTags(SWAGGER_TAGS.FINANCE)
 @Controller('v1/payments/sepay')
 export class SepayWebhookController {
   private readonly logger = new Logger(SepayWebhookController.name);
@@ -183,7 +184,7 @@ export class SepayWebhookController {
   }
 }
 
-@ApiTags('admin')
+@ApiTags(SWAGGER_TAGS.ADMIN_FINANCE)
 @Controller('v1/admin')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('ADMIN')
@@ -202,7 +203,11 @@ export class AdminFinanceController {
     @Headers('idempotency-key') idempotencyKey?: string,
   ) {
     return createApiResponse(
-      await this.financeService.creditOwnAdminWallet(adminAccountId, dto.amount, idempotencyKey),
+      await this.financeService.creditOwnAdminWallet(
+        adminAccountId,
+        dto.amount,
+        idempotencyKey,
+      ),
     );
   }
 

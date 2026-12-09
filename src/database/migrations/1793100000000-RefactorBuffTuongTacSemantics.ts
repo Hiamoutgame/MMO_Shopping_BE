@@ -2,7 +2,7 @@ import { MigrationInterface, QueryRunner, TableColumn } from 'typeorm';
 
 /**
  * Refactor Buff Tương Tác: Chuẩn hóa nghiệp vụ từ "mã mời game" sang "buff TikTok".
- * 
+ *
  * Changes:
  * 1. Rename table: chung_suc_participants → buff_requests
  * 2. Rename columns trong buff_requests:
@@ -20,7 +20,7 @@ import { MigrationInterface, QueryRunner, TableColumn } from 'typeorm';
  * 6. Update unique index name
  *
  * BREAKING CHANGE: Đây là refactor nghiệp vụ lớn, cần sync với FE.
- * 
+ *
  * Date: 2026-12-06
  * Author: Refactor theo spec REFACTOR_BUFF_TUONG_TAC.md
  */

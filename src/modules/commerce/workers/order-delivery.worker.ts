@@ -55,10 +55,9 @@ export class OrderDeliveryWorker {
           continue;
         }
         try {
-          const decrypted =
-            await this.inventoryService.decryptDeliveryPayload(
-              orderItem.inventoryItemId,
-            );
+          const decrypted = await this.inventoryService.decryptDeliveryPayload(
+            orderItem.inventoryItemId,
+          );
           deliveryPayloads.push(decrypted as DecryptedPayload);
         } catch (error) {
           this.logger.error(

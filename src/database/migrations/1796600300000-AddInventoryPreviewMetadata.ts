@@ -1,8 +1,6 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class AddInventoryPreviewMetadata1796600300000
-  implements MigrationInterface
-{
+export class AddInventoryPreviewMetadata1796600300000 implements MigrationInterface {
   public async up(queryRunner: QueryRunner): Promise<void> {
     // Add new columns with defaults for existing rows
     await queryRunner.query(`
@@ -43,7 +41,7 @@ export class AddInventoryPreviewMetadata1796600300000
       ON inventory_items ((public_metadata->>'niche'))
     `);
 
-    // Note: Existing rows will violate constraints. 
+    // Note: Existing rows will violate constraints.
     // Manual data migration needed before enabling these constraints.
     // For now, we'll set constraints as NOT VALID and validate later.
     await queryRunner.query(`

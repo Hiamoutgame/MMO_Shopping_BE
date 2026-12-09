@@ -17,6 +17,8 @@ Quy ước:
 
 ## Bản đồ mảng nghiệp vụ
 
+Xem [kiểm kê implementation và kế hoạch theo session](../docs/plan/spec-implementation-roadmap.md) để biết use case còn thiếu và cách nghiệm thu.
+
 | Thư mục | Nội dung | Nguồn gốc trong `docs/` |
 | --- | --- | --- |
 | `000-foundation/` | Quy tắc nghiệp vụ, quy ước kỹ thuật, kiến trúc BE/FE, user stories, entities, mục lục API | `rule/`, `structure/`, `database/`, `api/README`, `api/conventions.md` |
@@ -25,6 +27,8 @@ Quy ước:
 | `003-platform/` | Hợp đồng API endpoint tools, mã tiếp sức, ticket/bảo hành, dashboard/báo cáo/audit | `api/integration/`, `api/automation/`, `api/support/`, `api/system/` |
 | `004-single-owner-shop/` | Tính năng chuyển sang mô hình một chủ shop: nghiệp vụ, kế hoạch, bản ghi thay đổi, nghiên cứu, ghi chú | `business/`, `plan/`, `changes/`, `research/`, `note/`, `bugs/`, `api/single-owner-shop.md` |
 | `005-admin-panel/` | Trang quản trị toàn quyền cho chủ shop (lợi nhuận, điều chỉnh số dư, nhật ký, cài đặt, nạp thủ công, chống brute force, khuyến mãi nạp, kho hàng loạt, blog, affiliate, email, hiển thị): spec, kế hoạch, hợp đồng API | `business/admin-panel.md`, `research/admin-panel-yetistore1st-2026-12-05.md` |
+| [`006-external-integrations/`](006-external-integrations/tangtuongtacviet-api-spec.md) | Hợp đồng Tăng Tương Tác Việt cho mapping gói, gửi đơn và theo dõi trạng thái. | `research/Tăng tương tác .md` |
+| [`007-user-partner-api/`](007-user-partner-api/spec.md) | Dự thảo mở rộng dịch vụ USER. Key tự cấp, mua tài khoản qua API bằng ví, dashboard đối tác và đối soát admin. | [Nghiên cứu API B2B](../docs/research/b2b_apikey/b2b.md) |
 
 ## Kiểm tra link
 

@@ -12,7 +12,8 @@ import { InventoryService } from '../../inventory/services/inventory.service';
 import { AuditService } from '../../system/services/audit.service';
 import { IdempotencyService } from '../../system/services/idempotency.service';
 import { PaymentMethod } from '../enums/payment-method.enum';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { RedisService } from '../../../common/services/redis.service';
 
 describe('CommerceService - Direct Payment', () => {
   let service: CommerceService;
@@ -39,7 +40,18 @@ describe('CommerceService - Direct Payment', () => {
     complete: jest.fn(),
   };
 
+  const mockOrderRepo = {
+    createQueryBuilder: jest.fn(),
+    findOne: jest.fn(),
+  };
+
+  const mockRedisService = {
+    get: jest.fn(),
+    set: jest.fn(),
+  };
+
   beforeEach(async () => {
+    jest.clearAllMocks();
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         CommerceService,
@@ -50,7 +62,7 @@ describe('CommerceService - Direct Payment', () => {
         },
         {
           provide: getRepositoryToken(Order),
-          useValue: { createQueryBuilder: jest.fn() },
+          useValue: mockOrderRepo,
         },
         {
           provide: getRepositoryToken(OrderItem),
@@ -81,6 +93,10 @@ describe('CommerceService - Direct Payment', () => {
         {
           provide: IdempotencyService,
           useValue: mockIdempotencyService,
+        },
+        {
+          provide: RedisService,
+          useValue: mockRedisService,
         },
       ],
     }).compile();
@@ -118,9 +134,75 @@ describe('CommerceService - Direct Payment', () => {
         verificationToken: 'valid-token',
       };
 
-      await expect(service.checkoutDirect(null, dto, undefined)).rejects.toThrow(
-        BadRequestException,
+      await expect(
+        service.checkoutDirect(null, dto, undefined),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('getPaymentStatus', () => {
+    it('fetches from DB on cache miss and caches result for 5s', async () => {
+      mockRedisService.get.mockResolvedValueOnce(null);
+      mockOrderRepo.findOne.mockResolvedValueOnce({
+        id: 'order-1',
+        accountId: 'user-1',
+        paymentCode: 'PAY123',
+        paymentStatus: 'PENDING',
+        status: 'PENDING',
+      });
+
+      const res = await service.getPaymentStatus('order-1', 'user-1');
+      expect(res).toEqual({
+        orderId: 'order-1',
+        paymentStatus: 'PENDING',
+        orderStatus: 'PENDING',
+      });
+      expect(mockOrderRepo.findOne).toHaveBeenCalledTimes(1);
+      expect(mockRedisService.set).toHaveBeenCalledWith(
+        'payment-status:order-1',
+        expect.any(String),
+        5,
       );
+    });
+
+    it('returns cached response on cache hit without querying DB', async () => {
+      mockRedisService.get.mockResolvedValueOnce(
+        JSON.stringify({
+          accountId: 'user-1',
+          paymentCode: 'PAY123',
+          payload: {
+            orderId: 'order-1',
+            paymentStatus: 'PAID',
+            orderStatus: 'PROCESSING',
+          },
+        }),
+      );
+
+      const res = await service.getPaymentStatus('order-1', null, 'PAY123');
+      expect(res).toEqual({
+        orderId: 'order-1',
+        paymentStatus: 'PAID',
+        orderStatus: 'PROCESSING',
+      });
+      expect(mockOrderRepo.findOne).not.toHaveBeenCalled();
+    });
+
+    it('rejects unauthorized caller even on cache hit', async () => {
+      mockRedisService.get.mockResolvedValueOnce(
+        JSON.stringify({
+          accountId: 'user-1',
+          paymentCode: 'PAY123',
+          payload: {
+            orderId: 'order-1',
+            paymentStatus: 'PAID',
+            orderStatus: 'PROCESSING',
+          },
+        }),
+      );
+
+      await expect(
+        service.getPaymentStatus('order-1', 'other-user'),
+      ).rejects.toThrow(ForbiddenException);
     });
   });
 });

@@ -46,7 +46,12 @@ export class BuffCampaign extends SoftDeletableEntity {
   @Column({ name: 'external_service_id', type: 'int', nullable: true })
   externalServiceId?: number | null;
 
-  @Column({ name: 'external_service_type', type: 'varchar', length: 30, nullable: true })
+  @Column({
+    name: 'external_service_type',
+    type: 'varchar',
+    length: 30,
+    nullable: true,
+  })
   externalServiceType?: TangTuongTacOrderType | null;
 
   @Column({ name: 'external_min_quantity', type: 'int', nullable: true })

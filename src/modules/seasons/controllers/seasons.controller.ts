@@ -16,22 +16,21 @@ import {
   ApiBearerAuth,
 } from '@nestjs/swagger';
 import { SeasonsService } from '../services/seasons.service';
-import type {
-  CreateSeasonDto,
-  UpdateSeasonDto,
-} from '../services/seasons.service';
+import { CreateSeasonDto, UpdateSeasonDto } from '../dto/seasons.dto';
 import { Season } from '../entities/season.entity';
+import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
 import { AdminOnly } from '../../../common/decorators/roles.decorator';
+import { SWAGGER_TAGS } from '../../../common/swagger/swagger-tags';
 import { createApiResponse } from '../../../common/utils/api-response';
 
-@ApiTags('Seasons')
+@ApiTags(SWAGGER_TAGS.SEASONS)
 @Controller('v1/seasons')
 export class SeasonsController {
   constructor(private readonly seasonsService: SeasonsService) {}
 
   @Post()
-  @UseGuards(RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @AdminOnly()
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Create new season (Admin only)' })
@@ -71,7 +70,7 @@ export class SeasonsController {
   }
 
   @Patch(':id')
-  @UseGuards(RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @AdminOnly()
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Update season (Admin only)' })
@@ -84,7 +83,7 @@ export class SeasonsController {
   }
 
   @Post(':id/activate')
-  @UseGuards(RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @AdminOnly()
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Activate season (Admin only)' })
@@ -93,7 +92,7 @@ export class SeasonsController {
   }
 
   @Post(':id/pause')
-  @UseGuards(RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @AdminOnly()
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Pause season (Admin only)' })
@@ -102,7 +101,7 @@ export class SeasonsController {
   }
 
   @Post(':id/end')
-  @UseGuards(RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @AdminOnly()
   @ApiBearerAuth()
   @ApiOperation({ summary: 'End season (Admin only)' })
@@ -111,7 +110,7 @@ export class SeasonsController {
   }
 
   @Post(':id/archive')
-  @UseGuards(RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @AdminOnly()
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Archive season (Admin only)' })
@@ -120,7 +119,7 @@ export class SeasonsController {
   }
 
   @Delete(':id')
-  @UseGuards(RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @AdminOnly()
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Delete season (Admin only)' })

@@ -6,6 +6,8 @@ import {
   HttpStatus,
   Ip,
 } from '@nestjs/common';
+import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { SWAGGER_TAGS } from '../../../common/swagger/swagger-tags';
 import { EmailVerificationService } from '../services/email-verification.service';
 import {
   SendEmailOtpDto,
@@ -13,7 +15,8 @@ import {
   VerifyEmailOtpResponseDto,
 } from '../dto/email-verification.dto';
 
-@Controller('api/v1')
+@ApiTags(SWAGGER_TAGS.AUTH)
+@Controller('v1')
 export class EmailVerificationController {
   constructor(
     private readonly emailVerificationService: EmailVerificationService,
@@ -21,6 +24,8 @@ export class EmailVerificationController {
 
   @Post('send-email-otp')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Gửi mã OTP xác thực email' })
+  @ApiResponse({ status: 200, description: 'OTP sent successfully' })
   async sendOTP(@Body() dto: SendEmailOtpDto): Promise<{ message: string }> {
     await this.emailVerificationService.sendOTP(dto.email);
 
@@ -31,16 +36,17 @@ export class EmailVerificationController {
 
   @Post('verify-email-otp')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Xác thực mã OTP email để nhận verificationToken' })
+  @ApiResponse({ status: 200, type: VerifyEmailOtpResponseDto })
   async verifyOTP(
     @Body() dto: VerifyEmailOtpDto,
     @Ip() ipAddress: string,
   ): Promise<VerifyEmailOtpResponseDto> {
-    const verificationToken =
-      await this.emailVerificationService.verifyOTP(
-        dto.email,
-        dto.otpCode,
-        ipAddress,
-      );
+    const verificationToken = await this.emailVerificationService.verifyOTP(
+      dto.email,
+      dto.otpCode,
+      ipAddress,
+    );
 
     return {
       verificationToken,

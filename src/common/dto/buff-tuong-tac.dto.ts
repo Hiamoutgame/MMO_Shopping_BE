@@ -1,3 +1,4 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsString,
   IsNotEmpty,
@@ -64,26 +65,35 @@ export class UpdateSeasonDto {
 
 // ========== Pricing DTOs ==========
 export class CalculatePriceDto {
+  @ApiProperty({ format: 'uuid', description: 'Product ID' })
   @IsUUID()
   @IsNotEmpty()
   productId!: string;
 
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Deprecated: ignored on server (derived from JWT session)',
+  })
   @IsUUID()
   @IsOptional()
   accountId?: string;
 
+  @ApiProperty({ example: 1, minimum: 1 })
   @IsNumber()
   @Min(1)
   quantity!: number;
 
+  @ApiPropertyOptional({ format: 'uuid', description: 'Season ID' })
   @IsUUID()
   @IsOptional()
   seasonId?: string;
 
+  @ApiPropertyOptional({ format: 'uuid', description: 'Package ID' })
   @IsUUID()
   @IsOptional()
   packageId?: string;
 
+  @ApiPropertyOptional({ example: 'SUMMER2026', description: 'Coupon code' })
   @IsString()
   @IsOptional()
   couponCode?: string;

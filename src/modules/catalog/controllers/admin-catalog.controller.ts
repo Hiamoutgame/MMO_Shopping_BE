@@ -17,6 +17,7 @@ import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
+import { SWAGGER_TAGS } from '../../../common/swagger/swagger-tags';
 import { createApiResponse } from '../../../common/utils/api-response';
 import { CreateCategoryDto, UpdateCategoryDto } from '../dto/category.dto';
 import { CreateProductDto, UpdateProductDto } from '../dto/product.dto';
@@ -25,7 +26,7 @@ import { QueryAdminProductDto } from '../dto/query-product.dto';
 import { CreateVariantDto, UpdateVariantDto } from '../dto/variant.dto';
 import { CatalogService } from '../services/catalog.service';
 
-@ApiTags('admin')
+@ApiTags(SWAGGER_TAGS.ADMIN_CATALOG)
 @Controller('v1/admin')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('ADMIN')

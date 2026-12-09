@@ -1,11 +1,13 @@
 import { Controller, Post, Body, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { CalculatePriceDto } from '../../../common/dto/buff-tuong-tac.dto';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
+import { SWAGGER_TAGS } from '../../../common/swagger/swagger-tags';
 import { createApiResponse } from '../../../common/utils/api-response';
 import { PriceEngineService } from '../services/price-engine.service';
 
+@ApiTags(SWAGGER_TAGS.PRICING)
 @Controller('v1/pricing')
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -13,6 +15,7 @@ export class PricingController {
   constructor(private readonly priceEngineService: PriceEngineService) {}
 
   @Post('calculate')
+  @ApiOperation({ summary: 'Tính giá sản phẩm theo số lượng, mùa, gói và mã giảm giá' })
   async calculatePrice(
     @Body() params: CalculatePriceDto,
     @CurrentUser('subject') accountId: string,

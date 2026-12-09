@@ -13,6 +13,7 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
+import { SWAGGER_TAGS } from '../../../common/swagger/swagger-tags';
 import { createApiResponse } from '../../../common/utils/api-response';
 import {
   CashbackConnectionLoginDto,
@@ -26,7 +27,7 @@ import {
 } from '../dto/cashback.dto';
 import { CashbackService } from '../services/cashback.service';
 
-@ApiTags('cashback')
+@ApiTags(SWAGGER_TAGS.CASHBACK)
 @Controller('v1/cashback')
 export class CashbackPublicController {
   constructor(private readonly cashbackService: CashbackService) {}
@@ -38,7 +39,7 @@ export class CashbackPublicController {
   }
 }
 
-@ApiTags('cashback')
+@ApiTags(SWAGGER_TAGS.CASHBACK)
 @Controller('v1/cashback')
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()

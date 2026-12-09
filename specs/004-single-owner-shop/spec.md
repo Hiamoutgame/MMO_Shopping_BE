@@ -8,6 +8,8 @@
 
 **Input**: User description: "Chuyển MMO Shopping sang mô hình một chủ shop (`ADMIN` bán, `USER` mua), tạm ngừng role seller (API trả 410), cung cấp đúng hai dịch vụ là Bán tài khoản TikTok và Buff tương tác, tách biệt mã giảm giá / mã mời game / giới thiệu Hoàn Phí 247, và nạp tiền ví qua SePay."
 
+Dự thảo tích hợp B2B cho phép USER mua tài khoản TikTok của shop qua API để bán lại trên kênh của họ. [Spec API bán lại 007](../007-user-partner-api/spec.md)
+
 ## User Scenarios & Testing *(mandatory)*
 
 <!--
@@ -120,14 +122,11 @@ hơn Buff vì khách hàng ghi rõ "tập trung bán các sản phẩm như acc 
    **Then** API trả 404 NOT_FOUND (nếu không tìm thấy order item thuộc user) 
    hoặc 400 BAD_REQUEST (nếu order chưa completed)
    (`FR-034`)
-**Hiện trạng code**: 
-- Entity: [`src/modules/inventory/entities/inventory-item.entity.ts`](../../../src/modules/inventory/entities/inventory-item.entity.ts) 
-  chỉ có `encryptedPayload`, `metadata` (jsonb), không có `previewImages` hay `publicMetadata`
-- Service: [`src/modules/catalog/services/catalog.service.ts`](../../../src/modules/catalog/services/catalog.service.ts) 
-  có `createProduct` với `imageUrls` cho Product, không phải InventoryItem
-- Controller: [`src/modules/catalog/controllers/catalog.controller.ts`](../../../src/modules/catalog/controllers/catalog.controller.ts) 
-  có `GET /products` và `GET /products/:id` nhưng không có endpoint list inventory items
-- Review: Chưa có entity ProductReview, module reviews, hay bất kỳ API review nào
+**Hiện trạng mã nguồn, đối chiếu 09/12/2026**
+
+- `InventoryItem` đã khai báo `previewImages` và `publicMetadata` riêng, cùng payload được mã hóa. [InventoryItem](../../src/modules/inventory/entities/inventory-item.entity.ts)
+- Catalog có list/detail sản phẩm. Controller còn thiếu route list theo từng inventory item cho người mua. [CatalogController](../../src/modules/catalog/controllers/catalog.controller.ts)
+- Commerce đã có entity và controller cho review. [ProductReview](../../src/modules/commerce/entities/product-review.entity.ts) · [ProductReviewController](../../src/modules/commerce/controllers/product-review.controller.ts)
 **Phần còn mở - cần chốt trước implement**:
 - Storage service cho preview images (AWS S3, Cloudflare R2, local MinIO, hoặc folder tĩnh?)
 - CDN URL structure cho images

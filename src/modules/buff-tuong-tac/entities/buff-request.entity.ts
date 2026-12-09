@@ -16,10 +16,14 @@ export type BuffSubmission =
 @Index('idx_buff_requests_platform', ['platform'], {
   where: 'platform IS NOT NULL',
 })
-@Index('uq_buff_requests_processing_target', ['campaignId', 'targetAccountHash'], {
-  unique: true,
-  where: `status IN ('PENDING', 'CHECKING', 'PROCESSING')`,
-})
+@Index(
+  'uq_buff_requests_processing_target',
+  ['campaignId', 'targetAccountHash'],
+  {
+    unique: true,
+    where: `status IN ('PENDING', 'CHECKING', 'PROCESSING')`,
+  },
+)
 @Index('uq_buff_requests_external_order_id', ['externalOrderId'], {
   unique: true,
   where: 'external_order_id IS NOT NULL',
@@ -52,7 +56,12 @@ export class BuffRequest extends UuidEntity {
   @Column({ name: 'failed_quantity', type: 'int', default: 0 })
   failedQuantity!: number;
 
-  @Column({ name: 'external_order_id', type: 'varchar', length: 100, nullable: true })
+  @Column({
+    name: 'external_order_id',
+    type: 'varchar',
+    length: 100,
+    nullable: true,
+  })
   externalOrderId?: string | null;
 
   @Column({ name: 'tools_results', type: 'jsonb', nullable: true })

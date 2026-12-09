@@ -27,10 +27,7 @@ export class BuffStatusPollerService {
 
     const processingRequests = await this.buffRequestRepository.find({
       where: {
-        status: In([
-          RequestStatus.CHECKING,
-          RequestStatus.PROCESSING,
-        ]),
+        status: In([RequestStatus.CHECKING, RequestStatus.PROCESSING]),
         externalOrderId: Not(IsNull()),
         joinedAt: MoreThan(cutoffDate),
       },
@@ -66,11 +63,13 @@ export class BuffStatusPollerService {
     }
 
     const externalOrderId = parseInt(request.externalOrderId, 10);
-    const statusResponse = await this.tangTuongTacApiService.getOrderStatus(
-      externalOrderId,
-    );
+    const statusResponse =
+      await this.tangTuongTacApiService.getOrderStatus(externalOrderId);
 
-    const remaining = Math.max(0, Math.min(request.requestedQuantity, statusResponse.remains));
+    const remaining = Math.max(
+      0,
+      Math.min(request.requestedQuantity, statusResponse.remains),
+    );
     let completedQuantity = request.requestedQuantity - remaining;
     let failedQuantity = 0;
 
@@ -116,16 +115,19 @@ export class BuffStatusPollerService {
       externalCharge: statusResponse.charge,
       externalStartCount: statusResponse.start_count,
     };
-    await this.buffRequestRepository.update({
-      id: request.id,
-      status: request.status,
-      externalOrderId: request.externalOrderId,
-    }, {
-      status: newStatus,
-      completedQuantity,
-      failedQuantity,
-      metadata,
-    });
+    await this.buffRequestRepository.update(
+      {
+        id: request.id,
+        status: request.status,
+        externalOrderId: request.externalOrderId,
+      },
+      {
+        status: newStatus,
+        completedQuantity,
+        failedQuantity,
+        metadata,
+      },
+    );
 
     this.logger.log(
       `Updated request ${request.id}: ${request.status} -> ${newStatus}, completed: ${completedQuantity}/${request.requestedQuantity}`,

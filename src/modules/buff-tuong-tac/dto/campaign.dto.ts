@@ -59,13 +59,17 @@ export class CreateCampaignDto {
   @IsEnum(BuffType)
   buffType!: BuffType;
 
-  @ApiPropertyOptional({ description: 'Platform: tiktok, facebook, instagram, youtube, twitter' })
+  @ApiPropertyOptional({
+    description: 'Platform: tiktok, facebook, instagram, youtube, twitter',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(50)
   platform?: string;
 
-  @ApiPropertyOptional({ description: 'External service ID từ tangtuongtacviet.com' })
+  @ApiPropertyOptional({
+    description: 'External service ID từ tangtuongtacviet.com',
+  })
   @IsOptional()
   @RawValue()
   @IsInt()

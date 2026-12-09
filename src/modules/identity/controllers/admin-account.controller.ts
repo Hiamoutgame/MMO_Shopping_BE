@@ -5,23 +5,27 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Ip,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
+import { SWAGGER_TAGS } from '../../../common/swagger/swagger-tags';
 import { createApiResponse } from '../../../common/utils/api-response';
 import { CreateAccountDto } from '../dto/create-account.dto';
 import { QueryAccountDto } from '../dto/query-account.dto';
 import { UpdateAccountDto } from '../dto/update-account.dto';
 import { AccountService } from '../services/account.service';
 
-@ApiTags('admin')
+@ApiTags(SWAGGER_TAGS.ADMIN_IDENTITY)
 @Controller('v1/admin/accounts')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('ADMIN')
@@ -46,22 +50,43 @@ export class AdminAccountController {
 
   @Get(':id')
   @ApiOperation({ summary: 'Admin xem account' })
-  async findOne(@Param('id') id: string) {
+  async findOne(@Param('id', ParseUUIDPipe) id: string) {
     const account = await this.accountService.findById(id);
     return createApiResponse({ account });
   }
 
   @Patch(':id')
   @ApiOperation({ summary: 'Admin cập nhật account' })
-  async update(@Param('id') id: string, @Body() dto: UpdateAccountDto) {
+  async update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateAccountDto,
+  ) {
     const account = await this.accountService.update(id, dto);
     return createApiResponse({ account });
   }
 
   @Delete(':id')
   @ApiOperation({ summary: 'Admin xóa mềm account' })
-  async remove(@Param('id') id: string) {
+  async remove(@Param('id', ParseUUIDPipe) id: string) {
     const result = await this.accountService.softDelete(id);
+    return createApiResponse(result);
+  }
+
+  @Post(':id/revoke-sessions')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Admin thu hồi toàn bộ phiên đăng nhập của account',
+  })
+  async revokeSessions(
+    @CurrentUser('subject') adminAccountId: string,
+    @Param('id', ParseUUIDPipe) targetAccountId: string,
+    @Ip() ipAddress: string,
+  ) {
+    const result = await this.accountService.revokeAllSessions(
+      adminAccountId,
+      targetAccountId,
+      ipAddress,
+    );
     return createApiResponse(result);
   }
 }

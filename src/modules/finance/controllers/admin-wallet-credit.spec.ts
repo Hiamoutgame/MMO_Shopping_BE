@@ -21,44 +21,67 @@ describe('Admin wallet self-credit access', () => {
       imports: [JwtModule.register({ secret: 'admin-credit-test' })],
       controllers: [AdminFinanceController],
       providers: [
-        { provide: getRepositoryToken(Account), useValue: {
-          findOne: async ({ where }: { where: { id: string } }) => ({
-            id: where.id,
-            role: { code: where.id === 'admin-id' ? 'ADMIN' : 'USER' },
-          }),
-        } },
+        {
+          provide: getRepositoryToken(Account),
+          useValue: {
+            findOne: async ({ where }: { where: { id: string } }) => ({
+              id: where.id,
+              role: { code: where.id === 'admin-id' ? 'ADMIN' : 'USER' },
+            }),
+          },
+        },
         { provide: FinanceService, useValue: { creditOwnAdminWallet } },
         { provide: DepositService, useValue: {} },
       ],
-    }).overrideGuard(JwtAuthGuard).useValue({ canActivate: () => true }).compile();
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
     const jwt = module.get(JwtService);
     adminToken = jwt.sign({ subject: 'admin-id' });
     userToken = jwt.sign({ subject: 'user-id', roleCode: 'ADMIN' });
     app = module.createNestApplication();
     app.setGlobalPrefix('api');
-    app.useGlobalPipes(new ValidationPipe({
-      transform: true, whitelist: true, forbidNonWhitelisted: true,
-      transformOptions: { enableImplicitConversion: true },
-    }));
+    app.useGlobalPipes(
+      new ValidationPipe({
+        transform: true,
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transformOptions: { enableImplicitConversion: true },
+      }),
+    );
     await app.init();
   });
 
   beforeEach(() => creditOwnAdminWallet.mockReset());
-  afterAll(async () => { await app?.close(); });
+  afterAll(async () => {
+    await app?.close();
+  });
 
   function post(token: string) {
-    return request(app.getHttpServer()).post(url)
-      .set('Authorization', `Bearer ${token}`).set('Idempotency-Key', 'credit-1');
+    return request(app.getHttpServer())
+      .post(url)
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', 'credit-1');
   }
 
   it('takes the destination from the signed-in admin', async () => {
-    creditOwnAdminWallet.mockResolvedValue({ walletTransaction: { amount: '50000.0000' } });
+    creditOwnAdminWallet.mockResolvedValue({
+      walletTransaction: { amount: '50000.0000' },
+    });
     await post(adminToken).send({ amount: '50000' }).expect(201);
-    expect(creditOwnAdminWallet).toHaveBeenCalledWith('admin-id', '50000', 'credit-1');
+    expect(creditOwnAdminWallet).toHaveBeenCalledWith(
+      'admin-id',
+      '50000',
+      'credit-1',
+    );
   });
 
   it('rejects guests and accounts with USER as their current database role', async () => {
-    await request(app.getHttpServer()).post(url).send({ amount: '50000' }).expect(401);
+    await request(app.getHttpServer())
+      .post(url)
+      .send({ amount: '50000' })
+      .expect(401);
     await post(userToken).send({ amount: '50000' }).expect(403);
     expect(creditOwnAdminWallet).not.toHaveBeenCalled();
   });

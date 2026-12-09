@@ -102,7 +102,9 @@ describe('OrderDeliveryWorker', () => {
         data: { orderId: 'order-1' },
       } as any);
 
-      expect(mockInventoryService.decryptDeliveryPayload).not.toHaveBeenCalled();
+      expect(
+        mockInventoryService.decryptDeliveryPayload,
+      ).not.toHaveBeenCalled();
       expect(mockOrderRepo.save).not.toHaveBeenCalled();
     });
 

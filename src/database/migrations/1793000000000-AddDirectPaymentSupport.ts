@@ -2,16 +2,16 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
 
 /**
  * Direct Payment Checkout Support
- * 
+ *
  * Thêm khả năng thanh toán trực tiếp (không qua nạp ví trước):
  * - orders.payment_method: Phân biệt WALLET vs SEPAY_DIRECT
  * - orders.expires_at: Thời hạn thanh toán (15 phút), sau đó auto-cancel
  * - orders.payment_code: Link order với SePay transaction để match webhook
- * 
+ *
  * Indexes:
  * - idx_orders_pending_expires: Cho PaymentTimeoutWorker query orders cần cancel
  * - idx_orders_payment_code: Cho webhook lookup nhanh order từ payment code
- * 
+ *
  * Related: DIRECT_PAYMENT_FEATURE.md, POST_checkout_direct_payment.md
  */
 export class AddDirectPaymentSupport1793000000000 implements MigrationInterface {

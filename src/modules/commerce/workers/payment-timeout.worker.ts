@@ -35,9 +35,7 @@ export class PaymentTimeoutWorker {
         return;
       }
 
-      this.logger.log(
-        `Found ${expiredOrders.length} expired orders to cancel`,
-      );
+      this.logger.log(`Found ${expiredOrders.length} expired orders to cancel`);
 
       for (const order of expiredOrders) {
         try {
@@ -103,10 +101,7 @@ export class PaymentTimeoutWorker {
     this.logger.log(`Successfully cancelled expired order ${order.id}`);
   }
 
-  private async releaseInventory(
-    order: Order,
-    manager: any,
-  ): Promise<void> {
+  private async releaseInventory(order: Order, manager: any): Promise<void> {
     for (const item of order.orderItems) {
       if (!item.inventoryItemId) {
         continue;

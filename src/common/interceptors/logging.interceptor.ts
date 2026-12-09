@@ -8,6 +8,7 @@ import {
 import { Request, Response } from 'express';
 import { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
+import { redactSecrets } from '../utils/redact';
 
 @Injectable()
 export class LoggingInterceptor implements NestInterceptor {
@@ -55,23 +56,6 @@ export class LoggingInterceptor implements NestInterceptor {
       return {};
     }
 
-    const sanitized: Record<string, unknown> = {
-      ...(body as Record<string, unknown>),
-    };
-    const sensitiveFields = [
-      'password',
-      'token',
-      'secret',
-      'apiKey',
-      'refreshToken',
-    ];
-
-    for (const field of sensitiveFields) {
-      if (sanitized[field]) {
-        sanitized[field] = '[REDACTED]';
-      }
-    }
-
-    return sanitized;
+    return redactSecrets(body) as Record<string, unknown>;
   }
 }

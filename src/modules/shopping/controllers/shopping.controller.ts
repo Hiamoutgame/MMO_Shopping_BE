@@ -14,13 +14,14 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../../common/guards/optional-jwt-auth.guard';
+import { SWAGGER_TAGS } from '../../../common/swagger/swagger-tags';
 import { createApiResponse } from '../../../common/utils/api-response';
 import { AddCartItemDto, UpdateCartItemDto } from '../dto/cart-item.dto';
 import { CreateFavoriteDto } from '../dto/favorite.dto';
 import { CreateProductViewDto } from '../dto/product-view.dto';
 import { ShoppingService } from '../services/shopping.service';
 
-@ApiTags('shopping')
+@ApiTags(SWAGGER_TAGS.SHOPPING)
 @Controller('v1')
 export class ShoppingController {
   constructor(private readonly shoppingService: ShoppingService) {}

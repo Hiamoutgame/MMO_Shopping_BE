@@ -14,6 +14,7 @@ import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
+import { SWAGGER_TAGS } from '../../../common/swagger/swagger-tags';
 import { createApiResponse } from '../../../common/utils/api-response';
 import {
   CreateCampaignDto,
@@ -22,7 +23,7 @@ import {
 } from '../dto/campaign.dto';
 import { BuffTuongTacService } from '../services/buff-tuong-tac.service';
 
-@ApiTags('Buff Tuong Tac')
+@ApiTags(SWAGGER_TAGS.BUFF_TUONG_TAC)
 @Controller('v1/campaigns')
 export class BuffTuongTacController {
   constructor(private readonly buffTuongTacService: BuffTuongTacService) {}
@@ -126,7 +127,8 @@ export class BuffTuongTacController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Admin xem người tham gia campaign' })
   async getCampaignParticipants(@Param('id', ParseUUIDPipe) id: string) {
-    const participants = await this.buffTuongTacService.getCampaignParticipants(id);
+    const participants =
+      await this.buffTuongTacService.getCampaignParticipants(id);
     return createApiResponse(participants);
   }
 

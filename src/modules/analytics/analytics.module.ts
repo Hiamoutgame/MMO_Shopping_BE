@@ -7,6 +7,7 @@ import { AnalyticsController } from './controllers/analytics.controller';
 import { Order } from '../commerce/entities/order.entity';
 import { Product } from '../catalog/entities/product.entity';
 import { PurchaseModule } from '../purchase/purchase.module';
+import { IdentityModule } from '../identity/identity.module';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { PurchaseModule } from '../purchase/purchase.module';
       Product,
     ]),
     PurchaseModule,
+    IdentityModule,
   ],
   providers: [AnalyticsService],
   controllers: [AnalyticsController],

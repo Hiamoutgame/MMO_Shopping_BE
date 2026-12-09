@@ -1,11 +1,12 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { SWAGGER_TAGS } from '../../../common/swagger/swagger-tags';
 import { createApiResponse } from '../../../common/utils/api-response';
 import { QueryCategoryDto } from '../dto/query-category.dto';
 import { QueryProductDto } from '../dto/query-product.dto';
 import { CatalogService } from '../services/catalog.service';
 
-@ApiTags('catalog')
+@ApiTags(SWAGGER_TAGS.CATALOG)
 @Controller('v1')
 export class CatalogController {
   constructor(private readonly catalogService: CatalogService) {}

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { CryptoService } from '../../common/crypto/crypto.service';
 import { SupportCodeRequest } from '../automation/entities/support-code-request.entity';
 import { Order } from '../commerce/entities/order.entity';
 import { InventoryItem } from '../inventory/entities/inventory-item.entity';
@@ -14,6 +15,7 @@ import { SystemSetting } from './entities/system-setting.entity';
 import { AuditService } from './services/audit.service';
 import { IdempotencyService } from './services/idempotency.service';
 import { OutboxService } from './services/outbox.service';
+import { SettingsService } from './services/settings.service';
 import { SystemQueryService } from './services/system-query.service';
 
 @Module({
@@ -39,8 +41,16 @@ import { SystemQueryService } from './services/system-query.service';
     AuditService,
     IdempotencyService,
     OutboxService,
+    SettingsService,
     SystemQueryService,
+    CryptoService,
   ],
-  exports: [TypeOrmModule, AuditService, IdempotencyService, OutboxService],
+  exports: [
+    TypeOrmModule,
+    AuditService,
+    IdempotencyService,
+    OutboxService,
+    SettingsService,
+  ],
 })
 export class SystemModule {}

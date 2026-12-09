@@ -49,7 +49,10 @@ const sepayConfig: SepayConfig = {
 };
 
 /** Nạp mọi class export từ các file khớp đuôi trong cây thư mục. */
-function loadClasses(root: string, suffix: RegExp): (Function | EntitySchema)[] {
+function loadClasses(
+  root: string,
+  suffix: RegExp,
+): (Function | EntitySchema)[] {
   const found: (Function | EntitySchema)[] = [];
   for (const name of readdirSync(root)) {
     const full = join(root, name);
@@ -74,7 +77,9 @@ describeDb('Deposit + wallet integration (real Postgres)', () => {
   let roleId: string;
   let bankTxSeq = 1_000_000;
 
-  const nextBankTx = (overrides: Partial<BankTransaction> = {}): BankTransaction => {
+  const nextBankTx = (
+    overrides: Partial<BankTransaction> = {},
+  ): BankTransaction => {
     const id = String(bankTxSeq++);
     return {
       providerEventId: id,
@@ -385,24 +390,27 @@ describeDb('Deposit + wallet integration (real Postgres)', () => {
         PaymentWebhookEventStatus.NEEDS_REVIEW,
         'UNKNOWN_BANK_ACCOUNT',
       ],
-    ])('%s is recorded without touching any wallet', async (_, overrides, status, reason) => {
-      const [{ total: before }] = await dataSource.query<{ total: string }[]>(
-        'SELECT COALESCE(SUM(balance),0)::text AS total FROM wallets',
-      );
-      const outcome = await deposits.ingestBankTransaction(
-        nextBankTx(overrides as Partial<BankTransaction>),
-        'WEBHOOK',
-      );
-      expect(outcome.status).toBe(status);
-      const event = await dataSource
-        .getRepository(PaymentWebhookEvent)
-        .findOneOrFail({ where: { id: outcome.eventId } });
-      expect(event.reason).toBe(reason);
-      const [{ total: after }] = await dataSource.query<{ total: string }[]>(
-        'SELECT COALESCE(SUM(balance),0)::text AS total FROM wallets',
-      );
-      expect(after).toBe(before);
-    });
+    ])(
+      '%s is recorded without touching any wallet',
+      async (_, overrides, status, reason) => {
+        const [{ total: before }] = await dataSource.query<{ total: string }[]>(
+          'SELECT COALESCE(SUM(balance),0)::text AS total FROM wallets',
+        );
+        const outcome = await deposits.ingestBankTransaction(
+          nextBankTx(overrides),
+          'WEBHOOK',
+        );
+        expect(outcome.status).toBe(status);
+        const event = await dataSource
+          .getRepository(PaymentWebhookEvent)
+          .findOneOrFail({ where: { id: outcome.eventId } });
+        expect(event.reason).toBe(reason);
+        const [{ total: after }] = await dataSource.query<{ total: string }[]>(
+          'SELECT COALESCE(SUM(balance),0)::text AS total FROM wallets',
+        );
+        expect(after).toBe(before);
+      },
+    );
 
     it('sends transfers below the minimum to review', async () => {
       const accountId = await createAccount();

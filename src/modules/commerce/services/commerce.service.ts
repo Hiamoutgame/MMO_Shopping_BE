@@ -4,9 +4,11 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Repository } from 'typeorm';
+import { RedisService } from '../../../common/services/redis.service';
 import {
   addMoney,
   formatMoney,
@@ -25,7 +27,11 @@ import { InventoryService } from '../../inventory/services/inventory.service';
 import { ShoppingService } from '../../shopping/services/shopping.service';
 import { AuditService } from '../../system/services/audit.service';
 import { IdempotencyService } from '../../system/services/idempotency.service';
-import { CheckoutDto, CheckoutDirectDto, ValidateVoucherDto } from '../dto/checkout.dto';
+import {
+  CheckoutDto,
+  CheckoutDirectDto,
+  ValidateVoucherDto,
+} from '../dto/checkout.dto';
 import { QueryOrdersDto, RefundOrderDto } from '../dto/order.dto';
 import { CreateVoucherDto, UpdateVoucherDto } from '../dto/voucher.dto';
 import { OrderItem } from '../entities/order-item.entity';
@@ -54,6 +60,7 @@ export class CommerceService {
     private readonly auditService: AuditService,
     private readonly idempotencyService: IdempotencyService,
     private readonly sepayClientService: SepayClientService,
+    @Optional() private readonly redisService?: RedisService,
   ) {}
 
   async validateVoucher(accountId: string, dto: ValidateVoucherDto) {
@@ -97,6 +104,25 @@ export class CommerceService {
         accountId,
       );
       if (idempotency.state === 'REPLAY') {
+        const orderId = (
+          idempotency.record.responseBody as { order?: { id?: string } } | null
+        )?.order?.id;
+        if (orderId) {
+          const existingOrder = await manager.getRepository(Order).findOne({
+            where: { id: orderId, accountId },
+          });
+          if (existingOrder) {
+            return {
+              order: await this.serializeOrder(
+                existingOrder,
+                [],
+                accountId,
+                true,
+                manager,
+              ),
+            };
+          }
+        }
         return idempotency.record.responseBody;
       }
 
@@ -217,7 +243,22 @@ export class CommerceService {
       });
       await this.shoppingService.clearCart(manager, cart.id);
 
-      const response = {
+      // Store redacted order metadata in idempotency_records (never persist deliveryPayload).
+      const safeStoredResponse = {
+        order: await this.serializeOrder(
+          order,
+          savedItems,
+          accountId,
+          false,
+          manager,
+        ),
+      };
+      await this.idempotencyService.complete(
+        manager,
+        idempotency.record,
+        safeStoredResponse,
+      );
+      return {
         order: await this.serializeOrder(
           order,
           savedItems,
@@ -226,12 +267,6 @@ export class CommerceService {
           manager,
         ),
       };
-      await this.idempotencyService.complete(
-        manager,
-        idempotency.record,
-        response,
-      );
-      return response;
     });
   }
 
@@ -253,7 +288,8 @@ export class CommerceService {
       throw new BadRequestException({
         success: false,
         data: null,
-        message: 'Only SEPAY_DIRECT payment method is supported for direct checkout.',
+        message:
+          'Only SEPAY_DIRECT payment method is supported for direct checkout.',
         errorCode: 'INVALID_PAYMENT_METHOD',
       });
     }
@@ -922,7 +958,14 @@ export class CommerceService {
     const cacheKey = `payment-status:${orderId}`;
     const cached = await this.getCachedPaymentStatus(cacheKey);
     if (cached) {
-      return cached;
+      const isOwner = Boolean(accountId && cached.accountId === accountId);
+      const hasPaymentCode = Boolean(
+        paymentCode && cached.paymentCode === paymentCode,
+      );
+      if (!isOwner && !hasPaymentCode) {
+        throw new ForbiddenException('Access denied');
+      }
+      return cached.payload;
     }
 
     const order = await this.orderRepository.findOne({
@@ -933,9 +976,10 @@ export class CommerceService {
       throw this.notFound('Order not found');
     }
 
-    const isOwner = accountId && order.accountId === accountId;
-    const hasPaymentCode =
-      paymentCode && order.paymentCode === paymentCode;
+    const isOwner = Boolean(accountId && order.accountId === accountId);
+    const hasPaymentCode = Boolean(
+      paymentCode && order.paymentCode === paymentCode,
+    );
 
     if (!isOwner && !hasPaymentCode) {
       throw new ForbiddenException('Access denied');
@@ -968,36 +1012,93 @@ export class CommerceService {
       result.remainingSeconds = remaining;
     }
 
-    await this.cachePaymentStatus(cacheKey, result);
+    await this.cachePaymentStatus(cacheKey, {
+      accountId: order.accountId ?? null,
+      paymentCode: order.paymentCode ?? null,
+      payload: result,
+    });
 
     return result;
   }
 
-  private async getCachedPaymentStatus(
-    key: string,
-  ): Promise<{
-    orderId: string;
-    paymentStatus: string;
-    orderStatus: string;
-    paidAt?: Date;
-    expiresAt?: Date;
-    remainingSeconds?: number;
-  } | null> {
-    return null;
-  }
-
-  private async cachePaymentStatus(
-    key: string,
-    data: {
+  private async getCachedPaymentStatus(key: string): Promise<{
+    accountId: string | null;
+    paymentCode: string | null;
+    payload: {
       orderId: string;
       paymentStatus: string;
       orderStatus: string;
       paidAt?: Date;
       expiresAt?: Date;
       remainingSeconds?: number;
+    };
+  } | null> {
+    if (!this.redisService) {
+      return null;
+    }
+    try {
+      const raw = await this.redisService.get(key);
+      if (!raw) {
+        return null;
+      }
+      const parsed = JSON.parse(raw) as {
+        accountId: string | null;
+        paymentCode: string | null;
+        payload: {
+          orderId: string;
+          paymentStatus: string;
+          orderStatus: string;
+          paidAt?: string | Date;
+          expiresAt?: string | Date;
+          remainingSeconds?: number;
+        };
+      };
+      if (parsed.payload.paidAt) {
+        parsed.payload.paidAt = new Date(parsed.payload.paidAt);
+      }
+      if (parsed.payload.expiresAt) {
+        parsed.payload.expiresAt = new Date(parsed.payload.expiresAt);
+      }
+      return parsed as {
+        accountId: string | null;
+        paymentCode: string | null;
+        payload: {
+          orderId: string;
+          paymentStatus: string;
+          orderStatus: string;
+          paidAt?: Date;
+          expiresAt?: Date;
+          remainingSeconds?: number;
+        };
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  private async cachePaymentStatus(
+    key: string,
+    data: {
+      accountId: string | null;
+      paymentCode: string | null;
+      payload: {
+        orderId: string;
+        paymentStatus: string;
+        orderStatus: string;
+        paidAt?: Date;
+        expiresAt?: Date;
+        remainingSeconds?: number;
+      };
     },
   ): Promise<void> {
-    // TODO: Implement Redis cache with 5s TTL
+    if (!this.redisService) {
+      return;
+    }
+    try {
+      await this.redisService.set(key, JSON.stringify(data), 5);
+    } catch {
+      // Cache failure should not block payment status polling.
+    }
   }
 
   private notFound(message: string) {

@@ -3,13 +3,19 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
   UnauthorizedException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { CryptoService } from '../../../common/crypto/crypto.service';
+import { ADMIN_PANEL_ERROR_CODES } from '../../../common/errors/admin-panel-error-codes';
 import { formatMoney, money } from '../../../common/utils/money';
+import { Account } from '../../identity/entities/account.entity';
+import { AuditService } from '../../system/services/audit.service';
 import { IdempotencyService } from '../../system/services/idempotency.service';
+import { AdjustBalanceDto } from '../dto/adjust-balance.dto';
 import {
   PaymentCallbackDto,
   PaymentCallbackStatus,
@@ -38,6 +44,7 @@ export class FinanceService {
     private readonly dataSource: DataSource,
     private readonly idempotencyService: IdempotencyService,
     private readonly cryptoService: CryptoService,
+    @Optional() private readonly auditService?: AuditService,
   ) {}
 
   async getWallet(accountId: string) {
@@ -52,13 +59,18 @@ export class FinanceService {
   ) {
     const key = idempotencyKey?.trim();
     if (!key || key.length > 100) {
-      throw new BadRequestException('Idempotency-Key must contain between 1 and 100 characters.');
+      throw new BadRequestException(
+        'Idempotency-Key must contain between 1 and 100 characters.',
+      );
     }
 
     const ledgerKey = `admin-self-credit:${this.idempotencyService.hash([adminAccountId, key])}`;
     const formattedAmount = formatMoney(amount);
     return this.dataSource.transaction(async (manager) => {
-      await manager.createQueryBuilder().insert().into(Wallet)
+      await manager
+        .createQueryBuilder()
+        .insert()
+        .into(Wallet)
         .values({ accountId: adminAccountId, currency: 'VND', balance: '0' })
         .orIgnore()
         .execute();
@@ -253,6 +265,11 @@ export class FinanceService {
         accountId: query.accountId,
       });
     }
+    if (query.purpose) {
+      qb.andWhere('ledger.purpose = :purpose', {
+        purpose: query.purpose,
+      });
+    }
     const [items, total] = await qb.getManyAndCount();
     return this.paginated(
       items.map((item) => this.serializeLedger(item)),
@@ -272,6 +289,10 @@ export class FinanceService {
       idempotencyKey: string;
       orderId?: string | null;
       description?: string | null;
+      reason?: string | null;
+      createdByAccountId?: string | null;
+      refType?: string | null;
+      refId?: string | null;
     },
   ): Promise<WalletTransaction> {
     return this.moveBalance(manager, WalletTransactionType.DEBIT, input);
@@ -288,6 +309,10 @@ export class FinanceService {
       orderId?: string | null;
       paymentTransactionId?: string | null;
       description?: string | null;
+      reason?: string | null;
+      createdByAccountId?: string | null;
+      refType?: string | null;
+      refId?: string | null;
     },
   ): Promise<WalletTransaction> {
     return this.moveBalance(manager, WalletTransactionType.CREDIT, input);
@@ -305,6 +330,118 @@ export class FinanceService {
     },
   ): Promise<WalletTransaction> {
     return this.credit(manager, { ...input, purpose: 'REFUND' });
+  }
+
+  async adjustBalance(
+    adminAccountId: string,
+    targetAccountId: string,
+    dto: AdjustBalanceDto,
+    idempotencyKey?: string,
+    ipAddress?: string | null,
+  ) {
+    if (!idempotencyKey) {
+      throw new BadRequestException({
+        success: false,
+        data: null,
+        message: 'Idempotency-Key header is required.',
+        errorCode: 'IDEMPOTENCY_KEY_REQUIRED',
+      });
+    }
+
+    return this.dataSource.transaction(async (manager) => {
+      const requestHash = this.idempotencyService.hash({
+        targetAccountId,
+        direction: dto.direction,
+        amount: dto.amount,
+        reason: dto.reason,
+      });
+      const idempotency = await this.idempotencyService.begin(
+        manager,
+        `admin-balance-adjustment:${adminAccountId}`,
+        idempotencyKey,
+        requestHash,
+        adminAccountId,
+      );
+      if (idempotency.state === 'REPLAY') {
+        return idempotency.record.responseBody;
+      }
+
+      const targetAccount = await manager.findOne(Account, {
+        where: { id: targetAccountId },
+      });
+      if (!targetAccount) {
+        throw this.notFound('Account not found.');
+      }
+
+      const ledgerIdempotencyKey = `admin-adj:${adminAccountId}:${idempotencyKey}`;
+      let tx: WalletTransaction;
+
+      if (dto.direction === 'CREDIT') {
+        tx = await this.credit(manager, {
+          accountId: targetAccountId,
+          amount: dto.amount,
+          currency: 'VND',
+          purpose: 'ADMIN_ADJUSTMENT',
+          idempotencyKey: ledgerIdempotencyKey,
+          description: dto.reason,
+          reason: dto.reason,
+          createdByAccountId: adminAccountId,
+          refType: 'ADMIN_ADJUSTMENT',
+          refId: idempotency.record.id,
+        });
+      } else {
+        try {
+          tx = await this.debit(manager, {
+            accountId: targetAccountId,
+            amount: dto.amount,
+            currency: 'VND',
+            purpose: 'ADMIN_ADJUSTMENT',
+            idempotencyKey: ledgerIdempotencyKey,
+            description: dto.reason,
+            reason: dto.reason,
+            createdByAccountId: adminAccountId,
+            refType: 'ADMIN_ADJUSTMENT',
+            refId: idempotency.record.id,
+          });
+        } catch (error) {
+          if (error instanceof BadRequestException) {
+            throw new UnprocessableEntityException({
+              success: false,
+              data: null,
+              message: 'Wallet balance is insufficient.',
+              errorCode: ADMIN_PANEL_ERROR_CODES.INSUFFICIENT_FUNDS,
+            });
+          }
+          throw error;
+        }
+      }
+
+      if (this.auditService) {
+        await this.auditService.log({
+          adminAccountId,
+          action: 'ADMIN_BALANCE_ADJUSTED',
+          targetType: 'WALLET',
+          targetId: tx.walletId,
+          metadata: {
+            targetAccountId,
+            direction: dto.direction,
+            amount: tx.amount,
+            reason: dto.reason,
+            walletTransactionId: tx.id,
+          },
+          ipAddress,
+          manager,
+        });
+      }
+
+      const response = { walletTransaction: this.serializeLedger(tx) };
+      await this.idempotencyService.complete(
+        manager,
+        idempotency.record,
+        response,
+      );
+      return response;
+    });
   }
 
   /**
@@ -348,7 +485,9 @@ export class FinanceService {
         COUNT(wt.id)::int AS "ledgerEntries",
         COALESCE(SUM(wt.amount), 0)::text AS "ledgerAmount"
       FROM payment_transactions p
-      LEFT JOIN wallet_transactions wt ON wt.payment_transaction_id = p.id
+      LEFT JOIN wallet_transactions wt
+        ON wt.payment_transaction_id = p.id
+        AND wt.purpose <> 'DEPOSIT_BONUS'
       WHERE p.type = 'DEPOSIT' AND p.status = 'SUCCEEDED'
       GROUP BY p.id
       HAVING COUNT(wt.id) <> 1 OR COALESCE(SUM(wt.amount), 0) <> p.amount
@@ -363,6 +502,7 @@ export class FinanceService {
       FROM wallet_transactions wt
       JOIN payment_transactions p ON p.id = wt.payment_transaction_id
       WHERE p.status <> 'SUCCEEDED'
+        AND wt.purpose NOT IN ('ADMIN_ADJUSTMENT', 'MANUAL_DEPOSIT', 'DEPOSIT_BONUS', 'AFFILIATE_PAYOUT')
       LIMIT 200
     `);
 
@@ -410,6 +550,10 @@ export class FinanceService {
       orderId?: string | null;
       paymentTransactionId?: string | null;
       description?: string | null;
+      reason?: string | null;
+      createdByAccountId?: string | null;
+      refType?: string | null;
+      refId?: string | null;
     },
   ) {
     const existing = await manager.findOne(WalletTransaction, {
@@ -462,6 +606,10 @@ export class FinanceService {
         idempotencyKey: input.idempotencyKey,
         purpose: input.purpose,
         description: input.description || null,
+        reason: input.reason || null,
+        createdByAccountId: input.createdByAccountId || null,
+        refType: input.refType || null,
+        refId: input.refId || null,
       }),
     );
   }
@@ -526,6 +674,10 @@ export class FinanceService {
       status: tx.status,
       purpose: tx.purpose,
       description: tx.description,
+      reason: tx.reason ?? null,
+      createdByAccountId: tx.createdByAccountId ?? null,
+      refType: tx.refType ?? null,
+      refId: tx.refId ?? null,
       ledgerSeq: tx.ledgerSeq,
       createdAt: tx.createdAt,
     };

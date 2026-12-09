@@ -147,7 +147,9 @@ export class InventoryService {
       .where('item.product_variant_id = :productVariantId', {
         productVariantId,
       })
-      .andWhere('item.status = :status', { status: InventoryItemStatus.AVAILABLE })
+      .andWhere('item.status = :status', {
+        status: InventoryItemStatus.AVAILABLE,
+      })
       .orderBy('item.createdAt', 'ASC')
       .getOne();
 
@@ -229,14 +231,18 @@ export class InventoryService {
 
   decryptDeliveryPayload(item: InventoryItem): unknown;
   decryptDeliveryPayload(itemId: string): Promise<unknown>;
-  decryptDeliveryPayload(itemOrId: InventoryItem | string): unknown | Promise<unknown> {
+  decryptDeliveryPayload(
+    itemOrId: InventoryItem | string,
+  ): unknown | Promise<unknown> {
     if (typeof itemOrId === 'string') {
-      return this.inventoryRepository.findOne({ where: { id: itemOrId } }).then((item) => {
-        if (!item) {
-          throw new NotFoundException(`Inventory item ${itemOrId} not found`);
-        }
-        return this.cryptoService.decryptJson(item.encryptedPayload);
-      });
+      return this.inventoryRepository
+        .findOne({ where: { id: itemOrId } })
+        .then((item) => {
+          if (!item) {
+            throw new NotFoundException(`Inventory item ${itemOrId} not found`);
+          }
+          return this.cryptoService.decryptJson(item.encryptedPayload);
+        });
     }
     return this.cryptoService.decryptJson(itemOrId.encryptedPayload);
   }
@@ -247,7 +253,10 @@ export class InventoryService {
         InventoryItemStatus.RESERVED,
         InventoryItemStatus.VOID,
       ],
-      [InventoryItemStatus.RESERVED]: [InventoryItemStatus.SOLD, InventoryItemStatus.VOID],
+      [InventoryItemStatus.RESERVED]: [
+        InventoryItemStatus.SOLD,
+        InventoryItemStatus.VOID,
+      ],
       [InventoryItemStatus.SOLD]: [],
       [InventoryItemStatus.VOID]: [],
     };

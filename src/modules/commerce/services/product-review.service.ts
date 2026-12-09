@@ -92,7 +92,9 @@ export class ProductReviewService {
     return this.reviewRepository.save(review);
   }
 
-  async getReviewsByInventoryItem(inventoryItemId: string): Promise<ProductReview[]> {
+  async getReviewsByInventoryItem(
+    inventoryItemId: string,
+  ): Promise<ProductReview[]> {
     return this.reviewRepository.find({
       where: { inventoryItemId },
       relations: { account: true },
@@ -100,7 +102,9 @@ export class ProductReviewService {
     });
   }
 
-  async getRatingStats(inventoryItemId: string): Promise<ProductRatingStatsDto> {
+  async getRatingStats(
+    inventoryItemId: string,
+  ): Promise<ProductRatingStatsDto> {
     const reviews = await this.reviewRepository.find({
       where: { inventoryItemId },
       select: { rating: true },

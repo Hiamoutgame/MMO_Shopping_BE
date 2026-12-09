@@ -6,10 +6,13 @@ Bắt đầu từ [bối cảnh nghiệp vụ và yêu cầu khách hàng](busin
 
 ## Tài liệu kỹ thuật
 
+- [Kiểm kê Spec Kit và kế hoạch triển khai theo session](plan/spec-implementation-roadmap.md) ghi use case còn thiếu, nội dung bàn giao, file cần đọc và luồng nghiệm thu.
+
 - [User stories giai đoạn trước](database/userStory.md) và [thiết kế dữ liệu](database/entities.md).
 - [Mục lục API](api/README) và [quy ước API](api/conventions.md).
 - [Cấu trúc backend](structure/BE.md), [cấu trúc frontend](structure/FE.md), [quy tắc schema](rule/schema.md) và [quy ước frontend](rule/conventions.md).
 - [Nạp tiền ví qua SePay](business/sepay-deposit.md), [API nạp tiền](api/finance/sepay-deposit-api.md) và [bản ghi triển khai](changes/sepay-deposit-2026-10-23.md).
+- Dự thảo API bán lại cho USER gồm cấp key, mua tài khoản bằng ví, báo cáo bán lẻ và đối soát admin. [Nghiên cứu B2B](research/b2b_apikey/b2b.md) · [Đặc tả Spec Kit 007](../specs/007-user-partner-api/spec.md)
 
 ## Bảng thuật ngữ (Glossary)
 

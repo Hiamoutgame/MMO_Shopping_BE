@@ -1,3 +1,4 @@
+import { EmailVerificationService } from '../../identity/services/email-verification.service';
 import {
   BadRequestException,
   ConflictException,
@@ -6,7 +7,9 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
+import type { DirectPaymentConfig } from '../../../config/direct-payment.config';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { RedisService } from '../../../common/services/redis.service';
 import {
@@ -60,6 +63,8 @@ export class CommerceService {
     private readonly auditService: AuditService,
     private readonly idempotencyService: IdempotencyService,
     private readonly sepayClientService: SepayClientService,
+    private readonly emailVerificationService: EmailVerificationService,
+    private readonly configService: ConfigService,
     @Optional() private readonly redisService?: RedisService,
   ) {}
 
@@ -275,6 +280,17 @@ export class CommerceService {
     dto: CheckoutDirectDto,
     idempotencyKey?: string,
   ) {
+    const directPayment =
+      this.configService.get<DirectPaymentConfig>('directPayment');
+    if (directPayment && !directPayment.enabled) {
+      throw new ForbiddenException({
+        success: false,
+        data: null,
+        message: 'Direct payment is currently disabled.',
+        errorCode: 'DIRECT_PAYMENT_DISABLED',
+      });
+    }
+
     if (!idempotencyKey) {
       throw new BadRequestException({
         success: false,
@@ -301,6 +317,12 @@ export class CommerceService {
         message: 'Email verification required for guest checkout.',
         errorCode: 'EMAIL_VERIFICATION_REQUIRED',
       });
+    }
+    if (!accountId && dto.verificationToken) {
+      this.emailVerificationService.validateVerificationToken(
+        dto.verificationToken,
+        dto.email,
+      );
     }
 
     return this.dataSource.transaction(async (manager) => {
@@ -360,7 +382,9 @@ export class CommerceService {
       const totalAmount = subtractMoney(subtotal, discountAmount);
 
       const paymentCode = this.generatePaymentCode();
-      const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+      const expiresAt = new Date(
+        Date.now() + (directPayment?.timeoutMinutes ?? 15) * 60 * 1000,
+      );
 
       const order = await manager.save(
         Order,

@@ -9,6 +9,7 @@ import appConfig from './config/app.config';
 import databaseConfig from './config/database.config';
 import jwtConfig from './config/jwt.config';
 import sepayConfig from './config/sepay.config';
+import directPaymentConfig from './config/direct-payment.config';
 import redisConfig from './config/redis.config';
 import { validate } from './config/env.validation';
 import { CatalogModule } from './modules/catalog/catalog.module';
@@ -42,7 +43,14 @@ import { ExternalIntegrationsModule } from './modules/external-integrations/exte
         `.env.${process.env.NODE_ENV ?? 'development'}`,
         '.env',
       ],
-      load: [appConfig, databaseConfig, jwtConfig, sepayConfig, redisConfig],
+      load: [
+        appConfig,
+        databaseConfig,
+        jwtConfig,
+        sepayConfig,
+        redisConfig,
+        directPaymentConfig,
+      ],
       validate,
     }),
     TypeOrmModule.forRootAsync({

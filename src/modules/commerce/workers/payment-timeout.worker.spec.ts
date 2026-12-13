@@ -110,7 +110,7 @@ describe('PaymentTimeoutWorker', () => {
         targetType: 'Order',
         targetId: 'order-1',
         metadata: expect.objectContaining({
-          reason: 'Payment timeout - order expired after 15 minutes',
+          reason: 'Payment timeout - order expired past expiresAt',
         }),
         manager: expect.any(Object),
       });

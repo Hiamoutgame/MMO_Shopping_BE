@@ -93,7 +93,7 @@ khẳng định kết quả runtime khi chưa chạy.
 - [x] T081 [P] [DP] Tạo endpoint `GET /api/v1/orders/{orderId}/payment-status`
 - [x] T082 [DP] Implement access control: allow if user owns order OR paymentCode matches
 - [x] T083 [DP] Implement response: orderId, paymentStatus, orderStatus, paidAt, expiresAt, remainingSeconds
-- [⚠] T084 [DP] Setup Redis cache: TTL 5 seconds, key `payment-status:{orderId}` — Placeholder added, TODO: implement Redis integration
+- [x] T084 [DP] Setup Redis cache: TTL 5 seconds, key `payment-status:{orderId}` (no-op khi không có Redis)
 - [⚠] T085 [P] [DP] Implement rate limiting: max 20 requests/minute per orderId — TODO: install @nestjs/throttler and configure
 - [x] T086 [DP] Viết test: polling flow, rate limiting, cache hit/miss
 
@@ -111,13 +111,13 @@ khẳng định kết quả runtime khi chưa chạy.
 - [x] T093 [DP] Implement logic: match payment code → order, verify `paymentStatus = PENDING`
 - [x] T094 [DP] Transaction: update order (PENDING → PROCESSING), inventory (RESERVED → SOLD), create ledger (shop wallet) — Implemented in DirectPaymentHandler
 - [x] T095 [DP] Queue jobs: trigger `OrderDeliveryWorker`, trigger `NotificationService` — Implemented in DirectPaymentHandler
-- [⚠] T096 [DP] Handle edge cases: late payment (sau timeout), duplicate webhook, amount mismatch — TODO: add late payment and duplicate handling
+- [x] T096 [DP] Handle edge cases: late payment (sau timeout), duplicate webhook, amount mismatch — late/mismatch → `NEEDS_REVIEW`, duplicate → `IGNORED`; webhook tra đơn theo `Order.paymentCode` (bỏ check prefix `DP`), job queue đẩy sau commit
 - [ ] T097 [P] [DP] Viết integration test: full webhook flow từ payment code → email delivery
 
 ### Phase 12.9: Checkout Direct Integration (Week 3)
 
-- [ ] T098 [DP] Integrate email verification vào `checkoutDirect()`: check verificationToken nếu guest
-- [ ] T099 [DP] Error handling: throw `EMAIL_VERIFICATION_REQUIRED` nếu guest chưa verify
+- [x] T098 [DP] Integrate email verification vào `checkoutDirect()`: verify JWT `email_verification` và khớp email (`EMAIL_VERIFICATION_INVALID`)
+- [x] T099 [DP] Error handling: throw `EMAIL_VERIFICATION_REQUIRED` nếu guest chưa verify
 - [ ] T100 [DP] Implement idempotency: replay trả lại order đã tạo (kể cả khi đã PAID/CANCELLED)
 - [ ] T101 [DP] Viết test: guest checkout flow với OTP, user checkout không cần OTP
 
@@ -126,15 +126,15 @@ khẳng định kết quả runtime khi chưa chạy.
 - [ ] T102 [P] [DP] Viết concurrency test: 2 users checkout cùng 1 inventory item cuối cùng
 - [ ] T103 [DP] Viết timeout test: order tự động cancel sau 15 phút (mock time)
 - [ ] T104 [DP] Viết idempotency test: replay checkout request 3 lần với cùng key
-- [ ] T105 [DP] Security audit: verify payment code cryptographically secure (crypto.randomBytes)
-- [ ] T106 [DP] Security audit: verify OTP constant-time comparison
+- [x] T105 [DP] Security audit: verify payment code cryptographically secure (`crypto.randomInt` trong `SepayClientService.generatePaymentCode`)
+- [x] T106 [DP] Security audit: verify OTP constant-time comparison (`crypto.timingSafeEqual`)
 - [ ] T107 [DP] Load test: polling endpoint với 1000 concurrent requests
 - [ ] T108 [DP] E2E test: full happy path từ cart → QR → webhook → email
 
 ### Phase 12.11: Configuration & Documentation (Week 4)
 
-- [ ] T109 [DP] Add env variables: `DIRECT_PAYMENT_ENABLED`, `DIRECT_PAYMENT_TIMEOUT_MINUTES`, etc
-- [ ] T110 [DP] Implement feature flag: check `DIRECT_PAYMENT_ENABLED` trước khi allow checkout direct
+- [x] T109 [DP] Add env variables: `DIRECT_PAYMENT_ENABLED`, `DIRECT_PAYMENT_TIMEOUT_MINUTES` (`src/config/direct-payment.config.ts`)
+- [x] T110 [DP] Implement feature flag: check `DIRECT_PAYMENT_ENABLED` trước khi allow checkout direct (`DIRECT_PAYMENT_DISABLED`)
 - [ ] T111 [DP] Viết admin guide: "Xử lý payment failures và manual resolution"
 - [ ] T112 [DP] Viết developer guide: "Test webhook locally với ngrok"
 - [ ] T113 [DP] Viết frontend integration guide: "Polling patterns và UI states"

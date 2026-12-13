@@ -13,6 +13,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { formatMoney, money } from '../../../common/utils/money';
+import { Order } from '../../commerce/entities/order.entity';
 import { Account } from '../../identity/entities/account.entity';
 import { AuditService } from '../../system/services/audit.service';
 import { IdempotencyService } from '../../system/services/idempotency.service';
@@ -38,10 +39,11 @@ export type IngestOutcome = {
   duplicate: boolean;
 };
 
-type EventDecision =
+type EventDecision = (
   | { status: PaymentWebhookEventStatus.IGNORED; reason: string }
   | { status: PaymentWebhookEventStatus.NEEDS_REVIEW; reason: string }
-  | { status: PaymentWebhookEventStatus.PROCESSED; reason: string | null };
+  | { status: PaymentWebhookEventStatus.PROCESSED; reason: string | null }
+) & { postCommit?: () => Promise<void> };
 
 /**
  * Luồng nạp tiền qua chuyển khoản SePay.
@@ -238,9 +240,21 @@ export class DepositService implements OnModuleInit, OnModuleDestroy {
     if (recorded.status !== PaymentWebhookEventStatus.RECEIVED) {
       return { eventId: recorded.id, status: recorded.status, duplicate: true };
     }
-    const event = await this.dataSource.transaction((manager) =>
-      this.processEvent(manager, recorded.id),
-    );
+    let postCommit: (() => Promise<void>) | undefined;
+    const event = await this.dataSource.transaction(async (manager) => {
+      const processed = await this.processEvent(manager, recorded.id);
+      postCommit = processed.postCommit;
+      return processed.event;
+    });
+    if (postCommit) {
+      try {
+        await postCommit();
+      } catch (error) {
+        this.logger.error(
+          `Post-commit jobs failed for event ${event.id}: ${String(error)}`,
+        );
+      }
+    }
     return {
       eventId: event.id,
       status: event.status,
@@ -462,13 +476,16 @@ export class DepositService implements OnModuleInit, OnModuleDestroy {
   private async processEvent(
     manager: EntityManager,
     eventId: string,
-  ): Promise<PaymentWebhookEvent> {
+  ): Promise<{
+    event: PaymentWebhookEvent;
+    postCommit?: () => Promise<void>;
+  }> {
     const event = await manager.findOneOrFail(PaymentWebhookEvent, {
       where: { id: eventId },
       lock: { mode: 'pessimistic_write' },
     });
     if (event.status !== PaymentWebhookEventStatus.RECEIVED) {
-      return event;
+      return { event };
     }
 
     const decision = await this.decide(manager, event);
@@ -481,7 +498,7 @@ export class DepositService implements OnModuleInit, OnModuleDestroy {
         `SePay event ${event.providerEventId} -> ${decision.status} (${decision.reason})`,
       );
     }
-    return event;
+    return { event, postCommit: decision.postCommit };
   }
 
   private async decide(
@@ -510,20 +527,21 @@ export class DepositService implements OnModuleInit, OnModuleDestroy {
       return { status: PaymentWebhookEventStatus.IGNORED, reason: 'NO_CODE' };
     }
 
-    // T092: Check if direct payment order
-    if (code.startsWith('DP')) {
+    // Mã thanh toán đơn hàng dùng chung prefix với nạp tiền: tra theo Order.
+    const directOrder = await manager.findOne(Order, {
+      where: { paymentCode: code },
+      select: { id: true },
+    });
+    if (directOrder) {
       const result = await this.directPaymentHandler.handleDirectPaymentWebhook(
         event,
         manager,
+        code,
       );
-      if (result) {
-        return { status: PaymentWebhookEventStatus.PROCESSED, reason: null };
-      } else {
-        return {
-          status: PaymentWebhookEventStatus.IGNORED,
-          reason: 'DIRECT_PAYMENT_ALREADY_PROCESSED',
-        };
+      if (result.walletTransactionId) {
+        event.walletTransactionId = result.walletTransactionId;
       }
+      return result;
     }
 
     const payment = await manager.findOne(PaymentTransaction, {

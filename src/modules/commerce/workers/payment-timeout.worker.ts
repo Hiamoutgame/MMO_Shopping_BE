@@ -91,7 +91,7 @@ export class PaymentTimeoutWorker {
         targetType: 'Order',
         targetId: order.id,
         metadata: {
-          reason: 'Payment timeout - order expired after 15 minutes',
+          reason: 'Payment timeout - order expired past expiresAt',
           expiresAt: order.expiresAt,
         },
         manager,

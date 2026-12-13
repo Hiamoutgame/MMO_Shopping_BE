@@ -47,7 +47,7 @@ export class EmailVerificationService {
 
     await this.incrementSendCounter(normalizedEmail);
 
-    this.logger.log(`OTP sent to ${normalizedEmail}: ${otpCode}`);
+    this.logger.log(`OTP sent to ${normalizedEmail}`);
   }
 
   async verifyOTP(
@@ -90,6 +90,37 @@ export class EmailVerificationService {
     this.logger.log(`Email verified successfully: ${normalizedEmail}`);
 
     return verificationToken;
+  }
+
+  validateVerificationToken(token: string, email: string): void {
+    const invalid = () =>
+      new BadRequestException({
+        success: false,
+        data: null,
+        message: 'Email verification token is invalid or expired.',
+        errorCode: 'EMAIL_VERIFICATION_INVALID',
+      });
+
+    let payload: { email?: unknown; type?: unknown };
+    try {
+      payload = this.jwtService.verify<{ email?: unknown; type?: unknown }>(
+        token,
+        {
+          secret: this.configService.get<string>('JWT_SECRET'),
+        },
+      );
+    } catch {
+      throw invalid();
+    }
+
+    const normalizedEmail = (email ?? '').toLowerCase().trim();
+    if (
+      payload?.type !== 'email_verification' ||
+      typeof payload.email !== 'string' ||
+      payload.email.toLowerCase().trim() !== normalizedEmail
+    ) {
+      throw invalid();
+    }
   }
 
   private generateOTP(): string {

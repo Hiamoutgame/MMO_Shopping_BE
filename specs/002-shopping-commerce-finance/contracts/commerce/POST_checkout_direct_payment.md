@@ -93,6 +93,7 @@ Nếu `Idempotency-Key` đã xử lý, trả lại order + payment info đã t�
 ### Error Codes
 
 - `VALIDATION_ERROR` - Dữ liệu không hợp lệ
+- `DIRECT_PAYMENT_DISABLED` - Thanh toán trực tiếp đang tắt (`DIRECT_PAYMENT_ENABLED=false`)
 - `EMAIL_REQUIRED` - Guest checkout cần email
 - `EMAIL_VERIFICATION_REQUIRED` - Email chưa verify (send OTP)
 - `CART_EMPTY` - Giỏ hàng trống

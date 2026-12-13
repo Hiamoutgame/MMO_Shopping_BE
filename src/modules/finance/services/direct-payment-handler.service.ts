@@ -8,10 +8,20 @@ import { OrderStatus } from '../../../modules/commerce/enums/order-status.enum';
 import { PaymentStatus } from '../../../modules/commerce/enums/payment-status.enum';
 import { InventoryItem } from '../../../modules/inventory/entities/inventory-item.entity';
 import { InventoryItemStatus } from '../../../modules/inventory/enums/inventory-item-status.enum';
-import { WalletTransaction } from '../entities/wallet-transaction.entity';
+import { money } from '../../../common/utils/money';
+import { PaymentWebhookEventStatus } from '../enums/payment-webhook-event-status.enum';
 import { PaymentWebhookEvent } from '../entities/payment-webhook-event.entity';
 import { FinanceService } from './finance.service';
-import { LoopAnimationData } from '../../../modules/notification/services/notification/notification.service';
+
+export type DirectPaymentOutcome = (
+  | { status: PaymentWebhookEventStatus.IGNORED; reason: string }
+  | { status: PaymentWebhookEventStatus.NEEDS_REVIEW; reason: string }
+  | { status: PaymentWebhookEventStatus.PROCESSED; reason: string | null }
+) & {
+  walletTransactionId?: string;
+  /** Đẩy job queue; chỉ gọi sau khi transaction webhook đã commit. */
+  postCommit?: () => Promise<void>;
+};
 
 @Injectable()
 export class DirectPaymentHandler {
@@ -30,16 +40,18 @@ export class DirectPaymentHandler {
     private readonly financeService: FinanceService,
   ) {}
 
+  /**
+   * Xử lý giao dịch ngân hàng khớp một đơn thanh toán trực tiếp.
+   * Chạy trong transaction của webhook; job queue KHÔNG được đẩy ở đây mà
+   * trả về qua `postCommit` để caller chạy sau khi transaction commit.
+   */
   async handleDirectPaymentWebhook(
     event: PaymentWebhookEvent,
     manager: EntityManager,
-  ): Promise<{ order: Order; walletTransaction: WalletTransaction } | null> {
-    if (!event.paymentCode) {
-      throw new Error('Payment code is required for direct payment');
-    }
-
+    paymentCode: string,
+  ): Promise<DirectPaymentOutcome> {
     const order = await manager.findOne(Order, {
-      where: { paymentCode: event.paymentCode },
+      where: { paymentCode },
       relations: {
         items: {
           inventoryItem: true,
@@ -50,21 +62,37 @@ export class DirectPaymentHandler {
     });
 
     if (!order) {
-      throw new Error(`Order not found for payment code: ${event.paymentCode}`);
+      return {
+        status: PaymentWebhookEventStatus.NEEDS_REVIEW,
+        reason: 'UNKNOWN_CODE',
+      };
     }
 
-    if (order.paymentStatus !== PaymentStatus.PENDING) {
-      this.logger.warn(
-        `Order ${order.id} payment status is ${order.paymentStatus}, skipping`,
-      );
-      return null;
+    if (order.paymentStatus === PaymentStatus.PAID) {
+      return {
+        status: PaymentWebhookEventStatus.IGNORED,
+        reason: 'DIRECT_PAYMENT_ALREADY_PROCESSED',
+      };
+    }
+
+    const expired = Boolean(order.expiresAt && order.expiresAt < new Date());
+    if (
+      order.paymentStatus !== PaymentStatus.PENDING ||
+      order.status === OrderStatus.CANCELLED ||
+      expired
+    ) {
+      return {
+        status: PaymentWebhookEventStatus.NEEDS_REVIEW,
+        reason: 'DIRECT_PAYMENT_LATE',
+      };
     }
 
     const orderAmount = order.totalAmount;
-    if (event.amount !== orderAmount) {
-      throw new Error(
-        `Amount mismatch: webhook ${event.amount} vs order ${orderAmount}`,
-      );
+    if (!money(event.amount).eq(orderAmount)) {
+      return {
+        status: PaymentWebhookEventStatus.NEEDS_REVIEW,
+        reason: 'DIRECT_PAYMENT_AMOUNT_MISMATCH',
+      };
     }
 
     order.paymentStatus = PaymentStatus.PAID;
@@ -93,30 +121,31 @@ export class DirectPaymentHandler {
       description: `Payment for order ${order.id}`,
     });
 
-    await this.orderDeliveryQueue.add('deliver-order', {
-      orderId: order.id,
-    });
-
     const customerName = order.email || 'Unknown Customer';
     const productName =
       order.items[0]?.product?.name || order.items[0]?.productName || 'Product';
-
-    await this.notificationQueue.add('push-loop-animation', {
-      customerName,
-      productName,
-      amount: orderAmount,
-      currency: 'VND',
-      isGuest: !order.accountId,
-    });
+    const isGuest = !order.accountId;
 
     this.logger.log(
-      `Direct payment processed for order ${order.id}, payment code ${event.paymentCode}`,
+      `Direct payment processed for order ${order.id}, payment code ${paymentCode}`,
     );
 
-    return { order, walletTransaction: shopWalletTx };
-  }
-
-  isDirectPaymentCode(paymentCode: string): boolean {
-    return paymentCode.startsWith('DP');
+    return {
+      status: PaymentWebhookEventStatus.PROCESSED,
+      reason: null,
+      walletTransactionId: shopWalletTx.id,
+      postCommit: async () => {
+        await this.orderDeliveryQueue.add('deliver-order', {
+          orderId: order.id,
+        });
+        await this.notificationQueue.add('push-loop-animation', {
+          customerName,
+          productName,
+          amount: orderAmount,
+          currency: 'VND',
+          isGuest,
+        });
+      },
+    };
   }
 }

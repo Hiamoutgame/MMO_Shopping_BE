@@ -62,6 +62,7 @@ import { RoleService } from './services/role.service';
     RoleService,
     JwtModule,
     RedisService,
+    EmailVerificationService,
   ],
 })
 export class IdentityModule {}

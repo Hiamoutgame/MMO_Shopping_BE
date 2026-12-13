@@ -88,7 +88,7 @@ Error response:
 
 ## Idempotency & concurrency
 
-- `Idempotency-Key` bắt buộc cho checkout, refund, support-code pay/retry và `POST /api/v1/deposits`; callback dùng provider transaction id qua shared `IdempotencyRecord`.
+- `Idempotency-Key` bắt buộc cho checkout, refund và `POST /api/v1/deposits`; callback dùng provider transaction id qua shared `IdempotencyRecord`.
 - Wallet, inventory, voucher redemption và warranty replacement phải dùng DB transaction với row lock hoặc atomic conditional update.
 - Không gọi HTTP external API bên trong DB transaction; ghi `OutboxEvent` rồi worker xử lý sau commit.
 - Callback lặp phải trả kết quả đã xử lý trước đó và không ghi ledger/giao hàng lần hai.

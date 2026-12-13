@@ -38,7 +38,6 @@ API riêng và test truy cập admin.
 | `OutboxService` | Chỉ có `enqueue`; chưa thấy worker xử lý outbox trong `src/` | `system/services/outbox.service.ts` |
 | Job nền | Chỉ có `setInterval` đối soát SePay trong `DepositService`; không có `@nestjs/schedule` | `deposit.service.ts` |
 | Thư viện | Chưa có `nodemailer`, bộ làm sạch HTML, rate limiter | `package.json` |
-| `AutomationModule` | Chỉ có entity, chưa có worker dispatch | `automation/automation.module.ts` |
 
 ## Technical Context
 
@@ -157,7 +156,7 @@ Cài đặt (US4 và nhóm `security`, `affiliate`, `branding`, phương thức 
 | R10 | Ghi nhật ký hoạt động làm chậm hoặc làm hỏng luồng chính | Ghi sau commit, bắt lỗi và log cảnh báo, không ném lỗi ra ngoài; index theo `(account_id, created_at)` |
 | R11 | Phiên bản múi giờ và đầu tuần lệch số liệu dashboard | Hàm thuần `resolveDashboardPeriods(now, tz)` có unit test; mặc định `Asia/Ho_Chi_Minh`, thứ Hai (chờ quyết định #3) |
 | R12 | Lợi nhuận sai khi đơn hoàn tiền, hoàn một phần, có voucher | Doanh thu tính từ `orders.total_amount - refunded_amount`, giá vốn tính theo `unit_cost` và tỉ lệ hoàn; quy tắc cuối chờ quyết định #2; dữ liệu cũ thiếu giá vốn gắn `costMissing` |
-| R13 | `autoRefundOnIntegrationError` chưa có nơi móc (chưa có worker dispatch tích hợp) | Triển khai móc ở `AutomationModule` khi có worker; trước đó chỉ lưu cấu hình và test đơn vị cho hàm quyết định. Ghi rõ trong tài liệu, không khẳng định đã hoàn tiền tự động |
+| R13 | `autoRefundOnIntegrationError` chưa có nơi móc (chưa có worker dispatch tích hợp) | Triển khai móc ở `BuffTuongTacModule` khi gửi đơn provider lỗi; trước đó chỉ lưu cấu hình và test đơn vị cho hàm quyết định. Ghi rõ trong tài liệu, không khẳng định đã hoàn tiền tự động |
 | R14 | Email campaign cần worker và thư viện mail chưa có; outbox chưa có consumer | Xin duyệt thư viện; worker riêng của `email-campaign` đọc `email_queue_items` với `FOR UPDATE SKIP LOCKED`, không dùng outbox chung |
 | R15 | Affiliate đụng tiền nhưng không được chung bảng/mã với `cashback` và `sellers` | Module riêng, test tĩnh `grep` chặn import chéo (FR-051), ledger hoa hồng tách khỏi `wallet_transactions` |
 | R16 | Route trùng tham số: `GET .../products/export` và `.../inventory-items/export` bị bắt bởi `:id` | Khai báo handler `export` trước `:id`; thêm test định tuyến |

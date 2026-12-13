@@ -56,8 +56,8 @@ trong DB transaction; không thêm route/thư viện/pattern frontend mới khi 
 visual style dark SaaS/cyber marketplace; tiền là decimal string, không dùng phép tính số
 thực JS cho nghiệp vụ tiền
 
-**Scale/Scope**: 20 module backend trong source (`identity`, `catalog`, `inventory`,
-`shopping`, `commerce`, `finance`, `integration`, `automation`, `support`, `system`,
+**Scale/Scope**: 19 module backend trong source (`identity`, `catalog`, `inventory`,
+`shopping`, `commerce`, `finance`, `integration`, `support`, `system`,
 `cashback`, `buff-tuong-tac`, `coupons`, `packages`, `pricing`, `purchase`, `seasons`,
 `analytics`, `sellers`, `pricing`); 31 user story V1 (`US-USR-01..19`, `US-ADM-01..12`);
 10 module API trong mục lục hợp đồng; 9 file migration trong
@@ -169,7 +169,6 @@ MMO_Shopping_BE/
 │       ├── commerce/               # Voucher, Order, OrderItem; checkout, order, voucher
 │       ├── finance/                # Wallet, PaymentTransaction, WalletTransaction; deposit + SePay
 │       ├── integration/            # IntegrationEndpoint; endpoint tools, credentials mã hoá
-│       ├── automation/             # SupportCodeRequest, SupportDispatch
 │       ├── support/                # SupportTicket, SupportMessage, WarrantyClaim
 │       ├── system/                 # OutboxEvent, SystemSetting, AdminAuditLog, IdempotencyRecord
 │       ├── cashback/               # CashbackConnection — façade Hoàn Phí 247
@@ -200,7 +199,7 @@ MMO_Shopping_BE/
     ├── 000-foundation/             # Mảng này
     ├── 001-identity-catalog/       # contracts/identity, contracts/catalog
     ├── 002-shopping-commerce-finance/  # contracts/shopping, commerce, finance, inventory
-    ├── 003-platform/               # contracts/integration, automation, support, system
+    ├── 003-platform/               # contracts/integration, support, system
     └── 004-single-owner-shop/      # contracts/business, history/
 ```
 

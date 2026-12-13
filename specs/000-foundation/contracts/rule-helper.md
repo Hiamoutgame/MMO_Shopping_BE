@@ -24,7 +24,7 @@ Helper chỉ dùng cho logic thuần túy, tái sử dụng được và không 
 - Tên hàm là động từ rõ hành động: `formatCurrency()`, `isValidEmail()`, `extractUserId()`.
 - Khai báo type đầu vào/đầu ra rõ ràng; tránh `any`.
 - Không truy cập database, repository, request context, config động hoặc external API.
-- Không chứa logic voucher, checkout, ví, inventory, auth, bảo hành hoặc mã tiếp sức.
+- Không chứa logic voucher, checkout, ví, inventory, auth, hoặc bảo hành.
 - Không nuốt lỗi nghiệp vụ/bảo mật bằng cách trả `null`, `undefined` hoặc `false`.
 - Helper parse/convert dữ liệu có thể trả `null` hoặc `Result` nếu lỗi là dữ liệu không hợp lệ dự kiến.
 - Lỗi bất thường nên throw typed error hoặc để service xử lý qua exception filter.
@@ -37,5 +37,3 @@ Helper chỉ dùng cho logic thuần túy, tái sử dụng được và không 
 | Kiểm tra số dư và ghi ledger    | `FinanceService`                           |
 | Giữ/bán inventory               | `InventoryService`                         |
 | Validate refresh token/session  | `Identity/AuthService`                     |
-| Dispatch mã tiếp sức sang tools | `AutomationService` + `IntegrationService` |
-| Duyệt bảo hành                  | `SupportService`                           |

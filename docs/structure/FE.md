@@ -175,7 +175,7 @@ Hiện tại:
 - Login/register dùng `identityApi` (`/auth/login`, `/auth/register`); register trả token và tự đăng nhập.
 - Session restore qua `GET /auth/me` khi app khởi động; có `RequireAuth` bọc `/cart` và `/support`.
 - Cart vẫn dùng localStorage draft qua `useCartStore` (chưa chuyển sang server cart — GĐ3).
-- Voucher, checkout, contact và support-code vẫn là mô phỏng phía client.
+- Voucher, checkout và contact vẫn là mô phỏng phía client.
 - Trung tâm Hoàn phí dùng `cashbackApi` qua backend façade. Mỗi MMO account liên kết một provider account; FE không giữ provider token.
 
 HTTP hiện tại:
@@ -222,7 +222,6 @@ Domain API nên tách theo module backend:
 | `shoppingApi` | `shopping` |
 | `commerceApi` | `commerce` |
 | `financeApi` | `finance` |
-| `automationApi` | `automation` |
 | `cashbackApi` | `cashback` façade tới Hoàn Phí 247 |
 | `supportApi` | `support` |
 | `systemApi` hoặc `adminApi` | `system` và admin reporting |
@@ -292,23 +291,6 @@ sequenceDiagram
     Backend-->>Page: Order result
 ```
 
-### Support-Code
-
-```mermaid
-sequenceDiagram
-    participant Page as SupportPage
-    participant Automation as automationApi
-    participant Finance as financeApi
-    participant Backend
-
-    Page->>Automation: Create request with code + quantity
-    Automation-->>Page: Request pending payment
-    Page->>Finance: Pay request/order
-    Finance-->>Page: Payment accepted
-    Page->>Automation: Poll status/result
-    Automation-->>Page: PROCESSING/SUCCESS/FAILED/PARTIAL_SUCCESS
-```
-
 ## 8. Design System Và Chất Lượng
 
 Design nên bám các rule FE gốc:
@@ -336,7 +318,7 @@ Quality gate hiện tại:
 Roadmap quality:
 
 - Thêm component tests cho form, cart, checkout.
-- Thêm e2e tests cho auth, catalog, checkout, support-code.
+- Thêm e2e tests cho auth, catalog, checkout, Buff tương tác.
 - Không mô tả test như năng lực đã có trước khi thêm test runner/script.
 
 ## 9. Roadmap Frontend
@@ -347,7 +329,7 @@ Roadmap quality:
 4. Kết nối catalog API cho list/detail/filter, thay thế `MOCK_PRODUCTS`.
 5. Chuyển cart, voucher và checkout sang backend shopping/commerce API.
 6. Thêm wallet, order history và delivery result sau khi finance/commerce API ổn định.
-7. Triển khai support-code UI với automation API khi backend automation/support sẵn sàng.
+7. Gỡ UI mã tiếp sức cũ (`support-code-input`, các trang `chung-suc`) sau khi Buff tương tác thay thế xong.
 8. Thêm ticket, warranty claim và support conversation.
 9. Thêm `AdminLayout`, protected admin routes, dashboard/reporting và system audit views. _(Admin v1 đã thực hiện: route `/admin/*` + dashboard/accounts/catalog/inventory/orders/vouchers/finance/audit-logs.)_
 

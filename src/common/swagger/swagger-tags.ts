@@ -7,7 +7,6 @@ export const SWAGGER_TAGS = {
   FINANCE: 'Finance',
   BUFF_TUONG_TAC: 'Buff Tuong Tac',
   CASHBACK: 'Cashback',
-  AUTOMATION: 'Automation',
   SUPPORT: 'Support',
   SEASONS: 'Seasons',
   PRICING: 'Pricing',
@@ -21,7 +20,6 @@ export const SWAGGER_TAGS = {
   ADMIN_INVENTORY: 'Admin - Inventory',
   ADMIN_COMMERCE: 'Admin - Commerce',
   ADMIN_FINANCE: 'Admin - Finance',
-  ADMIN_AUTOMATION: 'Admin - Automation',
   ADMIN_INTEGRATION: 'Admin - Integration',
   ADMIN_SUPPORT: 'Admin - Support',
   ADMIN_ANALYTICS: 'Admin - Analytics',
@@ -39,11 +37,13 @@ export const SWAGGER_TAG_DEFINITIONS: SwaggerTagDefinition[] = [
   // User / Public Domains
   {
     name: SWAGGER_TAGS.AUTH,
-    description: 'Authentication, session management, and email OTP verification',
+    description:
+      'Authentication, session management, and email OTP verification',
   },
   {
     name: SWAGGER_TAGS.CATALOG,
-    description: 'Public categories, products, variants, and inventory previews',
+    description:
+      'Public categories, products, variants, and inventory previews',
   },
   {
     name: SWAGGER_TAGS.SHOPPING,
@@ -51,11 +51,13 @@ export const SWAGGER_TAG_DEFINITIONS: SwaggerTagDefinition[] = [
   },
   {
     name: SWAGGER_TAGS.COMMERCE,
-    description: 'Checkout, user orders, voucher validation, and product reviews',
+    description:
+      'Checkout, user orders, voucher validation, and product reviews',
   },
   {
     name: SWAGGER_TAGS.FINANCE,
-    description: 'User wallet, deposits, wallet transactions, and payment callbacks',
+    description:
+      'User wallet, deposits, wallet transactions, and payment callbacks',
   },
   {
     name: SWAGGER_TAGS.BUFF_TUONG_TAC,
@@ -64,10 +66,6 @@ export const SWAGGER_TAG_DEFINITIONS: SwaggerTagDefinition[] = [
   {
     name: SWAGGER_TAGS.CASHBACK,
     description: 'Cashback affiliate links, orders, withdrawals, and referrals',
-  },
-  {
-    name: SWAGGER_TAGS.AUTOMATION,
-    description: 'Support-code requests and external tool callbacks',
   },
   {
     name: SWAGGER_TAGS.SUPPORT,
@@ -113,11 +111,8 @@ export const SWAGGER_TAG_DEFINITIONS: SwaggerTagDefinition[] = [
   },
   {
     name: SWAGGER_TAGS.ADMIN_FINANCE,
-    description: '[Admin] Balance adjustments, payment transactions, and wallet ledgers',
-  },
-  {
-    name: SWAGGER_TAGS.ADMIN_AUTOMATION,
-    description: '[Admin] Support-code requests monitoring and retries',
+    description:
+      '[Admin] Balance adjustments, payment transactions, and wallet ledgers',
   },
   {
     name: SWAGGER_TAGS.ADMIN_INTEGRATION,

@@ -53,21 +53,18 @@ Trả số liệu tổng quan hệ thống từ read queries.
         "revenue": { "gross": "100.0000", "refunded": "0.0000", "net": "100.0000", "currency": "VND" },
         "orders": { "total": 1, "paid": 1, "byStatus": { "PENDING": 0, "PROCESSING": 0, "COMPLETED": 1, "CANCELLED": 0, "PARTIALLY_REFUNDED": 0, "REFUNDED": 0 } },
         "users": { "new": 1 },
-        "productViews": { "total": 5, "authenticated": 3, "anonymous": 2 },
-        "supportCodeRequests": { "total": 0, "byStatus": { "ACTIVE": 0, "PROCESSING": 0, "SUCCESS": 0, "PARTIAL_SUCCESS": 0, "FAILED": 0, "CANCELLED": 0 } }
+        "productViews": { "total": 5, "authenticated": 3, "anonymous": 2 }
       },
       "last30Days": {
         "revenue": { "gross": "350.0000", "refunded": "90.0000", "net": "260.0000", "currency": "VND" },
         "orders": { "total": 4, "paid": 3, "byStatus": { "PENDING": 1, "PROCESSING": 0, "COMPLETED": 1, "CANCELLED": 0, "PARTIALLY_REFUNDED": 1, "REFUNDED": 1 } },
         "users": { "new": 2 },
-        "productViews": { "total": 10, "authenticated": 6, "anonymous": 4 },
-        "supportCodeRequests": { "total": 0, "byStatus": { "ACTIVE": 0, "PROCESSING": 0, "SUCCESS": 0, "PARTIAL_SUCCESS": 0, "FAILED": 0, "CANCELLED": 0 } }
+        "productViews": { "total": 10, "authenticated": 6, "anonymous": 4 }
       },
       "current": {
         "users": { "total": 2 },
         "orders": { "pending": 1, "processing": 0 },
-        "inventory": { "total": 5, "byStatus": { "AVAILABLE": 3, "RESERVED": 0, "SOLD": 2, "VOID": 0 } },
-        "supportCodeRequests": { "total": 0, "byStatus": { "ACTIVE": 0, "PROCESSING": 0, "SUCCESS": 0, "PARTIAL_SUCCESS": 0, "FAILED": 0, "CANCELLED": 0 } }
+        "inventory": { "total": 5, "byStatus": { "AVAILABLE": 3, "RESERVED": 0, "SOLD": 2, "VOID": 0 } }
       }
     }
   },
@@ -76,7 +73,7 @@ Trả số liệu tổng quan hệ thống từ read queries.
 }
 ```
 
-**Quy ước:** `last24Hours` và `last30Days` dùng cùng công thức với báo cáo tổng hợp (để tránh hai nguồn số liệu khác nhau). `current` là snapshot hiện tại của user, order đang xử lý, inventory và support-code.
+**Quy ước:** `last24Hours` và `last30Days` dùng cùng công thức với báo cáo tổng hợp (để tránh hai nguồn số liệu khác nhau). `current` là snapshot hiện tại của user, order đang xử lý và inventory.
 
 ### Error example
 

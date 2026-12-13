@@ -11,7 +11,6 @@ import jwtConfig from './config/jwt.config';
 import sepayConfig from './config/sepay.config';
 import redisConfig from './config/redis.config';
 import { validate } from './config/env.validation';
-import { AutomationModule } from './modules/automation/automation.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { CommerceModule } from './modules/commerce/commerce.module';
 import { FinanceModule } from './modules/finance/finance.module';
@@ -66,7 +65,6 @@ import { ExternalIntegrationsModule } from './modules/external-integrations/exte
     CommerceModule,
     FinanceModule,
     IntegrationModule,
-    AutomationModule,
     SupportModule,
     SystemModule,
     CashbackModule,

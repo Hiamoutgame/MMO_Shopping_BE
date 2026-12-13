@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CryptoService } from '../../common/crypto/crypto.service';
-import { SupportCodeRequest } from '../automation/entities/support-code-request.entity';
 import { Order } from '../commerce/entities/order.entity';
 import { InventoryItem } from '../inventory/entities/inventory-item.entity';
 import { Account } from '../identity/entities/account.entity';
@@ -30,7 +29,6 @@ import { SystemQueryService } from './services/system-query.service';
       Account,
       InventoryItem,
       ProductView,
-      SupportCodeRequest,
     ]),
     // Cung cấp JwtService (qua JwtModule) và repo AuthSession (qua TypeOrmModule)
     // cho JwtAuthGuard dùng trong AdminSystemController.

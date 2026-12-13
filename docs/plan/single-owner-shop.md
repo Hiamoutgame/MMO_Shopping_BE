@@ -12,9 +12,9 @@ Ngày lập: **23/10/2026**. Mục tiêu: đưa nghiệp vụ, API, frontend, d�
 
 - Shop là chủ thể duy nhất cung cấp hàng/dịch vụ. `ADMIN` quản trị việc bán hàng và kho chung của shop; không cần role `SELLER`.
 - Ngừng seller nội bộ, hồ sơ chờ duyệt, mã seller, ưu đãi dựa vào seller và hướng phát triển chia hoa hồng seller.
-- Giữ catalog, kho, giỏ, ví, đơn, voucher, hỗ trợ/bảo hành. Giữ Chung Sức là tiếp sức mã mời game và giữ Hoàn Phí 247 độc lập.
+- Giữ catalog, kho, giỏ, ví, đơn, voucher, hỗ trợ/bảo hành. Giữ Buff tương tác (bảng `chung_suc_*`, route `/v1/campaigns`) và giữ Hoàn Phí 247 độc lập.
 - Chưa thêm role, bảng shop, tenant hoặc hệ thống phân chia tiền. **Tenant** là một bên sở hữu dữ liệu riêng trong hệ thống; hiện dự án không cần mô hình mỗi người bán là một tenant.
-- Không viết lại toàn bộ pricing/checkout hoặc gộp automation cũ với campaign trong cùng đợt. Khác biệt hai luồng giá phải được ghi nhận và kiểm tra.
+- Không viết lại toàn bộ pricing/checkout trong cùng đợt. Hệ automation/mã tiếp sức cũ đã gỡ ngày 2026-12-13. Khác biệt hai luồng giá phải được ghi nhận và kiểm tra.
 
 ## 2. Bản đồ phần bị ảnh hưởng
 
@@ -91,7 +91,7 @@ Ngày lập: **23/10/2026**. Mục tiêu: đưa nghiệp vụ, API, frontend, d�
 - [ ] Không xóa toàn bộ `services/api.ts`/types vì vẫn có phần khác sử dụng; chuyển consumer được giữ sang client chuẩn khi cần.
 - [ ] Form/filter account chỉ hiển thị `USER`/`ADMIN`; kiểm tra mapper role BE viết hoa sang UI `user`/`admin`.
 - [ ] Bỏ nhãn/chọn seller, mã seller, commission seller trong luồng shop. Giữ mã voucher, mã mời game và cashback referral đúng ngữ cảnh.
-- [ ] Màn hình cần thể hiện rõ “Kho hàng của shop”, “Quản trị shop”, “Yêu cầu tiếp sức”; có trạng thái chờ tải, rỗng, lỗi và không đủ quyền.
+- [ ] Màn hình cần thể hiện rõ “Kho hàng của shop”, “Quản trị shop”, “Yêu cầu buff”; có trạng thái chờ tải, rỗng, lỗi và không đủ quyền.
 - [ ] Đồng bộ hướng dẫn khởi tạo account quản trị và seed; docs mô tả đúng kết quả kiểm chứng mới, không tiếp tục dùng tài khoản demo seller làm hướng dẫn vận hành.
 
 **Hoàn tất khi:** khách mua từ một shop rõ ràng, chủ shop nhập kho/xử lý đơn bằng admin, không có đường UI dẫn sang seller.

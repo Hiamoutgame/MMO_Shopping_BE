@@ -224,7 +224,7 @@ Page không nên:
 - Lặp lại card/form lớn ở nhiều page mà không tách component.
 - Thêm nav item mới nếu chưa có route hoặc yêu cầu sản phẩm rõ ràng.
 
-Header/nav hiện tại dùng các mục chính: Sản phẩm, Giỏ hàng, Tiếp sức, Chính sách, Liên hệ. Không thêm mục "Bảo hành" vào nav chính nếu chưa có route tương ứng.
+Header/nav hiện tại dùng các mục chính: Sản phẩm, Giỏ hàng, Buff tương tác, Chính sách, Liên hệ. Không thêm mục "Bảo hành" vào nav chính nếu chưa có route tương ứng.
 
 ## 9. Quy Ước Khi Làm Thiết Kế `.pen`
 

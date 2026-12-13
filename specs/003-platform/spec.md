@@ -6,9 +6,10 @@
 
 **Status**: Draft
 
-**Input**: User description: "Hợp đồng API của lớp nền tảng vận hành MMO Shopping: quản lý endpoint tools bên ngoài, yêu cầu mã tiếp sức (nay gọi là dịch vụ Buff tương tác) cùng callback từ tool, ticket hỗ trợ và bảo hành, dashboard/báo cáo/audit log cho admin."
+> **Cập nhật 2026-12-13**: US2, US3, FR-008–FR-015 không còn hiệu lực: hệ "mã tiếp sức" (`AutomationModule`, `SupportCodeRequest`, `SupportDispatch`, route `/v1/support-code-requests`, `/v1/callbacks/tools`) đã gỡ khỏi code ngày 2026-12-13; nghiệp vụ tương ứng là Buff tương tác (`src/modules/buff-tuong-tac/`). Bảng `support_code_requests`, `support_dispatches` và `OrderType.SUPPORT_CODE` còn trong DB để đọc dữ liệu cũ.
 
-> **Ghi chú tên gọi**: nghiệp vụ "mã tiếp sức / Chung Sức / support code request" trong các file hợp đồng gốc nay thuộc dịch vụ **Buff tương tác** (xem [BIZ-18](../000-foundation/contracts/rule-business.md)). Tên route/entity trong hợp đồng (`support-code-requests`, `SupportCodeRequest`) được giữ nguyên văn như bản gốc.
+**Input**: User description: "Hợp đồng API của lớp nền tảng vận hành MMO Shopping: quản lý endpoint tools bên ngoài, ticket hỗ trợ và bảo hành, dashboard/báo cáo/audit log cho admin."
+
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -25,7 +26,7 @@ Nguồn: [POST tạo](contracts/integration/POST_admin_integration_endpoints.md)
 [POST test](contracts/integration/POST_admin_integration_endpoints_id_test.md),
 `US-ADM-07` trong [user-story](../000-foundation/contracts/user-story.md).
 
-**Why this priority**: Không có endpoint tool cấu hình đúng thì dispatch (US2) không có nơi gửi; đồng thời credentials là dữ liệu nhạy cảm nhất của mảng.
+**Why this priority**: Credentials là dữ liệu nhạy cảm nhất của mảng.
 
 **Independent Test**: Gọi bộ endpoint `/api/v1/admin/integration-endpoints` bằng token `ADMIN` và `USER`; kiểm tra response chỉ có `credentialsConfigured`, mọi thao tác ghi để lại `AdminAuditLog`, test kết nối không giữ DB transaction.
 
@@ -40,51 +41,9 @@ Nguồn: [POST tạo](contracts/integration/POST_admin_integration_endpoints.md)
 
 ---
 
-### User Story 2 - Khách gửi yêu cầu mã tiếp sức và thanh toán bằng ví (Priority: P1)
+### User Story 2, 3 - Mã tiếp sức, dispatch và callback tool (đã gỡ)
 
-Là khách (`USER`), tôi nhập mã và số lượng để tạo yêu cầu, trả tiền bằng ví, rồi theo dõi trạng thái tổng cùng kết quả từng tool.
-
-Nguồn: [POST tạo request](contracts/automation/POST_support_code_requests.md),
-[POST pay](contracts/automation/POST_support_code_requests_id_pay.md),
-[GET danh sách](contracts/automation/GET_support_code_requests.md),
-[GET chi tiết](contracts/automation/GET_support_code_requests_id.md),
-`US-USR-16`, `US-USR-17` trong [user-story](../000-foundation/contracts/user-story.md).
-
-**Why this priority**: Đây là luồng tạo doanh thu và là lý do tồn tại của endpoint tools.
-
-**Independent Test**: Tạo request, pay hai lần cùng `Idempotency-Key` và kiểm tra ví chỉ bị trừ một lần, order `SUPPORT_CODE` chỉ có một, outbox chỉ ghi sau commit.
-
-**Acceptance Scenarios**:
-
-1. **Given** user gửi `code` và `quantity` hợp lệ, **When** `POST /api/v1/support-code-requests`, **Then** request được tạo ở trạng thái `ACTIVE`.
-2. **Given** request `ACTIVE` của user, **When** `POST .../{id}/pay` kèm `Idempotency-Key`, **Then** ví bị trừ, order `SUPPORT_CODE` được tạo, request chuyển `PROCESSING` và outbox event được ghi sau commit.
-3. **Given** pay bị gửi lại cùng `Idempotency-Key`, **When** replay, **Then** trả lại kết quả trước đó, không trừ ví lần hai.
-4. **Given** request đã `PROCESSING` hoặc kết thúc, **When** user xem chi tiết, **Then** thấy trạng thái tổng, dispatch summary và `resultFlags`.
-5. **Given** user A, **When** xem request của user B, **Then** không thấy dữ liệu của B.
-
----
-
-### User Story 3 - Dispatch sang tools và nhận callback idempotent (Priority: P1)
-
-Là hệ thống, tôi gửi yêu cầu đã thanh toán sang các endpoint tool theo thứ tự ưu tiên và nhận kết quả bất đồng bộ qua callback có chữ ký, để trạng thái request phản ánh đúng kết quả thực tế.
-
-Nguồn: [POST callback](contracts/automation/POST_callbacks_tools_id.md),
-[POST retry](contracts/automation/POST_admin_support_code_requests_id_retry.md),
-[GET admin danh sách](contracts/automation/GET_admin_support_code_requests.md),
-[GET admin chi tiết](contracts/automation/GET_admin_support_code_requests_id.md),
-`US-USR-17`, `US-ADM-06`.
-
-**Why this priority**: Nếu callback không idempotent hoặc không verify chữ ký thì trạng thái và doanh thu sai lệch.
-
-**Independent Test**: Gửi cùng callback hai lần và callback sai `X-Signature`/`X-Timestamp`; kiểm tra lần hai trả cùng kết quả, chữ ký sai bị từ chối và dispatch không đổi trạng thái.
-
-**Acceptance Scenarios**:
-
-1. **Given** request `PROCESSING` có nhiều endpoint active, **When** worker xử lý outbox, **Then** fan-out theo `IntegrationEndpoint.priority` và `resultFlags` giữ đúng thứ tự dispatch.
-2. **Given** tool gọi `POST /api/v1/callbacks/tools/{endpointCode}` với `externalRequestId`, `success`, `signature`, **When** chữ ký, timestamp và idempotency hợp lệ, **Then** dispatch được cập nhật và trạng thái request map sang `SUCCESS`, `FAILED` hoặc `PARTIAL_SUCCESS`.
-3. **Given** callback bị gửi lặp, **When** replay, **Then** trả cùng kết quả đã xử lý, không cập nhật lần hai.
-4. **Given** admin retry dispatch `FAILED`/`CANCELLED` kèm `Idempotency-Key`, **When** xử lý, **Then** việc gọi tool đi qua outbox, không gọi tool trong DB transaction.
-5. **Given** admin xem chi tiết request, **When** gọi `GET /api/v1/admin/support-code-requests/{id}`, **Then** thấy dispatch theo từng tool.
+Đã gỡ ngày 2026-12-13, xem ghi chú đầu file.
 
 ---
 
@@ -156,7 +115,7 @@ Nguồn: [GET dashboard](contracts/system/GET_admin_dashboard_overview.md),
 **Acceptance Scenarios**:
 
 1. **Given** admin, **When** `GET /api/v1/admin/dashboard/overview`, **Then** nhận số liệu tổng quan từ read query.
-2. **Given** admin truyền `from`, `to`, `timezone?`, **When** `GET /api/v1/admin/reports/summary`, **Then** nhận doanh thu, order, user, tồn kho, view và support-code theo khoảng thời gian.
+2. **Given** admin truyền `from`, `to`, `timezone?`, **When** `GET /api/v1/admin/reports/summary`, **Then** nhận doanh thu, order, user, tồn kho và view theo khoảng thời gian.
 3. **Given** admin lọc audit log, **When** `GET /api/v1/admin/audit-logs`, **Then** nhận danh sách phân trang theo envelope chuẩn, dữ liệu nhạy cảm trong diff đã redact.
 
 ### Edge Cases
@@ -183,16 +142,7 @@ Nguồn: [GET dashboard](contracts/system/GET_admin_dashboard_overview.md),
 - **FR-006**: Mọi thao tác tạo/cập nhật/xoá/rotate credentials MUST ghi `AdminAuditLog`, secret redact trong diff.
 - **FR-007**: `authType` MUST thuộc tập `NONE`, `API_KEY`, `BEARER_TOKEN`, `HMAC` (`IntegrationAuthType` trong `src/modules/integration/enums/`). Hợp đồng chỉ nêu "enum viết hoa trong entities", không liệt kê giá trị.
 
-**Mã tiếp sức / Buff tương tác** (US2, US3; nguồn [contracts/automation/](contracts/automation/POST_support_code_requests.md))
-
-- **FR-008**: Request MUST bắt đầu ở `ACTIVE`; sau khi pay bằng ví chuyển `PROCESSING` và ghi outbox sau commit ([pay](contracts/automation/POST_support_code_requests_id_pay.md)).
-- **FR-009**: `POST .../{id}/pay` và `POST .../{id}/retry` MUST yêu cầu header `Idempotency-Key`; replay trả lại kết quả trước đó.
-- **FR-010**: Worker MUST fan-out theo thứ tự `IntegrationEndpoint.priority` và `resultFlags` MUST giữ đúng thứ tự dispatch.
-- **FR-011**: Callback `POST /api/v1/callbacks/tools/{endpointCode}` MUST verify signature, timestamp và idempotency (header `X-Signature`, `X-Timestamp`, `Idempotency-Key`, không dùng JWT) và map kết quả sang `SUCCESS`, `FAILED`, `PARTIAL_SUCCESS` ([callback](contracts/automation/POST_callbacks_tools_id.md)).
-- **FR-012**: Retry MUST chỉ áp cho dispatch `FAILED`/`CANCELLED` và đi qua outbox, không gọi tool trong DB transaction ([retry](contracts/automation/POST_admin_support_code_requests_id_retry.md)).
-- **FR-013**: User MUST chỉ xem request của chính mình; admin xem toàn hệ thống, lọc `status`, `accountId`.
-- **FR-014**: Admin MUST NOT tạo sẵn danh mục code (`US-ADM-06`).
-- **FR-015**: Tên dịch vụ hướng khách là "Buff tương tác"; route/entity hợp đồng giữ tên `support-code-requests`. [NEEDS CLARIFICATION: quan hệ giữa luồng automation/SupportCodeRequest và module campaign `src/modules/buff-tuong-tac/` — [user-story](../000-foundation/contracts/user-story.md) ghi rõ campaign hiện chỉ nhận mã thành PENDING, chưa gọi tools hay thu tiền, và US-USR-16/17 không tự động coi là cùng workflow; cũng xem [BIZ-17](../000-foundation/contracts/rule-business.md) về việc chốt cách tính tiền]
+**Mã tiếp sức** (US2, US3): FR-008–FR-015 đã gỡ, xem ghi chú đầu file.
 
 **Ticket và bảo hành** (US4, US5; nguồn [contracts/support/](contracts/support/POST_tickets.md))
 
@@ -217,7 +167,6 @@ Nguồn: [GET dashboard](contracts/system/GET_admin_dashboard_overview.md),
 ### Key Entities
 
 - **IntegrationEndpoint**: tool bên ngoài (`code`, `name`, `baseUrl`, `authType`, credentials mã hoá, `timeoutMs`, `priority`, `active`) — `src/modules/integration/entities/integration-endpoint.entity.ts`.
-- **SupportCodeRequest** (trạng thái `ACTIVE`, `PROCESSING`, `SUCCESS`, `PARTIAL_SUCCESS`, `FAILED`, `CANCELLED`) và **SupportDispatch** (`PENDING`, `SENT`, `SUCCEEDED`, `FAILED`, `CANCELLED`) — `src/modules/automation/entities/`.
 - **SupportTicket**, **SupportMessage** (người gửi `USER`/`ADMIN`/`SYSTEM`), **WarrantyClaim** — `src/modules/support/entities/`.
 - **AdminAuditLog**, **OutboxEvent** (`PENDING`, `PROCESSING`, `PROCESSED`, `FAILED`, `DEAD`), **IdempotencyRecord**, **SystemSetting** — `src/modules/system/entities/`.
 

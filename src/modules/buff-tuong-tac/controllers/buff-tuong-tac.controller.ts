@@ -62,7 +62,7 @@ export class BuffTuongTacController {
   @Get('requests/me')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Yêu cầu tiếp sức của tôi' })
+  @ApiOperation({ summary: 'Yêu cầu buff của tôi' })
   async listMyRequests(@CurrentUser('subject') accountId: string) {
     const requests = await this.buffTuongTacService.listMyRequests(accountId);
     return createApiResponse(requests);
@@ -87,7 +87,7 @@ export class BuffTuongTacController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Admin đổi trạng thái yêu cầu tiếp sức' })
+  @ApiOperation({ summary: 'Admin đổi trạng thái yêu cầu buff' })
   async updateRequestStatus(
     @Param('requestId', ParseUUIDPipe) requestId: string,
     @Body() dto: UpdateRequestStatusDto,

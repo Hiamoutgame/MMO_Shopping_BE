@@ -6,6 +6,8 @@
 
 ## Summary
 
+> **Cập nhật 2026-12-13**: hệ "mã tiếp sức" (`AutomationModule`, `SupportCodeRequest`, `SupportDispatch`, route `/v1/support-code-requests`, `/v1/callbacks/tools`) đã gỡ khỏi code ngày 2026-12-13; nghiệp vụ tương ứng là Buff tương tác (`src/modules/buff-tuong-tac/`). Bảng `support_code_requests`, `support_dispatches` và `OrderType.SUPPORT_CODE` còn trong DB để đọc dữ liệu cũ. Phần `automation` bên dưới là lịch sử, không còn trong source; hợp đồng `contracts/automation/` đã xoá.
+
 Mảng này chuẩn hoá 33 hợp đồng API của lớp vận hành: `integration` (7), `automation` (8), `support` (15), `system` (3). Hiện trạng source (kiểm tra bằng `ls`): `src/modules/integration`, `automation`, `support` mới có `entities/`, `enums/` và file module; chưa có `controllers/` hay `services/`. Riêng `system` đã có `AdminSystemController` (`dashboard/overview`, `reports/summary`, `audit-logs`), `AuditService`, `IdempotencyService`, `OutboxService`, `SystemQueryService`. Vì vậy phần lớn hợp đồng là **thiết kế đích**, chưa phải hành vi đã triển khai; plan này không khẳng định đã chạy.
 
 Các quyết định kỹ thuật dẫn từ hợp đồng:
@@ -15,7 +17,6 @@ Các quyết định kỹ thuật dẫn từ hợp đồng:
 - **Idempotency**: `pay`, `retry`, `callback` dùng `Idempotency-Key` (callback dùng thêm `X-Signature`, `X-Timestamp`).
 - **Phân quyền**: route `admin/*` yêu cầu `ADMIN`; route người dùng kiểm tra quyền sở hữu dữ liệu.
 - **Báo cáo**: read query từ dữ liệu giao dịch, không có API công khai cho outbox worker.
-- **Tên gọi**: "mã tiếp sức" nay là dịch vụ **Buff tương tác**; route hợp đồng giữ nguyên `support-code-requests`.
 
 ## Technical Context
 
@@ -64,7 +65,6 @@ specs/003-platform/
 ├── tasks.md
 ├── contracts/
 │   ├── integration/   # 7 file: CRUD endpoint tools, rotate-credentials, test
-│   ├── automation/    # 8 file: support-code-requests (user/admin), pay, retry, callback tool
 │   ├── support/       # 15 file: tickets, warranty-claims (user/admin)
 │   └── system/        # 3 file: dashboard, reports summary, audit logs
 └── history/           # (trống)
@@ -75,7 +75,6 @@ specs/003-platform/
 ```text
 src/modules/
 ├── integration/    # entities/integration-endpoint.entity.ts, enums/integration-auth-type.enum.ts, integration.module.ts
-├── automation/     # entities/support-code-request.entity.ts, support-dispatch.entity.ts, enums/*, automation.module.ts
 ├── support/        # entities/support-ticket|support-message|warranty-claim.entity.ts, enums/*, support.module.ts
 ├── system/         # controllers/admin-system.controller.ts, services/{audit,idempotency,outbox,system-query}.service.ts,
 │                   # entities/{admin-audit-log,idempotency-record,outbox-event,system-setting}.entity.ts,

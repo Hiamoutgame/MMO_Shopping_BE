@@ -132,7 +132,7 @@ file đúng pattern, không có endpoint rating/review, và README không còn l
    `pageSize`, `totalPages`.
 3. **Given** một endpoint lỗi, **When** trả kết quả, **Then** `success` là `false`,
    `data` là `null` và `errorCode` thuộc danh sách error code chuẩn.
-4. **Given** một endpoint checkout, refund, support-code pay/retry hoặc
+4. **Given** một endpoint checkout, refund hoặc
    `POST /api/v1/deposits`, **When** gọi endpoint, **Then** header `Idempotency-Key` là
    bắt buộc và thiếu nó thì request bị từ chối.
 5. **Given** một callback payment hoặc tool, **When** callback tới, **Then** không dùng
@@ -246,7 +246,7 @@ auth/bảo hành/dispatch.
 3. **Given** một helper mới, **When** viết, **Then** nó không truy cập DB, repository,
    request context, config động hay external API, và không chứa business rule.
 4. **Given** một logic nghiệp vụ (tính discount voucher, kiểm tra số dư và ghi ledger, giữ
-   bán inventory, validate refresh token, dispatch mã tiếp sức, duyệt bảo hành), **When**
+   bán inventory, validate refresh token, duyệt bảo hành), **When**
    xác định nơi đặt, **Then** nó nằm ở service/domain tương ứng theo bảng ranh giới.
 5. **Given** một lỗi bất thường trong helper, **When** xử lý, **Then** helper throw typed
    error hoặc để service xử lý qua exception filter, không nuốt lỗi nghiệp vụ bằng
@@ -398,8 +398,8 @@ dark SaaS được giữ, và route/nav khớp `APP_CONSTANTS.ROUTES`.
   `docs/database/entities.md` (API conventions — Kiểu dữ liệu).
 - **FR-029**: Lỗi API MUST dùng error code chuẩn và trả `success: false`, `data: null`
   (API conventions — Error code chuẩn).
-- **FR-030**: Header `Idempotency-Key` MUST là bắt buộc cho checkout, refund,
-  support-code pay/retry và `POST /api/v1/deposits`; callback MUST dùng provider
+- **FR-030**: Header `Idempotency-Key` MUST là bắt buộc cho checkout, refund
+  và `POST /api/v1/deposits`; callback MUST dùng provider
   transaction id qua shared `IdempotencyRecord` (API conventions — Idempotency &
   concurrency).
 - **FR-031**: Wallet, inventory, voucher redemption và warranty replacement MUST chạy
@@ -431,7 +431,7 @@ dark SaaS được giữ, và route/nav khớp `APP_CONSTANTS.ROUTES`.
   soft delete để giữ audit trail (rule/schema.md — Base Entity).
 - **FR-038**: Helper MUST chỉ chứa logic thuần tuý, stateless, tái sử dụng được; MUST NOT
   truy cập database, repository, request context, config động hoặc external API; MUST NOT
-  chứa logic voucher, checkout, ví, inventory, auth, bảo hành hoặc mã tiếp sức; MUST NOT
+  chứa logic voucher, checkout, ví, inventory, auth hoặc bảo hành; MUST NOT
   nuốt lỗi nghiệp vụ/bảo mật bằng cách trả `null`, `undefined` hoặc `false`
   (rule/helper.md — Nguyên tắc).
 - **FR-039**: Tên hàm helper MUST là động từ rõ hành động và MUST khai báo type đầu
@@ -484,7 +484,7 @@ dark SaaS được giữ, và route/nav khớp `APP_CONSTANTS.ROUTES`.
 - **CartItem**: Một dòng giỏ; trỏ tới `ProductVariant`, `quantity > 0`, và không trùng
   variant trong cùng một cart.
 - **Order**: Đơn hàng của khách; có `orderNumber` duy nhất, `orderType`
-  (`STANDARD`/`SUPPORT_CODE`), trạng thái đơn, tổng tiền, và các ràng buộc
+  (`STANDARD`; `SUPPORT_CODE` là giá trị legacy, không còn tạo mới), trạng thái đơn, tổng tiền, và các ràng buộc
   `discount_amount <= subtotal`, `total_amount = subtotal - discount_amount`.
 - **OrderItem**: Dòng đơn chứa snapshot của product/variant/giá/bảo hành tại thời điểm
   mua, `quantity > 0` và `total_amount = unit_price * quantity`.
@@ -497,11 +497,6 @@ dark SaaS được giữ, và route/nav khớp `APP_CONSTANTS.ROUTES`.
 - **WalletTransaction**: Dòng ledger thay đổi số dư ví; có `idempotencyKey` duy nhất,
   `purpose`, `balanceAfter >= 0`, và liên kết tới `PaymentTransaction` hoặc `Order` khi
   có.
-- **SupportCodeRequest**: Yêu cầu mã tiếp sức của user với `code` và `quantity`;
-  chuyển từ `ACTIVE` sang `PROCESSING` sau khi thanh toán, giữ `resultFlags` kiểu
-  `boolean[]` và trạng thái tổng kết.
-- **SupportDispatch**: Một lần gửi một request tới một `IntegrationEndpoint`; lưu trạng
-  thái, kết quả và cho phép retry khi lỗi.
 - **IntegrationEndpoint**: Endpoint tool bên ngoài do shop cấu hình; có mã duy nhất, loại
   xác thực, timeout, độ ưu tiên và credentials mã hoá.
 - **SupportTicket**: Thread hỗ trợ giữa user và admin; có trạng thái và chứa nhiều
@@ -527,7 +522,7 @@ dark SaaS được giữ, và route/nav khớp `APP_CONSTANTS.ROUTES`.
 - **SC-001**: 100% endpoint mới trong `specs/*/contracts/` có đủ 10 mục bắt buộc và
   đạt tên file theo pattern `GET_`/`POST_`/`PATCH_`/`DELETE_`; script kiểm tra hợp đồng
   chạy không báo lỗi cho các file thuộc phạm vi đã chuyển đổi.
-- **SC-002**: 100% yêu cầu checkout, refund, support-code pay/retry và nạp tiền được
+- **SC-002**: 100% yêu cầu checkout, refund và nạp tiền được
   bảo vệ bằng `Idempotency-Key`; gửi lại cùng một yêu cầu không tạo thêm giao dịch ví,
   thêm dòng ledger hay thêm lần giao hàng.
 - **SC-003**: Không có trường hợp một inventory item thuộc hai đơn hoặc hàng `SOLD` quay

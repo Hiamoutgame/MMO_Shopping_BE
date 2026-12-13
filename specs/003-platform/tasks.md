@@ -27,7 +27,7 @@
 - [x] T008 Viết `specs/003-platform/plan.md`
 - [x] T009 Viết `specs/003-platform/tasks.md`
 - [x] T010 Chạy `node scripts/check-specs-links.mjs specs/003-platform`, sửa link gãy trong phạm vi
-- [ ] T011 Chốt các điểm `[NEEDS CLARIFICATION]` trong `spec.md` (callback endpoint lạ, callback muộn, bảng chuyển trạng thái ticket/claim, quan hệ `support-code-requests` với `src/modules/buff-tuong-tac/`)
+- [ ] T011 Chốt các điểm `[NEEDS CLARIFICATION]` trong `spec.md` (callback endpoint lạ, callback muộn, bảng chuyển trạng thái ticket/claim)
 
 ---
 
@@ -46,33 +46,9 @@
 
 ---
 
-## Phase 4: User Story 2 - Yêu cầu mã tiếp sức và thanh toán (Priority: P1)
+## Phase 4–5: User Story 2, 3 - Mã tiếp sức, dispatch, callback (đã gỡ)
 
-**Goal**: Tạo request `ACTIVE`, pay bằng ví → `PROCESSING`, xem trạng thái và `resultFlags`.
-
-**Independent Test**: Pay hai lần cùng `Idempotency-Key`, ví chỉ trừ một lần.
-
-- [ ] T018 [US2] Rà soát `src/modules/automation/entities/support-code-request.entity.ts` và `enums/support-code-request-status.enum.ts` với [POST tạo](contracts/automation/POST_support_code_requests.md), [GET chi tiết](contracts/automation/GET_support_code_requests_id.md)
-- [ ] T019 [US2] Triển khai controller/service pay theo [pay](contracts/automation/POST_support_code_requests_id_pay.md): trừ ví, order `SUPPORT_CODE`, outbox sau commit, dùng `src/modules/system/services/idempotency.service.ts` và `outbox.service.ts`
-- [ ] T020 [P] [US2] Test idempotency pay (hiến pháp R5) và concurrency ví (R4)
-- [ ] T021 [P] [US2] Test access-control: user không xem request của user khác (R6)
-- [ ] T022 [US2] Giải quyết `[NEEDS CLARIFICATION]` FR-015: quan hệ với `src/modules/buff-tuong-tac/services/buff-tuong-tac.service.ts` và BIZ-17
-
----
-
-## Phase 5: User Story 3 - Dispatch và callback tool (Priority: P1)
-
-**Goal**: Fan-out theo `priority`, callback có chữ ký, retry qua outbox.
-
-**Independent Test**: Callback lặp và callback sai chữ ký.
-
-- [ ] T023 [US3] Rà soát `src/modules/automation/entities/support-dispatch.entity.ts` và `enums/support-dispatch-status.enum.ts` với [callback](contracts/automation/POST_callbacks_tools_id.md)
-- [ ] T024 [US3] Triển khai verify HMAC/timestamp/idempotency cho callback; map `SUCCESS`/`FAILED`/`PARTIAL_SUCCESS`
-- [ ] T025 [US3] Triển khai [retry](contracts/automation/POST_admin_support_code_requests_id_retry.md) qua `outbox.service.ts`, không gọi tool trong transaction
-- [ ] T026 [P] [US3] Test idempotency callback (R5) và outbox worker (`src/modules/system/services/outbox.service.spec.ts` đã có, mở rộng nếu cần)
-- [ ] T027 [P] [US3] Rà soát [GET admin danh sách](contracts/automation/GET_admin_support_code_requests.md) và [chi tiết](contracts/automation/GET_admin_support_code_requests_id.md)
-
----
+Hệ mã tiếp sức đã gỡ khỏi code ngày 2026-12-13. Các task T018–T027 của hai phase này không còn làm.
 
 ## Phase 6: User Story 4 - Ticket hỗ trợ (Priority: P2)
 

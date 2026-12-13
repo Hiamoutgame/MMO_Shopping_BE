@@ -357,9 +357,8 @@ source) — đánh dấu **[Đã làm]**; chưa làm — **[Còn mở]**.
 - **FR-029** **[Còn mở]**: Dọn frontend: gỡ `sellersAPI`, kiểu seller; form/filter account chỉ
   `USER`/`ADMIN`; bỏ nhãn seller trong luồng shop.
 - **FR-030** **[Còn mở]**: Chốt chính sách tính tiền Buff tương tác và gọi tools.
-  [NEEDS CLARIFICATION: giao diện ghi “ví chỉ bị trừ theo số tài khoản tiếp sức thành công”
-  trong khi đặc tả automation cũ mô tả khách pay request bằng ví rồi gửi tools — nguồn mâu
-  thuẫn, xem [mục 7](contracts/business/buff-tuong-tac.md).]
+  Luồng automation cũ (pay request bằng ví rồi gửi tools) đã gỡ ngày 2026-12-13; chính sách
+  chỉ còn bám theo Buff tương tác, xem [mục 7](contracts/business/buff-tuong-tac.md).
 
 ### Key Entities
 
@@ -368,7 +367,7 @@ source) — đánh dấu **[Đã làm]**; chưa làm — **[Còn mở]**.
 - **SellerProfile / SellerReferralCode / ReferralClick**: `src/modules/sellers/entities/`; chỉ
   giữ lịch sử, không phục vụ API.
 - **BuffCampaign / BuffParticipant**: `src/modules/buff-tuong-tac/entities/`; participant là
-  “yêu cầu tiếp sức” với `unitPrice` chụp lại.
+  “yêu cầu buff” với `unitPrice` chụp lại.
 - **Product / ProductVariant / InventoryItem**: nguồn của dịch vụ Bán tài khoản TikTok.
 - **PaymentTransaction / payment_webhook_events / WalletTransaction**: luồng nạp ví SePay.
 - **CashbackConnection**: kết nối Hoàn Phí 247 theo từng account.

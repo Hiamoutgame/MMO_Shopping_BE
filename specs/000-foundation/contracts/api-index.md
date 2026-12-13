@@ -128,19 +128,6 @@ Thư mục này lưu đặc tả thiết kế API V1 cho MMO Shopping. Backend �
 | `POST`   | `/api/v1/admin/integration-endpoints/{id}/test`               | [POST_admin_integration_endpoints_id_test.md](../../003-platform/contracts/integration/POST_admin_integration_endpoints_id_test.md)                             | Admin test tool endpoint     | `US-ADM-07`  |
 | `POST`   | `/api/v1/admin/integration-endpoints/{id}/rotate-credentials` | [POST_admin_integration_endpoints_id_rotate_credentials.md](../../003-platform/contracts/integration/POST_admin_integration_endpoints_id_rotate_credentials.md) | Admin rotate credentials     | `US-ADM-07`  |
 
-### automation
-
-| Method | URL                                              | File                                                                                                    | Mô tả                              | User stories           |
-| :----- | :----------------------------------------------- | :------------------------------------------------------------------------------------------------------ | :--------------------------------- | :--------------------- |
-| `POST` | `/api/v1/support-code-requests`                  | [POST_support_code_requests.md](../../003-platform/contracts/automation/POST_support_code_requests.md)                               | Tạo support-code request           | `US-USR-16`            |
-| `GET`  | `/api/v1/support-code-requests`                  | [GET_support_code_requests.md](../../003-platform/contracts/automation/GET_support_code_requests.md)                                 | Danh sách support-code request     | `US-USR-17`            |
-| `GET`  | `/api/v1/support-code-requests/{id}`             | [GET_support_code_requests_id.md](../../003-platform/contracts/automation/GET_support_code_requests_id.md)                           | Chi tiết support-code request      | `US-USR-17`            |
-| `POST` | `/api/v1/support-code-requests/{id}/pay`         | [POST_support_code_requests_id_pay.md](../../003-platform/contracts/automation/POST_support_code_requests_id_pay.md)                 | Pay support-code request           | `US-USR-16`            |
-| `POST` | `/api/v1/callbacks/tools/{endpointCode}`         | [POST_callbacks_tools_id.md](../../003-platform/contracts/automation/POST_callbacks_tools_id.md)                                     | Tool callback                      | `US-USR-17, US-ADM-06` |
-| `GET`  | `/api/v1/admin/support-code-requests`            | [GET_admin_support_code_requests.md](../../003-platform/contracts/automation/GET_admin_support_code_requests.md)                     | Admin liệt kê support-code request | `US-ADM-06`            |
-| `GET`  | `/api/v1/admin/support-code-requests/{id}`       | [GET_admin_support_code_requests_id.md](../../003-platform/contracts/automation/GET_admin_support_code_requests_id.md)               | Admin xem support-code request     | `US-ADM-06`            |
-| `POST` | `/api/v1/admin/support-code-requests/{id}/retry` | [POST_admin_support_code_requests_id_retry.md](../../003-platform/contracts/automation/POST_admin_support_code_requests_id_retry.md) | Admin retry dispatch lỗi           | `US-ADM-06`            |
-
 ### support
 
 | Method  | URL                                  | File                                                                           | Mô tả                            | User stories |
@@ -266,29 +253,3 @@ Planned (005): chưa triển khai. Đặc tả: [spec 005](../../005-admin-panel
 | `US-USR-13` | commerce/POST_vouchers_validate.md, commerce/POST_checkout.md, commerce/GET_admin_vouchers.md                                                       |
 | `US-USR-14` | commerce/GET_orders.md, finance/GET_wallet_transactions.md                                                                                          |
 | `US-USR-15` | commerce/GET_orders_id.md                                                                                                                           |
-| `US-USR-16` | automation/POST_support_code_requests.md, automation/POST_support_code_requests_id_pay.md                                                           |
-| `US-USR-17` | automation/GET_support_code_requests.md, automation/GET_support_code_requests_id.md, automation/POST_callbacks_tools_id.md                          |
-| `US-USR-18` | support/POST_tickets.md, support/GET_tickets.md, support/GET_tickets_id.md, support/GET_tickets_id_messages.md, support/POST_tickets_id_messages.md |
-| `US-USR-19` | support/POST_warranty_claims.md, support/GET_warranty_claims.md, support/GET_warranty_claims_id.md                                                  |
-| `US-ADM-01` | catalog admin endpoints                                                                                                                             |
-| `US-ADM-02` | inventory admin endpoints                                                                                                                           |
-| `US-ADM-03` | identity admin endpoints                                                                                                                            |
-| `US-ADM-04` | commerce admin order endpoints                                                                                                                      |
-| `US-ADM-05` | finance admin endpoints, commerce/POST_admin_orders_id_refund.md                                                                                    |
-| `US-ADM-06` | automation admin endpoints                                                                                                                          |
-| `US-ADM-07` | integration admin endpoints                                                                                                                         |
-| `US-ADM-08` | support admin ticket endpoints                                                                                                                      |
-| `US-ADM-09` | support admin warranty endpoints                                                                                                                    |
-| `US-ADM-10` | system/GET_admin_reports_summary.md                                                                                                                 |
-| `US-ADM-11` | system/GET_admin_dashboard_overview.md                                                                                                              |
-| `US-ADM-12` | identity/POST_logout.md, identity/POST_logout_all.md                                                                                                |
-| `US-ADM-13..24` | Planned (005): xem mục admin-panel ở trên và [api-admin-panel](../../005-admin-panel/contracts/api-admin-panel.md); chưa có file endpoint riêng |
-| `US-USR-20..22` | Planned (005): `POST /api/v1/deposits/manual`, affiliate và nội dung công khai; xem [api-admin-panel](../../005-admin-panel/contracts/api-admin-panel.md) |
-
-## Checklist kiểm tra tĩnh
-
-- Mỗi file endpoint nằm trong một bounded context và tên bắt đầu bằng HTTP method hợp lệ: `GET_`, `POST_`, `PATCH_`, `DELETE_`.
-- Mỗi file có đủ mục bắt buộc: Endpoint, Mô tả, Request, Validation, Response, Ràng buộc nghiệp vụ, Idempotency, Transaction & concurrency, Dữ liệu nhạy cảm, Audit.
-- Không có endpoint rating/review trong V1.
-- README liên kết tới toàn bộ endpoint file và `conventions.md`.
-- Mỗi `US-USR-01` đến `US-USR-19` và `US-ADM-01` đến `US-ADM-12` có ít nhất một endpoint truy vết.

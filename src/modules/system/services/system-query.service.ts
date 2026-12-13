@@ -3,8 +3,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { formatMoney } from '../../../common/utils/money';
 import { redactSecrets } from '../../../common/utils/redact';
-import { SupportCodeRequest } from '../../automation/entities/support-code-request.entity';
-import { SupportCodeRequestStatus } from '../../automation/enums/support-code-request-status.enum';
 import { Order } from '../../commerce/entities/order.entity';
 import { OrderStatus } from '../../commerce/enums/order-status.enum';
 import { PaymentStatus } from '../../commerce/enums/payment-status.enum';
@@ -30,10 +28,6 @@ export interface RangeMetrics {
     authenticated: number;
     anonymous: number;
   };
-  supportCodeRequests: {
-    total: number;
-    byStatus: Record<string, number>;
-  };
 }
 
 /**
@@ -51,8 +45,6 @@ export class SystemQueryService {
     private readonly inventoryRepository: Repository<InventoryItem>,
     @InjectRepository(ProductView)
     private readonly productViewRepository: Repository<ProductView>,
-    @InjectRepository(SupportCodeRequest)
-    private readonly supportCodeRequestRepository: Repository<SupportCodeRequest>,
     @InjectRepository(AdminAuditLog)
     private readonly auditLogRepository: Repository<AdminAuditLog>,
   ) {}
@@ -77,7 +69,6 @@ export class SystemQueryService {
         users: { total: usersTotal, new: metrics.users.new },
         inventory,
         productViews: metrics.productViews,
-        supportCodeRequests: metrics.supportCodeRequests,
       },
     };
   }
@@ -94,7 +85,6 @@ export class SystemQueryService {
       ordersPending,
       ordersProcessing,
       inventory,
-      supportCodeSnapshot,
     ] = await Promise.all([
       this.computeRangeMetrics(dayAgo, now),
       this.computeRangeMetrics(monthAgo, now),
@@ -106,7 +96,6 @@ export class SystemQueryService {
         where: { status: OrderStatus.PROCESSING },
       }),
       this.snapshotInventory(),
-      this.snapshotSupportCodeRequests(),
     ]);
 
     return {
@@ -117,7 +106,6 @@ export class SystemQueryService {
           users: { total: usersTotal },
           orders: { pending: ordersPending, processing: ordersProcessing },
           inventory,
-          supportCodeRequests: supportCodeSnapshot,
         },
       },
     };
@@ -177,7 +165,6 @@ export class SystemQueryService {
       ordersByStatus,
       usersNew,
       productViews,
-      supportCodeRequests,
     ] = await Promise.all([
       this.computeRevenue(from, to),
       this.orderRepository
@@ -200,7 +187,6 @@ export class SystemQueryService {
         .andWhere('a.createdAt < :to', { to })
         .getCount(),
       this.countProductViews(from, to),
-      this.countSupportCodeRequests(from, to),
     ]);
 
     return {
@@ -212,7 +198,6 @@ export class SystemQueryService {
       },
       users: { new: usersNew },
       productViews,
-      supportCodeRequests,
     };
   }
 
@@ -273,29 +258,6 @@ export class SystemQueryService {
     return { total, authenticated, anonymous: total - authenticated };
   }
 
-  private async countSupportCodeRequests(from: Date, to: Date) {
-    const [total, rows] = await Promise.all([
-      this.supportCodeRequestRepository
-        .createQueryBuilder('r')
-        .where('r.submittedAt >= :from', { from })
-        .andWhere('r.submittedAt < :to', { to })
-        .getCount(),
-      this.supportCodeRequestRepository
-        .createQueryBuilder('r')
-        .select('r.status', 'status')
-        .addSelect('COUNT(*)', 'count')
-        .where('r.submittedAt >= :from', { from })
-        .andWhere('r.submittedAt < :to', { to })
-        .groupBy('r.status')
-        .getRawMany<{ status: SupportCodeRequestStatus; count: string }>(),
-    ]);
-    const map = new Map(rows.map((r) => [r.status, Number(r.count)]));
-    return {
-      total,
-      byStatus: zeroFill(Object.values(SupportCodeRequestStatus), map),
-    };
-  }
-
   private async snapshotInventory() {
     const [total, rows] = await Promise.all([
       this.inventoryRepository.count(),
@@ -310,23 +272,6 @@ export class SystemQueryService {
     return {
       total,
       byStatus: zeroFill(Object.values(InventoryStatus), map),
-    };
-  }
-
-  private async snapshotSupportCodeRequests() {
-    const [total, rows] = await Promise.all([
-      this.supportCodeRequestRepository.count(),
-      this.supportCodeRequestRepository
-        .createQueryBuilder('r')
-        .select('r.status', 'status')
-        .addSelect('COUNT(*)', 'count')
-        .groupBy('r.status')
-        .getRawMany<{ status: SupportCodeRequestStatus; count: string }>(),
-    ]);
-    const map = new Map(rows.map((r) => [r.status, Number(r.count)]));
-    return {
-      total,
-      byStatus: zeroFill(Object.values(SupportCodeRequestStatus), map),
     };
   }
 

@@ -10,7 +10,7 @@
 
 ## Mô tả
 
-Báo cáo doanh thu, order, user, tồn kho, view và support-code theo khoảng thời gian.
+Báo cáo doanh thu, order, user, tồn kho và view theo khoảng thời gian.
 
 ## Request
 
@@ -79,18 +79,7 @@ Báo cáo doanh thu, order, user, tồn kho, view và support-code theo khoảng
         "total": 5,
         "byStatus": { "AVAILABLE": 3, "RESERVED": 0, "SOLD": 2, "VOID": 0 }
       },
-      "productViews": { "total": 10, "authenticated": 6, "anonymous": 4 },
-      "supportCodeRequests": {
-        "total": 0,
-        "byStatus": {
-          "ACTIVE": 0,
-          "PROCESSING": 0,
-          "SUCCESS": 0,
-          "PARTIAL_SUCCESS": 0,
-          "FAILED": 0,
-          "CANCELLED": 0
-        }
-      }
+      "productViews": { "total": 10, "authenticated": 6, "anonymous": 4 }
     }
   },
   "message": "OK",
@@ -102,7 +91,7 @@ Báo cáo doanh thu, order, user, tồn kho, view và support-code theo khoảng
 
 - `revenue.gross`: tổng `Order.totalAmount` của đơn có `paymentStatus` là `PAID` hoặc `REFUNDED`.
 - `revenue.refunded`: tổng `Order.refundedAmount`; `net = gross - refunded`.
-- Order dùng `placedAt`; user dùng `createdAt`; view dùng `viewedAt`; support-code dùng `submittedAt`.
+- Order dùng `placedAt`; user dùng `createdAt`; view dùng `viewedAt`.
 - `users.total` và inventory là snapshot hiện tại; các metric còn lại nằm trong khoảng `[from, to)`.
 - Breakdown luôn trả đủ mọi enum với giá trị `0` nếu chưa có dữ liệu.
 - Tiền luôn là decimal string, không chuyển sang JavaScript number.

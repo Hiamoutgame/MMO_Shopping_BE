@@ -10,7 +10,6 @@ const modules = [
   'commerce',
   'finance',
   'integration',
-  'automation',
   'support',
   'system',
 ];
@@ -69,10 +68,12 @@ while ((match = markdownLinkPattern.exec(readme)) !== null) {
   }
 }
 
+// Mã tiếp sức (automation) đã gỡ ngày 2026-12-13.
+const removedStories = new Set(['US-USR-16', 'US-USR-17', 'US-ADM-06']);
 for (const story of [
   ...Array.from({ length: 19 }, (_, index) => `US-USR-${String(index + 1).padStart(2, '0')}`),
   ...Array.from({ length: 12 }, (_, index) => `US-ADM-${String(index + 1).padStart(2, '0')}`),
-]) {
+].filter((story) => !removedStories.has(story))) {
   if (!readme.includes(story)) {
     failures.push(`Missing traceability entry: ${story}`);
   }

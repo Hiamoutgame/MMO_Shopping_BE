@@ -37,7 +37,7 @@ Các quy tắc dưới đây áp dụng khi sửa nghiệp vụ backend, fronten
 | BIZ-13 | Không có sellerCode, seller discount, ví nhận tiền hay bước chia hoa hồng seller trong luồng shop đích | Không đổi tên seller thành admin rồi giữ lại nghiệp vụ cũ |
 | BIZ-14 | Tiền giữ dạng decimal string ở API/TS; tính bằng công cụ tiền hiện có, không dùng phép tính số thực JS cho nghiệp vụ | Tránh sai số; đối soát số dư và ledger |
 | BIZ-15 | Checkout/refund/callback giữ cơ chế chống xử lý lặp theo hợp đồng từng API | Idempotency: gửi lại cùng yêu cầu không ghi tiền/giao hàng lần hai |
-| BIZ-16 | Hoàn tiền đi qua workflow/ledger, không sửa số dư bằng UI hoặc sửa lịch sử cho khớp | Theo dõi được nguyên nhân và số tiền đã hoàn |
+| BIZ-16 | Hoàn tiền đi qua workflow: đơn ví hoàn qua ledger, đơn SePay Direct do admin chuyển khoản tay và hệ thống ghi nhận; không sửa số dư bằng UI hoặc sửa lịch sử cho khớp | Theo dõi được nguyên nhân và số tiền đã hoàn |
 | BIZ-17 | Chốt cách báo giá và tính tiền cho Buff tương tác trước khi triển khai thanh toán | Kế thừa và thay thế luồng tính giá cũ của Chung Sức |
 | BIZ-18 | Áp dụng REQ-01 khi xác định danh mục dịch vụ dành cho khách | Hai dịch vụ chính thức là **Bán tài khoản TikTok** (thay *Bán tài nguyên*) và **Buff tương tác** (thay *Chung Sức*) |
 | BIZ-19 | Nhà cung cấp hoặc nhiều công cụ bên ngoài không tự trở thành nhiều người bán trên website | Shop vẫn chịu trách nhiệm với khách; giữ quyền truy cập dữ liệu theo account |
@@ -72,6 +72,7 @@ Nguồn: [spec 005](../../005-admin-panel/spec.md). Các quy tắc này chưa tr
 | BIZ-35 | Xuất kho mặc định che payload; chỉ `includePayload=true` mới trả payload thật và phải ghi audit (ai, số lượng, bộ lọc, không ghi nội dung). Thao tác kho hàng loạt không bao giờ chạm item `SOLD` | Kết hợp BIZ-09, BIZ-10 |
 | BIZ-36 | Secret cài đặt (`smtp.password`, `telegram.botToken`) chỉ ghi, mã hoá khi lưu, response chỉ trả `...Configured`, audit che. Bảo trì không chặn `/admin/*`, đăng nhập và webhook thanh toán | Không mất tiền khách khi bật bảo trì |
 | BIZ-37 | Tiền tệ/ngôn ngữ chỉ để hiển thị; ví, ledger, checkout, đơn luôn `VND` | Cập nhật `Currency` không đổi số tiền lưu |
+| BIZ-38 | Ví và SePay Direct là hai cơ chế thanh toán riêng. QR nạp ví cộng số dư; QR SePay Direct trả cho đúng một đơn, không cộng/trừ bất kỳ ví nào, kể cả ví admin/shop | Đơn direct `PAID` không có `WalletTransaction`; đối soát qua mã thanh toán ([đặc tả](../../002-shopping-commerce-finance/DIRECT_PAYMENT_FEATURE.md)) |
 
 ## 7. Quy tắc nghiệp vụ bán TikTok account (REQ-01)
 

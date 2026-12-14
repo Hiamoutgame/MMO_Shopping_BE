@@ -80,8 +80,8 @@ Backend lấy tài khoản nhận tiền từ JWT và kiểm tra quyền admin h
 | --- | --- | --- |
 | `GET` | `/api/v1/admin/payment-webhook-events?status&search&page&pageSize` | Danh sách giao dịch ngân hàng đã nhận (trace) |
 | `GET` | `/api/v1/admin/payment-webhook-events/:id` | Chi tiết, kèm `rawPayload` |
-| `POST` | `/api/v1/admin/payment-webhook-events/:id/resolve` | `{ "action": "CREDIT", "accountId": "uuid", "note": "lý do" }` hoặc `{ "action": "IGNORE", "note": "..." }`. Sự kiện không còn xử lý được → `409 EVENT_NOT_RESOLVABLE` |
+| `POST` | `/api/v1/admin/payment-webhook-events/:id/resolve` | `{ "action": "CREDIT", "accountId": "uuid", "note": "lý do" }` hoặc `{ "action": "IGNORE", "note": "..." }`. Sự kiện không còn xử lý được → `409 EVENT_NOT_RESOLVABLE`. `CREDIT` cho giao dịch mang mã của đơn SePay Direct → `409 DIRECT_PAYMENT_NOT_CREDITABLE` |
 | `POST` | `/api/v1/admin/payments/sepay/sync` | `{ "sinceHours": 1 \| 6 \| 24 \| 72 \| 168 }` → `{ fetched, candidates, newlyProcessed, needsReview, alreadyRecorded }` |
-| `GET` | `/api/v1/admin/wallets/reconciliation` | `{ ok, walletsChecked, totalBalance, eventsNeedingReview, walletMismatches[], paymentIssues[], orphanLedgers[], eventsWithoutLedger[] }` |
+| `GET` | `/api/v1/admin/wallets/reconciliation` | `{ ok, walletsChecked, totalBalance, eventsNeedingReview, walletMismatches[], paymentIssues[], orphanLedgers[], eventsWithoutLedger[] }`. `eventsWithoutLedger` không tính giao dịch SePay Direct khớp đơn đã trả tiền |
 
 `POST /api/v1/callbacks/payment-providers/SEPAY` (callback HMAC chung) bị từ chối `400 UNSUPPORTED_PROVIDER`; SePay chỉ đi qua webhook ở trên.

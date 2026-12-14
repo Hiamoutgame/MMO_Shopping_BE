@@ -360,6 +360,27 @@ export class DepositService implements OnModuleInit, OnModuleDestroy {
         event.status = PaymentWebhookEventStatus.IGNORED;
         event.reason = 'ADMIN_IGNORED';
       } else {
+        // Giao dịch của đơn SEPAY_DIRECT không bao giờ được cộng vào ví.
+        const directCode = this.sepay.extractPaymentCode(
+          event.paymentCode ?? null,
+          event.content ?? null,
+        );
+        const directOrder = directCode
+          ? await manager.findOne(Order, {
+              where: { paymentCode: directCode },
+              select: { id: true },
+            })
+          : null;
+        if (directOrder) {
+          throw new ConflictException({
+            success: false,
+            data: null,
+            message:
+              'Event belongs to a direct-payment order and cannot be credited to a wallet.',
+            errorCode: 'DIRECT_PAYMENT_NOT_CREDITABLE',
+          });
+        }
+
         const account = await manager.findOne(Account, {
           where: { id: dto.accountId! },
         });
@@ -533,15 +554,13 @@ export class DepositService implements OnModuleInit, OnModuleDestroy {
       select: { id: true },
     });
     if (directOrder) {
-      const result = await this.directPaymentHandler.handleDirectPaymentWebhook(
+      // Luôn lưu mã để event khớp được với orders.payment_code.
+      event.paymentCode = code;
+      return this.directPaymentHandler.handleDirectPaymentWebhook(
         event,
         manager,
         code,
       );
-      if (result.walletTransactionId) {
-        event.walletTransactionId = result.walletTransactionId;
-      }
-      return result;
     }
 
     const payment = await manager.findOne(PaymentTransaction, {

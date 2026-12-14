@@ -447,7 +447,8 @@ export class FinanceService {
   /**
    * Đối soát toàn bộ ví: số dư phải bằng tổng ledger, chuỗi balance_before
    * phải nối đúng balance_after dòng trước, mỗi nạp tiền thành công phải có
-   * đúng một dòng ledger cùng số tiền. Chỉ đọc, không tự sửa dữ liệu.
+   * đúng một dòng ledger cùng số tiền (trừ sự kiện PROCESSED của đơn SEPAY_DIRECT
+   * đã thanh toán, vì loại đơn này không đi qua ví). Chỉ đọc, không tự sửa dữ liệu.
    */
   async reconcile() {
     const walletMismatches = await this.dataSource.query<
@@ -513,6 +514,15 @@ export class FinanceService {
         e.status, e.amount::text AS amount
       FROM payment_webhook_events e
       WHERE e.status IN ('PROCESSED', 'RESOLVED') AND e.wallet_transaction_id IS NULL
+        AND (
+          e.status <> 'PROCESSED'
+          OR NOT EXISTS (
+            SELECT 1 FROM orders o
+            WHERE o.payment_code = e.payment_code
+              AND o.payment_method = 'SEPAY_DIRECT'
+              AND o.payment_status IN ('PAID', 'REFUNDED')
+          )
+        )
       LIMIT 200
     `);
 

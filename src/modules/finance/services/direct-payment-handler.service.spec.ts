@@ -1,3 +1,4 @@
+import { Order } from '../../commerce/entities/order.entity';
 import { DirectPaymentHandler } from './direct-payment-handler.service';
 import { OrderStatus } from '../../commerce/enums/order-status.enum';
 import { PaymentStatus } from '../../commerce/enums/payment-status.enum';
@@ -7,7 +8,6 @@ import { PaymentWebhookEventStatus } from '../enums/payment-webhook-event-status
 describe('DirectPaymentHandler', () => {
   const deliveryQueue = { add: jest.fn() };
   const notificationQueue = { add: jest.fn() };
-  const finance = { credit: jest.fn() };
   const manager = { findOne: jest.fn(), save: jest.fn(), update: jest.fn() };
   const handler = new DirectPaymentHandler(
     {} as never,
@@ -15,7 +15,6 @@ describe('DirectPaymentHandler', () => {
     deliveryQueue as never,
     notificationQueue as never,
     {} as never,
-    finance as never,
   );
 
   const makeOrder = (overrides: Record<string, unknown> = {}) => ({
@@ -39,7 +38,6 @@ describe('DirectPaymentHandler', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    finance.credit.mockResolvedValue({ id: 'wtx-1' });
   });
 
   it('processes a valid payment and defers queue jobs', async () => {
@@ -53,13 +51,14 @@ describe('DirectPaymentHandler', () => {
     );
 
     expect(result.status).toBe(PaymentWebhookEventStatus.PROCESSED);
-    expect(result.walletTransactionId).toBe('wtx-1');
+    expect(result).not.toHaveProperty('walletTransactionId');
     expect(order.paymentStatus).toBe(PaymentStatus.PAID);
     expect(order.status).toBe(OrderStatus.PROCESSING);
     expect(manager.update).toHaveBeenCalledWith(expect.anything(), ['inv-1'], {
       status: InventoryItemStatus.SOLD,
     });
-    expect(finance.credit).toHaveBeenCalledTimes(1);
+    expect(manager.save).toHaveBeenCalledTimes(1);
+    expect(manager.save).toHaveBeenCalledWith(Order, order);
     expect(deliveryQueue.add).not.toHaveBeenCalled();
     expect(notificationQueue.add).not.toHaveBeenCalled();
 
@@ -83,7 +82,7 @@ describe('DirectPaymentHandler', () => {
       status: PaymentWebhookEventStatus.IGNORED,
       reason: 'DIRECT_PAYMENT_ALREADY_PROCESSED',
     });
-    expect(finance.credit).not.toHaveBeenCalled();
+    expect(manager.save).not.toHaveBeenCalled();
   });
 
   it('flags cancelled order as late without touching inventory', async () => {
@@ -100,7 +99,7 @@ describe('DirectPaymentHandler', () => {
       reason: 'DIRECT_PAYMENT_LATE',
     });
     expect(manager.update).not.toHaveBeenCalled();
-    expect(finance.credit).not.toHaveBeenCalled();
+    expect(manager.save).not.toHaveBeenCalled();
   });
 
   it('flags expired pending order as late', async () => {
@@ -131,6 +130,6 @@ describe('DirectPaymentHandler', () => {
       status: PaymentWebhookEventStatus.NEEDS_REVIEW,
       reason: 'DIRECT_PAYMENT_AMOUNT_MISMATCH',
     });
-    expect(finance.credit).not.toHaveBeenCalled();
+    expect(manager.save).not.toHaveBeenCalled();
   });
 });

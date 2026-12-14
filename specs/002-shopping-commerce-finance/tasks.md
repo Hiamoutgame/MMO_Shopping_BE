@@ -109,7 +109,7 @@ khẳng định kết quả runtime khi chưa chạy.
 
 - [x] T092 [P] [DP] Extend `DepositService.handleWebhook()`: detect direct payment orders (by payment code format hoặc flag)
 - [x] T093 [DP] Implement logic: match payment code → order, verify `paymentStatus = PENDING`
-- [x] T094 [DP] Transaction: update order (PENDING → PROCESSING), inventory (RESERVED → SOLD), create ledger (shop wallet) — Implemented in DirectPaymentHandler
+- [x] T094 [DP] Transaction: update order (PENDING → PROCESSING), inventory (RESERVED → SOLD); không cộng/trừ ví, không ghi `WalletTransaction` (BR-DC-08) — Implemented in DirectPaymentHandler
 - [x] T095 [DP] Queue jobs: trigger `OrderDeliveryWorker`, trigger `NotificationService` — Implemented in DirectPaymentHandler
 - [x] T096 [DP] Handle edge cases: late payment (sau timeout), duplicate webhook, amount mismatch — late/mismatch → `NEEDS_REVIEW`, duplicate → `IGNORED`; webhook tra đơn theo `Order.paymentCode` (bỏ check prefix `DP`), job queue đẩy sau commit
 - [ ] T097 [P] [DP] Viết integration test: full webhook flow từ payment code → email delivery

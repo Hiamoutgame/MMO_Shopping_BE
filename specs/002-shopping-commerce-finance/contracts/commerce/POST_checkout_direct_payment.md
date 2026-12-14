@@ -14,7 +14,7 @@
 Thanh toán giỏ hàng qua chuyển khoản trực tiếp (SePay QR), không cần nạp ví trước. Đơn hàng ở trạng thái `PENDING` chờ thanh toán, sau 15 phút tự động hủy nếu chưa nhận được tiền.
 
 Khác với `/checkout` (wallet-based - đã implement), endpoint này:
-- Không trừ ví ngay
+- Không cộng hay trừ bất kỳ ví nào, kể cả ví admin/shop (BR-DC-08)
 - Tạo đơn trạng thái `PENDING` → `PAID` → `COMPLETED`
 - Trả về payment link + QR SePay
 - Giao hàng qua email sau khi thanh toán thành công
@@ -141,7 +141,7 @@ Nếu `Idempotency-Key` đã xử lý, trả lại order + payment info đã t�
 **Then**:
 1. Cập nhật `paymentStatus = PAID`
 2. Inventory `RESERVED` → `SOLD`
-3. Tạo ledger credit vào ví shop (không phải ví user)
+3. Không cộng/trừ ví nào, không tạo `WalletTransaction` (BR-DC-08)
 4. Gửi email giao hàng (payload tài khoản)
 5. Trigger notification (loop animation)
 6. Order chuyển `PENDING` → `PROCESSING` → `COMPLETED`
@@ -167,6 +167,14 @@ Giống wallet checkout:
 1. User thứ nhất reserve thành công
 2. User thứ hai nhận `INVENTORY_NOT_AVAILABLE`
 
+### BR-DC-08: Không đụng ví
+
+SePay Direct trả cho đúng 1 đơn, tách hẳn khỏi luồng nạp ví dù dùng chung webhook và tiền tố mã.
+
+- Không cộng hay trừ ví người mua, ví admin hoặc ví shop. `payment_webhook_events.wallet_transaction_id` để trống.
+- Hệ thống tìm đơn theo mã thanh toán trước. Không có đơn nào khớp thì mới xét mã nạp ví.
+- Mã tìm được luôn lưu vào `payment_webhook_events.payment_code`, kể cả khi mã chỉ nằm trong nội dung chuyển khoản. Đối soát bằng cách khớp cột này với `orders.payment_code`.
+
 ## Transaction Flow
 
 ```
@@ -179,7 +187,6 @@ BEGIN TRANSACTION
   ├─ Reserve Inventory (AVAILABLE → RESERVED, 15 min)
   ├─ Apply VoucherRedemption (if any)
   ├─ Generate Payment Code (SePay)
-  ├─ Create PaymentTransaction (PENDING)
   └─ Save Idempotency Record
 COMMIT
          ↓
@@ -200,7 +207,7 @@ BEGIN TRANSACTION (FOR UPDATE)
   ├─ Check paymentStatus = PENDING
   ├─ Update paymentStatus = PAID
   ├─ Inventory: RESERVED → SOLD
-  ├─ Create ledger (credit shop wallet)
+  ├─ Save payment code on webhook event (no wallet change)
   ├─ Update Order: PENDING → PROCESSING
 COMMIT
          ↓

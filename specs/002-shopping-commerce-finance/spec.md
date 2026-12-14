@@ -116,10 +116,11 @@ Nguồn: [GET /orders](contracts/commerce/GET_orders.md),
 
 ---
 
-### User Story 4 - Hoàn tiền đơn hàng bằng ledger (Priority: P1)
+### User Story 4 - Hoàn tiền đơn hàng (Priority: P1)
 
-Là chủ shop, tôi hoàn tiền một đơn (toàn phần hoặc theo `amount`) kèm lý do, để tiền trả
-về ví khách qua ledger và trạng thái payment/order cập nhật nhất quán.
+Là chủ shop, tôi hoàn tiền một đơn (toàn phần hoặc theo `amount`) kèm lý do, để
+trạng thái payment/order cập nhật nhất quán. Đơn ví được trả về ví khách qua ledger; đơn
+SePay Direct do tôi tự chuyển khoản, hệ thống chỉ ghi nhận.
 
 Nguồn: [POST /admin/orders/{id}/refund](contracts/commerce/POST_admin_orders_id_refund.md),
 `US-ADM-04`, `US-ADM-05`,
@@ -132,11 +133,13 @@ dòng ledger hoàn tiền; kiểm tra có audit.
 
 **Acceptance Scenarios**:
 
-1. **Given** đơn đã thanh toán, **When** admin `POST .../refund` với `reason` và
+1. **Given** đơn đã thanh toán bằng ví, **When** admin `POST .../refund` với `reason` và
    `Idempotency-Key`, **Then** ví khách được cộng qua `WalletTransaction`, payment/order
    cập nhật trạng thái, có audit.
 2. **Given** refund đã xử lý, **When** replay cùng `Idempotency-Key`, **Then** trả cùng
    kết quả, không cộng tiền lần hai.
+3. **Given** đơn `SEPAY_DIRECT` đã thanh toán, **When** admin hoàn với `reason` và
+   `bankReference`, **Then** đơn cập nhật trạng thái và có audit, không ví nào thay đổi.
 
 ---
 
@@ -176,7 +179,7 @@ Nguồn: [GET /wallet](contracts/finance/GET_wallet.md),
 [GET /admin/payment-transactions/{id}](contracts/finance/GET_admin_payment_transactions_id.md),
 `US-USR-11`, `US-USR-14`, `US-ADM-05`.
 
-**Why this priority**: Ví là phương tiện thanh toán duy nhất; ledger là nguồn sự thật về tiền.
+**Why this priority**: Ví là một trong hai cơ chế thanh toán; ledger là nguồn sự thật về số dư ví. SePay Direct không đi qua ví hay ledger ([DIRECT_PAYMENT_FEATURE.md](DIRECT_PAYMENT_FEATURE.md)).
 
 **Independent Test**: Khách chỉ thấy ledger của ví mình; số dư bằng tổng ledger; mọi giá trị
 tiền là decimal string; chỉ `ADMIN` gọi được endpoint `/admin/...`.
@@ -324,8 +327,9 @@ tra response list/detail không có `payload`/`encryptedPayload`; thử chuyển
   [GET /admin/orders/{id}](contracts/commerce/GET_admin_orders_id.md).
 - **FR-012**: Đổi trạng thái đơn PHẢI theo transition hợp lệ và có audit. Nguồn:
   [PATCH /admin/orders/{id}/status](contracts/commerce/PATCH_admin_orders_id_status.md).
-- **FR-013**: Refund PHẢI qua ledger idempotent, cập nhật payment/order status, bắt buộc
-  `reason`, `Idempotency-Key` và có audit. Nguồn:
+- **FR-013**: Refund PHẢI idempotent, cập nhật payment/order status, bắt buộc `reason`,
+  `Idempotency-Key` và có audit. Đơn ví hoàn qua ledger; đơn `SEPAY_DIRECT` bắt buộc
+  `bankReference` và KHÔNG tạo `WalletTransaction`. Nguồn:
   [POST /admin/orders/{id}/refund](contracts/commerce/POST_admin_orders_id_refund.md).
 - **FR-014**: Admin CRUD voucher (`code`, `discountType`, `discountValue`, `startsAt`,
   `endsAt`, `minOrderAmount?`, `usageLimit?`, `perAccountLimit?`, `active`); xoá là soft

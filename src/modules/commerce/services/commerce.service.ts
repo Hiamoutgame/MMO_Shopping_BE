@@ -587,14 +587,31 @@ export class CommerceService {
         });
       }
 
-      await this.financeService.refund(manager, {
-        accountId: order.accountId,
-        amount: formatMoney(refundAmount),
-        currency: order.currency,
-        orderId: order.id,
-        idempotencyKey: `refund:${idempotencyKey}`,
-        description: `Refund order ${order.orderNumber}`,
-      });
+      const reason = dto.reason?.trim() || null;
+      const bankReference = dto.bankReference?.trim() || null;
+      const isManualRefund = order.paymentMethod === PaymentMethod.SEPAY_DIRECT;
+
+      if (isManualRefund) {
+        // SEPAY_DIRECT never touches a wallet: admin refunds at the bank by hand.
+        if (!reason || !bankReference) {
+          throw new BadRequestException({
+            success: false,
+            data: null,
+            message:
+              'reason and bankReference are required to refund a SEPAY_DIRECT order.',
+            errorCode: 'MANUAL_REFUND_DETAILS_REQUIRED',
+          });
+        }
+      } else {
+        await this.financeService.refund(manager, {
+          accountId: order.accountId,
+          amount: formatMoney(refundAmount),
+          currency: order.currency,
+          orderId: order.id,
+          idempotencyKey: `refund:${idempotencyKey}`,
+          description: `Refund order ${order.orderNumber}`,
+        });
+      }
 
       order.refundedAmount = addMoney(order.refundedAmount, refundAmount);
       const fullyRefunded = money(order.refundedAmount).eq(order.totalAmount);
@@ -610,7 +627,13 @@ export class CommerceService {
         action: 'ORDER_REFUND',
         targetType: 'Order',
         targetId: order.id,
-        metadata: { amount: formatMoney(refundAmount), fullyRefunded },
+        metadata: {
+          amount: formatMoney(refundAmount),
+          fullyRefunded,
+          method: isManualRefund ? 'MANUAL_BANK_TRANSFER' : 'WALLET',
+          reason,
+          bankReference,
+        },
         ipAddress,
         manager,
       });

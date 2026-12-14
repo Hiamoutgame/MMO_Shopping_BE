@@ -11,14 +11,12 @@ import { InventoryItemStatus } from '../../../modules/inventory/enums/inventory-
 import { money } from '../../../common/utils/money';
 import { PaymentWebhookEventStatus } from '../enums/payment-webhook-event-status.enum';
 import { PaymentWebhookEvent } from '../entities/payment-webhook-event.entity';
-import { FinanceService } from './finance.service';
 
 export type DirectPaymentOutcome = (
   | { status: PaymentWebhookEventStatus.IGNORED; reason: string }
   | { status: PaymentWebhookEventStatus.NEEDS_REVIEW; reason: string }
   | { status: PaymentWebhookEventStatus.PROCESSED; reason: string | null }
 ) & {
-  walletTransactionId?: string;
   /** Đẩy job queue; chỉ gọi sau khi transaction webhook đã commit. */
   postCommit?: () => Promise<void>;
 };
@@ -37,13 +35,13 @@ export class DirectPaymentHandler {
     @InjectQueue('notification')
     private readonly notificationQueue: Queue,
     private readonly dataSource: DataSource,
-    private readonly financeService: FinanceService,
   ) {}
 
   /**
    * Xử lý giao dịch ngân hàng khớp một đơn thanh toán trực tiếp.
    * Chạy trong transaction của webhook; job queue KHÔNG được đẩy ở đây mà
    * trả về qua `postCommit` để caller chạy sau khi transaction commit.
+   * Luồng này không bao giờ cộng hay trừ bất kỳ ví nào.
    */
   async handleDirectPaymentWebhook(
     event: PaymentWebhookEvent,
@@ -111,16 +109,6 @@ export class DirectPaymentHandler {
       });
     }
 
-    const shopWalletTx = await this.financeService.credit(manager, {
-      accountId: order.shopId || order.accountId,
-      amount: orderAmount,
-      currency: 'VND',
-      purpose: 'SALE',
-      idempotencyKey: `order-sale:${order.id}`,
-      orderId: order.id,
-      description: `Payment for order ${order.id}`,
-    });
-
     const customerName = order.email || 'Unknown Customer';
     const productName =
       order.items[0]?.product?.name || order.items[0]?.productName || 'Product';
@@ -133,7 +121,6 @@ export class DirectPaymentHandler {
     return {
       status: PaymentWebhookEventStatus.PROCESSED,
       reason: null,
-      walletTransactionId: shopWalletTx.id,
       postCommit: async () => {
         await this.orderDeliveryQueue.add('deliver-order', {
           orderId: order.id,

@@ -22,6 +22,19 @@ Bổ sung phương thức thanh toán trực tiếp vào hệ thống, cho phép
 
 **Giải pháp**: Hỗ trợ **CẢ HAI** phương thức, user tự chọn.
 
+### Ranh giới với ví
+
+Ví và SePay Direct là hai cơ chế thanh toán riêng, chỉ giống nhau ở popup QR.
+
+| | Ví | SePay Direct |
+|---|---|---|
+| QR dùng để | Nạp tiền vào số dư | Trả cho đúng 1 đơn |
+| Khi nhận tiền | Cộng số dư, ghi `WalletTransaction` | Đơn thành `PAID` và giao hàng |
+| Khi mua hàng | Trừ số dư | Không đụng số dư |
+| Ví bị ảnh hưởng | Ví của khách | Không ví nào, kể cả ví admin/shop |
+| Hoàn tiền | Cộng lại ví khách | Admin chuyển khoản tay, hệ thống ghi nhận |
+| Đối soát qua | `wallet_transactions` | `payment_webhook_events.payment_code` khớp `orders.payment_code` |
+
 ## User Flow Comparison
 
 ### Wallet-Based (Current ✅)
@@ -57,7 +70,7 @@ Chọn hàng → POST /checkout/direct
             Transaction:
             - Update PENDING → PAID → COMPLETED
             - Inventory RESERVED → SOLD
-            - Ghi ledger (shop wallet)
+            - Không cộng/trừ ví nào, không ghi WalletTransaction
                    ↓
             Queue jobs:
             - Email delivery (payload)
@@ -170,6 +183,8 @@ otp_rate_limit:{email} = count TTL 1hour
 | BR-DC-05 | Price snapshot at checkout time |
 | BR-DC-06 | Voucher validation same as wallet |
 | BR-DC-07 | Concurrent checkout protection (last item) |
+| BR-DC-08 | Không cộng/trừ bất kỳ ví nào; đối soát theo mã thanh toán |
+| BR-DC-09 | Hoàn tiền: admin chuyển khoản tay, nhập lý do và mã giao dịch; không hoàn vào ví |
 
 ## Security Considerations
 
@@ -300,7 +315,7 @@ If critical issues detected:
 2. **Email delivery**: Gửi ngay hay chờ order COMPLETED?
 3. **Loop animation**: Hiển thị cho tất cả hay opt-in?
 4. **Guest orders**: Lưu vào account sau khi đăng ký không?
-5. **Refund policy**: Direct payment orders refund như thế nào?
+5. **Refund policy**: Đã chốt 14/12/2026. Admin chuyển khoản tay, hệ thống chỉ ghi nhận (BR-DC-09).
 
 ---
 

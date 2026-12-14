@@ -35,6 +35,7 @@ Dự phòng webhook bị lỡ: mỗi 5 phút backend tự gọi SePay API lấy 
 | DEP-07 | Tiền vào < 10.000đ, mã không tồn tại, sai tài khoản nhận, hoặc chuyển 2 lần cùng mã → **không tự cộng**, chuyển `NEEDS_REVIEW` cho admin | `decide()` |
 | DEP-08 | Giao dịch không có chữ `MMO` (tiền cá nhân của chủ tài khoản) → `IGNORED`, không cộng ví ai | webhook bật `skip_if_no_code`, sync chỉ lấy giao dịch có `MMO` |
 | DEP-09 | Admin duyệt tay phải ghi lý do; mỗi sự kiện chỉ duyệt được một lần; có audit log | `resolveEvent` khóa event, `AuditService.log` |
+| DEP-10 | Tài liệu này chỉ nói về **nạp ví**. Mã khớp một đơn SePay Direct thì trả cho đúng đơn đó, **không cộng ví nào** ([SePay Direct](../../../002-shopping-commerce-finance/DIRECT_PAYMENT_FEATURE.md)) | `decide()` tìm `Order.paymentCode` trước, không có mới xét mã nạp |
 
 ## 3. Bất biến chống sai tiền
 
@@ -62,6 +63,7 @@ Dự phòng webhook bị lỡ: mỗi 5 phút backend tự gọi SePay API lấy 
 
 - **Khách báo đã chuyển nhưng chưa có tiền**: tìm mã nạp hoặc mã giao dịch ngân hàng ở tab Giao dịch ngân hàng. Không thấy → bấm "Đồng bộ SePay 24h". Vẫn không thấy → kiểm tra my.sepay.vn (Nhật ký WebHooks). Thấy `NEEDS_REVIEW` → xác minh người chuyển rồi "Cộng tiền vào ví" với Account ID đúng.
 - **Khách chuyển 2 lần cùng mã**: lần 2 vào `NEEDS_REVIEW` (`PAYMENT_ALREADY_COMPLETED`). Admin cộng tay hoặc hoàn tiền ngoài hệ thống rồi "Bỏ qua" kèm ghi chú.
+- **Giao dịch SePay Direct trễ hạn hoặc lệch tiền** (`DIRECT_PAYMENT_LATE`, `DIRECT_PAYMENT_AMOUNT_MISMATCH`): không cộng vào ví được. Chuyển khoản trả lại khách ngoài hệ thống rồi "Bỏ qua", ghi mã giao dịch hoàn vào ghi chú.
 - **Đối soát báo lệch**: không sửa trực tiếp DB. Tìm dòng ledger/payment trong báo cáo, xác định nguyên nhân, xử lý bằng nghiệp vụ (hoàn/bù) để lịch sử vẫn đầy đủ.
 - **Đổi tài khoản ngân hàng nhận**: liên kết ở SePay, sửa `SEPAY_BANK_CODE`, `SEPAY_ACCOUNT_NUMBER`, `SEPAY_ACCOUNT_HOLDER` trong `.env` rồi `docker compose up -d`.
 

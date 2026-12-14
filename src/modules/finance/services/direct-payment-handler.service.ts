@@ -11,9 +11,9 @@ import { InventoryItemStatus } from '../../../modules/inventory/enums/inventory-
 import { money } from '../../../common/utils/money';
 import { PaymentWebhookEventStatus } from '../enums/payment-webhook-event-status.enum';
 import { PaymentWebhookEvent } from '../entities/payment-webhook-event.entity';
+import { ShoppingService } from '../../shopping/services/shopping.service';
 
 export type DirectPaymentOutcome = (
-  | { status: PaymentWebhookEventStatus.IGNORED; reason: string }
   | { status: PaymentWebhookEventStatus.NEEDS_REVIEW; reason: string }
   | { status: PaymentWebhookEventStatus.PROCESSED; reason: string | null }
 ) & {
@@ -30,6 +30,7 @@ export class DirectPaymentHandler {
     private readonly orderDeliveryQueue: Queue,
     @InjectQueue('notification')
     private readonly notificationQueue: Queue,
+    private readonly shoppingService: ShoppingService,
   ) {}
 
   /**
@@ -56,9 +57,15 @@ export class DirectPaymentHandler {
       };
     }
 
-    if (order.paymentStatus === PaymentStatus.PAID) {
+    // Redelivery của cùng một sự kiện đã bị loại ở bước dedupe theo provider
+    // event id, nên nhánh này chỉ thấy một khoản chuyển thứ hai thật sự và
+    // cần hoàn lại cho khách.
+    if (
+      order.paymentStatus === PaymentStatus.PAID ||
+      order.paymentStatus === PaymentStatus.REFUNDED
+    ) {
       return {
-        status: PaymentWebhookEventStatus.IGNORED,
+        status: PaymentWebhookEventStatus.NEEDS_REVIEW,
         reason: 'DIRECT_PAYMENT_ALREADY_PROCESSED',
       };
     }
@@ -125,6 +132,16 @@ export class DirectPaymentHandler {
       InventoryItem,
       { id: In(units.map((unit) => unit.id)) },
       { status: InventoryItemStatus.SOLD, soldAt: now, reservedUntil: null },
+    );
+
+    // Chỉ trừ đúng phần đã mua; hàng khách thêm trong lúc chờ chuyển khoản được giữ.
+    await this.shoppingService.removePurchasedItems(
+      manager,
+      order.accountId,
+      items.map((item) => ({
+        productVariantId: item.productVariantId,
+        quantity: item.quantity,
+      })),
     );
 
     // Tên hiển thị công khai (animation trang chủ): không bao giờ dùng email.

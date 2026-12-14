@@ -16,9 +16,11 @@ describe('DirectPaymentHandler', () => {
     save: jest.fn(),
     update: jest.fn(),
   };
+  const shoppingService = { removePurchasedItems: jest.fn() };
   const handler = new DirectPaymentHandler(
     deliveryQueue as never,
     notificationQueue as never,
+    shoppingService as never,
   );
 
   const makeOrder = (overrides: Record<string, unknown> = {}) => ({
@@ -36,7 +38,12 @@ describe('DirectPaymentHandler', () => {
   const unit = (id: string, orderItemId: string, status: InventoryItemStatus) =>
     ({ id, orderItemId, status }) as never;
 
-  const line = { id: 'line-1', quantity: 2, productName: 'Netflix Premium' };
+  const line = {
+    id: 'line-1',
+    quantity: 2,
+    productName: 'Netflix Premium',
+    productVariantId: 'variant-1',
+  };
   const readyUnits = () => [
     unit('u-1', 'line-1', InventoryItemStatus.RESERVED),
     unit('u-2', 'line-1', InventoryItemStatus.RESERVED),
@@ -98,6 +105,12 @@ describe('DirectPaymentHandler', () => {
       },
     );
     expect(manager.save).toHaveBeenCalledWith(Order, order);
+    expect(shoppingService.removePurchasedItems).toHaveBeenCalledTimes(1);
+    expect(shoppingService.removePurchasedItems).toHaveBeenCalledWith(
+      manager,
+      'acc-1',
+      [{ productVariantId: 'variant-1', quantity: 2 }],
+    );
     expect(deliveryQueue.add).not.toHaveBeenCalled();
     expect(notificationQueue.add).not.toHaveBeenCalled();
 
@@ -147,6 +160,7 @@ describe('DirectPaymentHandler', () => {
     expect(order.paymentStatus).toBe(PaymentStatus.PENDING);
     expect(manager.save).not.toHaveBeenCalled();
     expect(manager.update).not.toHaveBeenCalled();
+    expect(shoppingService.removePurchasedItems).not.toHaveBeenCalled();
   });
 
   it('needs review when the order has no lines', async () => {
@@ -159,17 +173,20 @@ describe('DirectPaymentHandler', () => {
     expect(manager.save).not.toHaveBeenCalled();
   });
 
-  it('ignores duplicate webhook for a PAID order', async () => {
-    manager.findOne.mockResolvedValue(
-      makeOrder({ paymentStatus: PaymentStatus.PAID }),
-    );
-    const result = await run();
-    expect(result).toMatchObject({
-      status: PaymentWebhookEventStatus.IGNORED,
-      reason: 'DIRECT_PAYMENT_ALREADY_PROCESSED',
-    });
-    expect(manager.save).not.toHaveBeenCalled();
-  });
+  it.each([PaymentStatus.PAID, PaymentStatus.REFUNDED])(
+    'needs review for a second transfer when the order is %s',
+    async (paymentStatus) => {
+      manager.findOne.mockResolvedValue(makeOrder({ paymentStatus }));
+      const result = await run();
+      expect(result).toMatchObject({
+        status: PaymentWebhookEventStatus.NEEDS_REVIEW,
+        reason: 'DIRECT_PAYMENT_ALREADY_PROCESSED',
+      });
+      expect(manager.save).not.toHaveBeenCalled();
+      expect(manager.update).not.toHaveBeenCalled();
+      expect(shoppingService.removePurchasedItems).not.toHaveBeenCalled();
+    },
+  );
 
   it('flags cancelled order as late without touching inventory', async () => {
     manager.findOne.mockResolvedValue(

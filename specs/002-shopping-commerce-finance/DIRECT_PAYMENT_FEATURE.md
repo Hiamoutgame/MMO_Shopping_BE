@@ -71,6 +71,7 @@ Chọn hàng → POST /checkout/direct
             - Update PENDING → PAID → COMPLETED
             - Inventory RESERVED → SOLD
             - Không cộng/trừ ví nào, không ghi WalletTransaction
+            - Trừ món đã mua khỏi giỏ hàng
                    ↓
             Queue jobs:
             - Giao hàng: đơn thành COMPLETED, khách xem tài khoản ở chi tiết đơn

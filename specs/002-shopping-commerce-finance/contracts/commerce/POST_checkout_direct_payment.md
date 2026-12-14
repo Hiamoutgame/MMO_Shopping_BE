@@ -148,6 +148,10 @@ Nếu `Idempotency-Key` đã xử lý, trả lại order + payment info đã t�
 
 Nếu số món đang giữ không khớp số lượng của đơn, giao dịch chuyển `NEEDS_REVIEW` với lý do `DIRECT_PAYMENT_INVENTORY_UNAVAILABLE` và đơn giữ nguyên.
 
+Khi đơn thành `PAID`, giỏ hàng bị trừ đúng số lượng đã mua. Món khách thêm vào giỏ trong lúc chờ chuyển khoản vẫn còn.
+
+Một giao dịch ngân hàng khác cho đơn đã trả tiền chuyển `NEEDS_REVIEW` với lý do `DIRECT_PAYMENT_ALREADY_PROCESSED`, để admin chuyển trả lại khách. SePay gửi lại cùng một giao dịch thì không xử lý lần hai.
+
 ### BR-DC-05: Price Snapshot
 
 Giống wallet checkout:

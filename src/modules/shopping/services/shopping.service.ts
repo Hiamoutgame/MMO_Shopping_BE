@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { InventoryItem } from '../../inventory/entities/inventory-item.entity';
 import { InventoryStatus } from '../../inventory/enums/inventory-status.enum';
 import { CatalogQueryService } from '../../catalog/services/catalog-query.service';
@@ -190,6 +190,47 @@ export class ShoppingService {
 
   async clearCart(manager: EntityManager, cartId: string): Promise<void> {
     await manager.delete(CartItem, { cartId });
+  }
+
+  /**
+   * Trừ đúng số lượng đã mua khỏi giỏ của tài khoản; dòng về 0 thì xóa.
+   * Giữ nguyên biến thể khác và phần khách thêm sau khi tạo đơn.
+   */
+  async removePurchasedItems(
+    manager: EntityManager,
+    accountId: string,
+    lines: { productVariantId: string; quantity: number }[],
+  ): Promise<void> {
+    const cart = await manager.findOne(Cart, {
+      where: { accountId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!cart) {
+      return;
+    }
+    const purchased = new Map<string, number>();
+    for (const line of lines) {
+      purchased.set(
+        line.productVariantId,
+        (purchased.get(line.productVariantId) ?? 0) + line.quantity,
+      );
+    }
+    if (!purchased.size) {
+      return;
+    }
+    const cartItems = await manager.find(CartItem, {
+      where: { cartId: cart.id, productVariantId: In([...purchased.keys()]) },
+    });
+    for (const item of cartItems) {
+      const remaining =
+        item.quantity - (purchased.get(item.productVariantId) ?? 0);
+      if (remaining <= 0) {
+        await manager.delete(CartItem, { id: item.id });
+      } else {
+        item.quantity = remaining;
+        await manager.save(CartItem, item);
+      }
+    }
   }
 
   async assertCartOwner(accountId: string, cartId: string): Promise<void> {

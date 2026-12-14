@@ -331,9 +331,18 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
       idempotency,
       crypto,
     );
+    const shopping = new ShoppingService(
+      dataSource.getRepository(Cart),
+      dataSource.getRepository(CartItem),
+      dataSource.getRepository(Favorite),
+      dataSource.getRepository(ProductView),
+      dataSource,
+      {} as never,
+    );
     const handler = new DirectPaymentHandler(
       fakeQueue('order-delivery') as never,
       fakeQueue('notification') as never,
+      shopping,
     );
     deposits = new DepositService(
       dataSource.getRepository(PaymentTransaction),
@@ -351,14 +360,6 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
       crypto,
       catalogStub,
       audit,
-    );
-    const shopping = new ShoppingService(
-      dataSource.getRepository(Cart),
-      dataSource.getRepository(CartItem),
-      dataSource.getRepository(Favorite),
-      dataSource.getRepository(ProductView),
-      dataSource,
-      catalogStub,
     );
     commerce = new CommerceService(
       dataSource.getRepository(Voucher),
@@ -527,7 +528,7 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
       transferFor(order),
       'WEBHOOK',
     );
-    expect(second.status).toBe(PaymentWebhookEventStatus.IGNORED);
+    expect(second.status).toBe(PaymentWebhookEventStatus.NEEDS_REVIEW);
     const event = await dataSource
       .getRepository(PaymentWebhookEvent)
       .findOneOrFail({ where: { id: second.eventId } });
@@ -542,6 +543,81 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
       true,
     );
     expect(await walletTxCountForOrder(order.orderId)).toBe(0);
+  });
+
+  it('removes only the purchased lines from the cart after payment', async () => {
+    const buyer = await createAccount();
+    const { variant } = await seedVariant(5);
+    const { variant: other } = await seedVariant(1);
+    const order = await directCheckout(buyer.id, variant.id, 2);
+    const cart = await dataSource
+      .getRepository(Cart)
+      .findOneOrFail({ where: { accountId: buyer.id } });
+    const cartItems = dataSource.getRepository(CartItem);
+    // Khách thêm sau khi tạo đơn: thêm 3 cái cùng biến thể và một biến thể khác.
+    await cartItems.update(
+      { cartId: cart.id, productVariantId: variant.id },
+      { quantity: 5 },
+    );
+    await cartItems.save({
+      cartId: cart.id,
+      productVariantId: other.id,
+      quantity: 1,
+    });
+
+    const outcome = await payOrder(order);
+    expect(outcome.status).toBe(PaymentWebhookEventStatus.PROCESSED);
+
+    const rows = await cartItems.find({ where: { cartId: cart.id } });
+    const byVariant = new Map(
+      rows.map((row) => [row.productVariantId, row.quantity]),
+    );
+    expect(byVariant.get(variant.id)).toBe(3);
+    expect(byVariant.get(other.id)).toBe(1);
+    expect(rows).toHaveLength(2);
+  });
+
+  it('removes the cart line entirely when exactly the carted quantity was bought', async () => {
+    const buyer = await createAccount();
+    const { variant } = await seedVariant(2);
+    const order = await directCheckout(buyer.id, variant.id, 2);
+    await payOrder(order);
+    const cart = await dataSource
+      .getRepository(Cart)
+      .findOneOrFail({ where: { accountId: buyer.id } });
+    expect(
+      await dataSource.getRepository(CartItem).count({
+        where: { cartId: cart.id },
+      }),
+    ).toBe(0);
+  });
+
+  it('leaves the cart untouched on timeout and on an amount mismatch', async () => {
+    const buyer = await createAccount();
+    const { variant } = await seedVariant(2);
+    const order = await directCheckout(buyer.id, variant.id, 2);
+    const cart = await dataSource
+      .getRepository(Cart)
+      .findOneOrFail({ where: { accountId: buyer.id } });
+    const cartRows = () =>
+      dataSource
+        .getRepository(CartItem)
+        .find({ where: { cartId: cart.id } })
+        .then((rows) => rows.map((r) => [r.productVariantId, r.quantity]));
+    const expected = await cartRows();
+    expect(expected).toEqual([[variant.id, 2]]);
+
+    await deposits.ingestBankTransaction(
+      transferFor(order, { amount: '99999.0000' }),
+      'WEBHOOK',
+    );
+    expect(await cartRows()).toEqual(expected);
+
+    await expireNow(order.orderId);
+    await timeoutWorker.handleExpiredOrders();
+    const late = await payOrder(order);
+    expect(late.status).toBe(PaymentWebhookEventStatus.NEEDS_REVIEW);
+    expect(await cartRows()).toEqual(expected);
   });
 
   it('sends an amount mismatch to review and changes nothing', async () => {

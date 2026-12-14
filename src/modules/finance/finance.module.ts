@@ -6,6 +6,7 @@ import { IdentityModule } from '../identity/identity.module';
 import { SystemModule } from '../system/system.module';
 import { InventoryModule } from '../inventory/inventory.module';
 import { NotificationModule } from '../notification/notification.module';
+import { ShoppingModule } from '../shopping/shopping.module';
 import { Order } from '../commerce/entities/order.entity';
 import {
   AdminFinanceController,
@@ -38,6 +39,7 @@ import { SepayClientService } from './services/sepay-client.service';
     SystemModule,
     InventoryModule,
     NotificationModule,
+    ShoppingModule,
   ],
   controllers: [
     FinanceController,

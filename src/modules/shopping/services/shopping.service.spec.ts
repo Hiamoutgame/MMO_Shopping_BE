@@ -45,6 +45,8 @@ describe('ShoppingService', () => {
       findOne: jest.fn(),
       create: jest.fn((_entity: unknown, data: unknown) => data),
       save: jest.fn(),
+      find: jest.fn(),
+      delete: jest.fn(),
     };
     const dataSource = {
       transaction: jest.fn((cb: (m: typeof manager) => Promise<unknown>) =>
@@ -150,5 +152,69 @@ describe('ShoppingService', () => {
     await expect(
       service.recordProductView({ productId: 'prod-1' }, null),
     ).rejects.toThrow(BadRequestException);
+  });
+
+  describe('removePurchasedItems', () => {
+    it('deletes a line bought in exactly the carted quantity', async () => {
+      const { service, manager } = createService();
+      manager.findOne.mockResolvedValue({ id: 'cart-1' });
+      manager.find.mockResolvedValue([
+        { id: 'ci-1', productVariantId: 'v-1', quantity: 2 },
+      ]);
+
+      await service.removePurchasedItems(manager as never, 'acc-1', [
+        { productVariantId: 'v-1', quantity: 2 },
+      ]);
+
+      expect(manager.findOne).toHaveBeenCalledWith(Cart, {
+        where: { accountId: 'acc-1' },
+        lock: { mode: 'pessimistic_write' },
+      });
+      expect(manager.delete).toHaveBeenCalledWith(CartItem, { id: 'ci-1' });
+      expect(manager.save).not.toHaveBeenCalled();
+    });
+
+    it('keeps the remainder when the cart holds more than was bought', async () => {
+      const { service, manager } = createService();
+      manager.findOne.mockResolvedValue({ id: 'cart-1' });
+      const item = { id: 'ci-1', productVariantId: 'v-1', quantity: 5 };
+      manager.find.mockResolvedValue([item]);
+
+      await service.removePurchasedItems(manager as never, 'acc-1', [
+        { productVariantId: 'v-1', quantity: 2 },
+        { productVariantId: 'v-1', quantity: 1 },
+      ]);
+
+      expect(manager.delete).not.toHaveBeenCalled();
+      expect(manager.save).toHaveBeenCalledWith(CartItem, {
+        ...item,
+        quantity: 2,
+      });
+    });
+
+    it('leaves variants that were not purchased untouched', async () => {
+      const { service, manager } = createService();
+      manager.findOne.mockResolvedValue({ id: 'cart-1' });
+      manager.find.mockResolvedValue([]);
+
+      await service.removePurchasedItems(manager as never, 'acc-1', [
+        { productVariantId: 'v-1', quantity: 1 },
+      ]);
+
+      expect(manager.delete).not.toHaveBeenCalled();
+      expect(manager.save).not.toHaveBeenCalled();
+    });
+
+    it('returns quietly when the account has no cart', async () => {
+      const { service, manager } = createService();
+      manager.findOne.mockResolvedValue(null);
+
+      await service.removePurchasedItems(manager as never, 'acc-1', [
+        { productVariantId: 'v-1', quantity: 1 },
+      ]);
+
+      expect(manager.find).not.toHaveBeenCalled();
+      expect(manager.delete).not.toHaveBeenCalled();
+    });
   });
 });

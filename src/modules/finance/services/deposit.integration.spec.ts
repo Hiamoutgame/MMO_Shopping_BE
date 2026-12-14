@@ -180,6 +180,7 @@ describeDb('Deposit + wallet integration (real Postgres)', () => {
       new DirectPaymentHandler(
         { add: jest.fn() } as never,
         { add: jest.fn() } as never,
+        { removePurchasedItems: jest.fn() } as never,
       ),
     );
   }, 120_000);

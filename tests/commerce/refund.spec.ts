@@ -13,7 +13,7 @@ async function refundCredits(orderId: string) {
 }
 
 test.describe('D. Refunds', () => {
-  test('full refund returns the whole amount and closes the order', async ({
+  test('full refund is recorded without crediting the wallet and closes the order', async ({
     admin,
     anon,
     userA,
@@ -33,31 +33,21 @@ test.describe('D. Refunds', () => {
       totalAmount: '200000.0000',
       refundedAmount: '200000.0000',
     });
-    expect(await walletBalance(userA.api)).toBe('200000.0000');
-    expect(await refundCredits(order.id)).toEqual([{ amount: '200000.0000' }]);
-
-    const ledger = expectEnvelope(
-      await userA.api.get('v1/wallet-transactions'),
-      200,
-    );
-    expect(ledger.items[0]).toMatchObject({
-      type: 'CREDIT',
-      purpose: 'REFUND',
-      orderId: order.id,
-      amount: '200000.0000',
-      balanceBefore: '0.0000',
-      balanceAfter: '200000.0000',
-    });
+    // Admin pays the customer back at the bank: the wallet never moves.
+    expect(await walletBalance(userA.api)).toBe('0.0000');
+    expect(await refundCredits(order.id)).toEqual([]);
 
     // Delivered goods are no longer exposed once the order is fully refunded.
-    const own = expectEnvelope(await userA.api.get(`v1/orders/${order.id}`), 200);
+    const own = expectEnvelope(
+      await userA.api.get(`v1/orders/${order.id}`),
+      200,
+    );
     expect(own.order.status).toBe('REFUNDED');
     expect(own.order.items[0].deliveryPayload).toBeUndefined();
 
     // Nothing left to refund.
     const again = await refund(admin.api, order.id);
     expect(again.status).toBe(400);
-    expect(await walletBalance(userA.api)).toBe('200000.0000');
   });
 
   test('partial refunds accumulate and the last one closes the order', async ({
@@ -79,12 +69,10 @@ test.describe('D. Refunds', () => {
       refundedAmount: '30000.5000',
       totalAmount: '100000.0000',
     });
-    expect(await walletBalance(userA.api)).toBe('30000.5000');
 
     // Over the remaining 69999.5
     const tooMuch = await refund(admin.api, order.id, { amount: '69999.5001' });
     expect(tooMuch.status).toBe(400);
-    expect(await walletBalance(userA.api)).toBe('30000.5000');
 
     const second = expectEnvelope(
       await refund(admin.api, order.id, { amount: '69999.5' }),
@@ -95,11 +83,8 @@ test.describe('D. Refunds', () => {
       paymentStatus: 'REFUNDED',
       refundedAmount: '100000.0000',
     });
-    expect(await walletBalance(userA.api)).toBe('100000.0000');
-    expect(await refundCredits(order.id)).toEqual([
-      { amount: '30000.5000' },
-      { amount: '69999.5000' },
-    ]);
+    expect(await walletBalance(userA.api)).toBe('0.0000');
+    expect(await refundCredits(order.id)).toEqual([]);
   });
 
   test('refund amount must be positive, numeric and within the remaining balance', async ({
@@ -122,6 +107,21 @@ test.describe('D. Refunds', () => {
     expect(row).toEqual({ status: 'COMPLETED', refunded_amount: '0.0000' });
   });
 
+  test('refund requires a reason and a bank reference', async ({
+    admin,
+    anon,
+    userA,
+  }) => {
+    const { order } = await placeOrder(admin.api, anon, userA.api);
+    for (const missing of ['reason', 'bankReference']) {
+      const result = await refund(admin.api, order.id, {
+        [missing]: undefined,
+      });
+      expect.soft(result.status, `missing ${missing}`).toBe(400);
+      expect.soft(result.body.errorCode).toBe('MANUAL_REFUND_DETAILS_REQUIRED');
+    }
+  });
+
   test('refund requires an Idempotency-Key and the ADMIN role', async ({
     admin,
     anon,
@@ -130,7 +130,10 @@ test.describe('D. Refunds', () => {
   }) => {
     const { order } = await placeOrder(admin.api, anon, userA.api);
 
-    const noKey = await admin.api.post(`v1/admin/orders/${order.id}/refund`, {});
+    const noKey = await admin.api.post(
+      `v1/admin/orders/${order.id}/refund`,
+      {},
+    );
     expect(noKey.status).toBe(400);
 
     expect((await refund(anon, order.id)).status).toBe(401);
@@ -142,7 +145,7 @@ test.describe('D. Refunds', () => {
     expect(await walletBalance(userA.api)).toBe('0.0000');
   });
 
-  test('replaying a refund with the same Idempotency-Key does not pay twice', async ({
+  test('replaying a refund with the same Idempotency-Key records it once', async ({
     admin,
     anon,
     userA,
@@ -159,16 +162,24 @@ test.describe('D. Refunds', () => {
       201,
     );
     expect(replay).toEqual(first);
-    expect(await walletBalance(userA.api)).toBe('40000.0000');
-    expect(await refundCredits(order.id)).toEqual([{ amount: '40000.0000' }]);
+    const [row] = await dbQuery<{ refunded_amount: string }>(
+      'SELECT refunded_amount FROM orders WHERE id = $1',
+      [order.id],
+    );
+    expect(row).toEqual({ refunded_amount: '40000.0000' });
+    expect(await refundCredits(order.id)).toEqual([]);
 
     // Same key, different amount.
-    const conflict = await refund(admin.api, order.id, { amount: '50000' }, key);
+    const conflict = await refund(
+      admin.api,
+      order.id,
+      { amount: '50000' },
+      key,
+    );
     expect(conflict.status).toBe(409);
-    expect(await walletBalance(userA.api)).toBe('40000.0000');
   });
 
-  test('concurrent full refunds pay out exactly once', async ({
+  test('concurrent full refunds are recorded exactly once', async ({
     admin,
     anon,
     userA,
@@ -180,8 +191,8 @@ test.describe('D. Refunds', () => {
       refund(admin.api, order.id),
     ]);
     expect(results.map((r) => r.status).sort()).toEqual([201, 400, 400]);
-    expect(await walletBalance(userA.api)).toBe('100000.0000');
-    expect(await refundCredits(order.id)).toEqual([{ amount: '100000.0000' }]);
+    expect(await walletBalance(userA.api)).toBe('0.0000');
+    expect(await refundCredits(order.id)).toEqual([]);
   });
 
   test('concurrent partial refunds never exceed the order total', async ({
@@ -197,7 +208,7 @@ test.describe('D. Refunds', () => {
     expect(results.filter((r) => r.status === 201)).toHaveLength(2);
     expect(results.filter((r) => r.status === 400)).toHaveLength(2);
 
-    expect(await walletBalance(userA.api)).toBe('80000.0000');
+    expect(await walletBalance(userA.api)).toBe('0.0000');
     const [row] = await dbQuery<{
       status: string;
       payment_status: string;
@@ -224,17 +235,14 @@ test.describe('D. Refunds', () => {
     const key = idempotencyKey('shared-refund');
 
     expectEnvelope(await refund(admin.api, first.order.id, {}, key), 201);
-    expect(await walletBalance(userA.api)).toBe('100000.0000');
 
     const other = await refund(admin.api, second.order.id, {}, key);
     // Either the key is scoped per order (refund happens) or it is a conflict.
     // Silently replaying the first order's response is not acceptable.
     if (other.status === 201) {
       expect(other.body.data.order.id).toBe(second.order.id);
-      expect(await walletBalance(userB.api)).toBe('100000.0000');
     } else {
       expect(other.status).toBe(409);
-      expect(await walletBalance(userB.api)).toBe('0.0000');
     }
   });
 
@@ -268,7 +276,9 @@ test.describe('D. Refunds', () => {
     const result = await admin.api.patch(`v1/admin/orders/${order.id}/status`, {
       status: 'REFUNDED',
     });
-    expect.soft(result.status, 'COMPLETED -> REFUNDED via status API').toBe(400);
+    expect
+      .soft(result.status, 'COMPLETED -> REFUNDED via status API')
+      .toBe(400);
 
     const [row] = await dbQuery<{
       status: string;

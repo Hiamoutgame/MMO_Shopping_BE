@@ -7,9 +7,13 @@ import {
   Param,
   Query,
   Patch,
+  UseGuards,
 } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { SWAGGER_TAGS } from '../../../common/swagger/swagger-tags';
+import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../../common/guards/roles.guard';
+import { Roles } from '../../../common/decorators/roles.decorator';
 import { PurchaseService } from '../services/purchase.service';
 import {
   CreatePurchaseBatchDto,
@@ -22,6 +26,9 @@ import { CostTier } from '../entities/cost-tier.entity';
 
 @ApiTags(SWAGGER_TAGS.PURCHASE)
 @Controller('v1/purchase')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('ADMIN')
+@ApiBearerAuth()
 export class PurchaseController {
   constructor(private readonly purchaseService: PurchaseService) {}
 

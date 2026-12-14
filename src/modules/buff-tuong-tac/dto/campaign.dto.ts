@@ -5,10 +5,10 @@ import {
   IsISO8601,
   IsInt,
   IsNotEmpty,
-  IsObject,
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -23,9 +23,20 @@ const RawValue = () =>
   );
 
 export class CreateCampaignDto {
-  @ApiProperty()
+  // Bỏ trống thì gói tự tạo sản phẩm ẩn để giữ giá riêng (cần pricePerThousand).
+  @ApiPropertyOptional()
+  @IsOptional()
   @IsUUID()
-  productId!: string;
+  productId?: string;
+
+  @ApiPropertyOptional({
+    description: 'Giá bán cho 1.000 lượt, VND, số nguyên dạng chuỗi',
+    example: '15000',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[1-9]\d{0,11}$/)
+  pricePerThousand?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -38,11 +49,12 @@ export class CreateCampaignDto {
   @MaxLength(255)
   name!: string;
 
-  @ApiProperty()
+  @ApiPropertyOptional({ description: 'Bỏ trống thì tự tạo từ tên' })
+  @IsOptional()
   @IsString()
   @IsNotEmpty()
   @MaxLength(255)
-  slug!: string;
+  slug?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -76,33 +88,37 @@ export class CreateCampaignDto {
   @Min(1)
   externalServiceId?: number;
 
-  @ApiProperty({ description: 'Số lượng tối đa mỗi request' })
+  @ApiPropertyOptional({
+    description: 'Số lượng tối đa mỗi request, mặc định theo nhà cung cấp',
+  })
+  @IsOptional()
   @RawValue()
   @IsInt()
   @Min(1)
-  maxQuantityPerOrder!: number;
+  maxQuantityPerOrder?: number;
 
-  @ApiProperty()
-  @IsISO8601({ strict: true })
-  startTime!: string;
-
-  @ApiProperty()
-  @IsISO8601({ strict: true })
-  endTime!: string;
-
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Mặc định là lúc tạo' })
   @IsOptional()
-  @IsObject()
-  completionConditions?: Record<string, any>;
+  @IsISO8601({ strict: true })
+  startTime?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Mặc định là bán không thời hạn' })
   @IsOptional()
-  @IsObject()
-  rewards?: Record<string, any>;
+  @IsISO8601({ strict: true })
+  endTime?: string;
 }
 
 // Không có status/productId/slug: status chỉ đổi qua các endpoint lifecycle.
 export class UpdateCampaignDto {
+  @ApiPropertyOptional({
+    description: 'Giá bán cho 1.000 lượt, VND, số nguyên dạng chuỗi',
+    example: '15000',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[1-9]\d{0,11}$/)
+  pricePerThousand?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
@@ -155,41 +171,6 @@ export class UpdateCampaignDto {
   @IsOptional()
   @IsISO8601({ strict: true })
   endTime?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsObject()
-  completionConditions?: Record<string, any>;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsObject()
-  rewards?: Record<string, any>;
-}
-
-export class JoinCampaignDto {
-  @ApiProperty({ description: 'Username hoặc URL TikTok cần buff' })
-  @Transform(({ obj, key }: { obj: Record<string, unknown>; key: string }) => {
-    const raw = obj[key];
-    return typeof raw === 'string' ? raw.trim() : raw;
-  })
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(200)
-  tiktokTarget!: string;
-
-  @ApiProperty({ description: 'Số lượt buff yêu cầu' })
-  @RawValue()
-  @IsInt()
-  @Min(1)
-  quantity!: number;
-
-  // Account tham gia luôn lấy từ JWT; field này chỉ được nhận để từ chối khi
-  // client cố tham gia thay account khác.
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsUUID()
-  accountId?: string;
 }
 
 export class UpdateRequestStatusDto {

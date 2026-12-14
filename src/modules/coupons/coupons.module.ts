@@ -8,6 +8,7 @@ import { CouponsService } from './services/coupons.service';
 import { CouponsController } from './controllers/coupons.controller';
 import { Voucher } from '../commerce/entities/voucher.entity';
 import { Account } from '../identity/entities/account.entity';
+import { IdentityModule } from '../identity/identity.module';
 import { Order } from '../commerce/entities/order.entity';
 import { Product } from '../catalog/entities/product.entity';
 import { Season } from '../seasons/entities/season.entity';
@@ -27,6 +28,7 @@ import { Package } from '../packages/entities/package.entity';
       Season,
       Package,
     ]),
+    IdentityModule,
   ],
   providers: [CouponsService],
   controllers: [CouponsController],

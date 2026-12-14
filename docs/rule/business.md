@@ -35,7 +35,7 @@ Các quy tắc dưới đây áp dụng khi sửa nghiệp vụ backend, fronten
 | BIZ-13 | Không có sellerCode, seller discount, ví nhận tiền hay bước chia hoa hồng seller trong luồng shop đích | Không đổi tên seller thành admin rồi giữ lại nghiệp vụ cũ |
 | BIZ-14 | Tiền giữ dạng decimal string ở API/TS; tính bằng công cụ tiền hiện có, không dùng phép tính số thực JS cho nghiệp vụ | Tránh sai số; đối soát số dư và ledger |
 | BIZ-15 | Checkout/refund/callback giữ cơ chế chống xử lý lặp theo hợp đồng từng API | Idempotency: gửi lại cùng yêu cầu không ghi tiền/giao hàng lần hai |
-| BIZ-16 | Hoàn tiền đi qua workflow: đơn ví hoàn qua ledger, đơn SePay Direct do admin chuyển khoản tay và hệ thống ghi nhận; không sửa số dư bằng UI hoặc sửa lịch sử cho khớp | Theo dõi được nguyên nhân và số tiền đã hoàn |
+| BIZ-16 | Hoàn tiền đi qua workflow: với mọi đơn, admin chuyển khoản tay cho khách và hệ thống chỉ ghi nhận, không cộng ví; không sửa số dư bằng UI hoặc sửa lịch sử cho khớp | Theo dõi được nguyên nhân và số tiền đã hoàn |
 | BIZ-17 | Chốt cách báo giá và tính tiền cho Buff tương tác trước khi triển khai thanh toán | Kế thừa và thay thế luồng tính giá cũ của Chung Sức |
 | BIZ-18 | Áp dụng REQ-01 khi xác định danh mục dịch vụ dành cho khách | Hai dịch vụ chính thức là **Bán tài khoản TikTok** (thay *Bán tài nguyên*) và **Buff tương tác** (thay *Chung Sức*) |
 | BIZ-19 | Nhà cung cấp hoặc nhiều công cụ bên ngoài không tự trở thành nhiều người bán trên website | Shop vẫn chịu trách nhiệm với khách; giữ quyền truy cập dữ liệu theo account |

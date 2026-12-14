@@ -1,5 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsObject, IsOptional, IsUUID } from 'class-validator';
+import { Type } from 'class-transformer';
+import {
+  IsDefined,
+  IsObject,
+  IsOptional,
+  IsUUID,
+  ValidateNested,
+} from 'class-validator';
+import { PublicMetadataDto } from './public-metadata.dto';
 
 export class CreateInventoryItemDto {
   @ApiProperty()
@@ -9,6 +17,13 @@ export class CreateInventoryItemDto {
   @ApiProperty({ type: Object })
   @IsObject()
   payload!: Record<string, unknown>;
+
+  @ApiProperty({ type: PublicMetadataDto })
+  @IsDefined()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => PublicMetadataDto)
+  publicMetadata!: PublicMetadataDto;
 
   @ApiPropertyOptional({ type: Object })
   @IsOptional()

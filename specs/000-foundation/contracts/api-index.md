@@ -164,13 +164,14 @@ Backend lưu giá khi tạo yêu cầu `PENDING`. Worker gửi đơn sang nhà c
 
 | Method   | URL                                          | Quyền         | Mô tả                                                                 |
 | :------- | :------------------------------------------- | :------------ | :-------------------------------------------------------------------- |
-| `GET`    | `/api/v1/campaigns`                          | Public        | Danh sách campaign                                                    |
+| `GET`    | `/api/v1/campaigns`                          | Public        | Danh sách campaign đã công bố, không gồm `DRAFT`                      |
 | `GET`    | `/api/v1/campaigns/active`                   | Public        | Gói đã cấu hình dịch vụ và đang mở                    |
 | `GET`    | `/api/v1/campaigns/{id}`                     | Public        | Chi tiết campaign                                                     |
 | `GET`    | `/api/v1/campaigns/by-slug/{slug}`           | Public        | Chi tiết campaign theo slug                                           |
 | `GET`    | `/api/v1/campaigns/{id}/progress`            | Public        | `participantCount`, `totalQuantity` của các yêu cầu chưa hủy          |
 | `GET`    | `/api/v1/campaigns/requests/me`              | User (JWT)    | 50 yêu cầu gần nhất của chính mình                                    |
 | `POST`   | `/api/v1/campaigns/requests/{requestId}/cancel` | User (JWT) | Hủy yêu cầu của mình khi còn `PENDING`                                |
+| `GET`    | `/api/v1/admin/campaigns`                    | Admin         | [Toàn bộ campaign](../../004-single-owner-shop/contracts/api/GET_admin_campaigns.md), gồm `DRAFT` và cấu hình dịch vụ |
 | `POST`   | `/api/v1/campaigns`                          | Admin         | Tạo campaign, trạng thái ban đầu `DRAFT`                              |
 | `PATCH`  | `/api/v1/campaigns/{id}`                     | Admin         | Sửa tên, mô tả, ảnh, cấu hình dịch vụ, giới hạn số lượt, thời gian, rewards             |
 | `POST`   | `/api/v1/campaigns/{id}/activate`            | Admin         | `DRAFT`/`UPCOMING`/`PAUSED` → `ACTIVE` (hoặc `UPCOMING` nếu chưa tới giờ) |

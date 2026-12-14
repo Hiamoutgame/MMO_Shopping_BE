@@ -154,7 +154,9 @@ export class AdminCommerceController {
   }
 
   @Post('orders/:id/refund')
-  @ApiOperation({ summary: 'Admin refund order' })
+  @ApiOperation({
+    summary: 'Admin record a refund already sent by bank transfer',
+  })
   async refundOrder(
     @Param('id') id: string,
     @Body() dto: RefundOrderDto,

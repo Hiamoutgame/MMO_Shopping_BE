@@ -30,6 +30,7 @@ Cập nhật hàng trong kho chung của shop bằng quyền `ADMIN`, theo chuy�
 
 - `productVariantId?`: UUID tùy chọn theo DTO hiện tại.
 - `payload?`: object tùy chọn, backend mã hóa; không gửi `encryptedPayload`.
+- `publicMetadata?`: object tùy chọn gồm `followerCount` (số nguyên từ 0), `videoCount` (số nguyên từ 0), `niche` (chuỗi 1 đến 100 ký tự). DB có check constraint cho ba khóa này. Khóa không gửi giữ giá trị cũ.
 - `status?`: trạng thái inventory hợp lệ theo enum.
 - `metadata?`: object tùy chọn, không chứa secret/payload.
 

@@ -4,6 +4,7 @@ import {
   Post,
   Body,
   Param,
+  ParseEnumPipe,
   ParseUUIDPipe,
   Query,
   UseGuards,
@@ -11,7 +12,12 @@ import {
   HttpStatus,
   NotFoundException,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { BuffRequest } from '../entities/buff-request.entity';
@@ -21,6 +27,7 @@ import {
 } from '../dto/buff-request.dto';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
+import { createApiResponse } from '../../../common/utils/api-response';
 import { SWAGGER_TAGS } from '../../../common/swagger/swagger-tags';
 import { RequestStatus } from '../enums/request-status.enum';
 import { BuffTuongTacService } from '../services/buff-tuong-tac.service';
@@ -46,14 +53,14 @@ export class BuffRequestController {
     @CurrentUser('subject') accountId: string,
     @Param('campaignId', ParseUUIDPipe) campaignId: string,
     @Body() dto: CreateBuffRequestDto,
-  ): Promise<BuffRequestResponseDto> {
+  ) {
     this.externalApi.ensureConfigured();
     const savedRequest = await this.buffService.joinCampaign(
       campaignId,
       accountId,
       dto,
     );
-    return this.mapToResponseDto(savedRequest);
+    return createApiResponse(this.buffService.toRequestView(savedRequest));
   }
 
   @Get('campaigns/:campaignId/requests')
@@ -62,24 +69,19 @@ export class BuffRequestController {
   @ApiResponse({ status: 200, type: [BuffRequestResponseDto] })
   async getCampaignRequests(
     @CurrentUser('subject') accountId: string,
-    @Param('campaignId') campaignId: string,
-    @Query('status') status?: RequestStatus,
-  ): Promise<BuffRequestResponseDto[]> {
-    const whereClause: any = {
-      campaignId,
-      accountId,
-    };
-
-    if (status) {
-      whereClause.status = status;
-    }
-
+    @Param('campaignId', ParseUUIDPipe) campaignId: string,
+    @Query('status', new ParseEnumPipe(RequestStatus, { optional: true }))
+    status?: RequestStatus,
+  ) {
     const requests = await this.buffRequestRepository.find({
-      where: whereClause,
+      where: { campaignId, accountId, ...(status ? { status } : {}) },
       order: { joinedAt: 'DESC' },
+      take: 100,
     });
 
-    return requests.map((req) => this.mapToResponseDto(req));
+    return createApiResponse(
+      requests.map((req) => this.buffService.toRequestView(req)),
+    );
   }
 
   @Get('requests/:requestId')
@@ -88,18 +90,17 @@ export class BuffRequestController {
   @ApiResponse({ status: 200, type: BuffRequestResponseDto })
   async getRequestById(
     @CurrentUser('subject') accountId: string,
-    @Param('requestId') requestId: string,
-  ): Promise<BuffRequestResponseDto> {
+    @Param('requestId', ParseUUIDPipe) requestId: string,
+  ) {
     const buffRequest = await this.buffRequestRepository.findOne({
       where: { id: requestId, accountId },
-      relations: { campaign: true },
     });
 
     if (!buffRequest) {
       throw new NotFoundException('Buff request not found');
     }
 
-    return this.mapToResponseDto(buffRequest);
+    return createApiResponse(this.buffService.toRequestView(buffRequest));
   }
 
   @Get('my-requests')
@@ -108,42 +109,17 @@ export class BuffRequestController {
   @ApiResponse({ status: 200, type: [BuffRequestResponseDto] })
   async getMyRequests(
     @CurrentUser('subject') accountId: string,
-    @Query('status') status?: RequestStatus,
-  ): Promise<BuffRequestResponseDto[]> {
-    const whereClause: any = { accountId };
-
-    if (status) {
-      whereClause.status = status;
-    }
-
+    @Query('status', new ParseEnumPipe(RequestStatus, { optional: true }))
+    status?: RequestStatus,
+  ) {
     const requests = await this.buffRequestRepository.find({
-      where: whereClause,
-      relations: { campaign: true },
+      where: { accountId, ...(status ? { status } : {}) },
       order: { joinedAt: 'DESC' },
       take: 100,
     });
 
-    return requests.map((req) => this.mapToResponseDto(req));
-  }
-
-  private mapToResponseDto(request: BuffRequest): BuffRequestResponseDto {
-    return {
-      id: request.id,
-      campaignId: request.campaignId,
-      accountId: request.accountId,
-      targetAccountHash: request.targetAccountHash,
-      requestedQuantity: request.requestedQuantity,
-      completedQuantity: request.completedQuantity,
-      failedQuantity: request.failedQuantity,
-      status: request.status,
-      platform: request.platform,
-      externalOrderId: request.externalOrderId,
-      metadata: request.metadata,
-      joinedAt: request.joinedAt,
-      unitPrice: request.unitPrice,
-      currency: request.currency,
-      orderId: request.orderId,
-      cancelledAt: request.cancelledAt,
-    };
+    return createApiResponse(
+      requests.map((req) => this.buffService.toRequestView(req)),
+    );
   }
 }

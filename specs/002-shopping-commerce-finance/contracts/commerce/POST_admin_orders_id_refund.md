@@ -12,12 +12,7 @@
 
 ## Mô tả
 
-Hoàn tiền và cập nhật payment/order status. Cách hoàn phụ thuộc phương thức thanh toán của đơn:
-
-| Đơn | Cách hoàn | Ví |
-| --- | --- | --- |
-| Trả bằng ví | Hệ thống cộng lại ví khách qua ledger idempotent | Cộng ví khách |
-| `SEPAY_DIRECT` | Admin tự chuyển khoản ngoài hệ thống trước, rồi gọi API này để ghi nhận | Không đụng ví nào |
+Ghi nhận khoản hoàn và cập nhật payment/order status. Với mọi đơn, kể cả đơn trả bằng ví, admin thương lượng với khách qua Zalo/Telegram, tự chuyển khoản trước, rồi gọi API này để ghi nhận. API không cộng ví và không tạo `WalletTransaction`.
 
 ## Request
 
@@ -32,8 +27,8 @@ Hoàn tiền và cập nhật payment/order status. Cách hoàn phụ thuộc ph
 ### Body
 
 - `amount?`: số tiền hoàn. Bỏ trống thì hoàn hết phần còn lại.
-- `reason`: lý do, 3 đến 500 ký tự. Bắt buộc với đơn `SEPAY_DIRECT`. Với đơn ví, backend hiện chưa từ chối khi thiếu.
-- `bankReference?`: mã giao dịch ngân hàng của lần chuyển hoàn, 3 đến 100 ký tự. Bắt buộc với đơn `SEPAY_DIRECT`.
+- `reason`: lý do, 3 đến 500 ký tự. Bắt buộc.
+- `bankReference`: mã giao dịch ngân hàng của lần chuyển hoàn, 3 đến 100 ký tự. Bắt buộc.
 
 ### Headers
 
@@ -81,7 +76,7 @@ Hoàn tiền và cập nhật payment/order status. Cách hoàn phụ thuộc ph
 
 - `VALIDATION_ERROR`
 - `INVALID_REFUND_AMOUNT`: số tiền vượt phần còn được hoàn.
-- `MANUAL_REFUND_DETAILS_REQUIRED`: đơn `SEPAY_DIRECT` thiếu `reason` hoặc `bankReference`.
+- `MANUAL_REFUND_DETAILS_REQUIRED`: thiếu `reason` hoặc `bankReference`.
 - `UNAUTHORIZED`
 - `FORBIDDEN`
 - `NOT_FOUND`
@@ -113,7 +108,7 @@ Client bắt buộc gửi header `Idempotency-Key`; replay hợp lệ trả lạ
 
 ## Audit
 
-Có. Hoàn tiền ghi `ORDER_REFUND` với `amount`, `method` (`WALLET` hoặc `MANUAL_BANK_TRANSFER`), `reason`, `bankReference`. Ghi `AdminAuditLog` cho thao tác tạo/cập nhật/xóa hoặc thay đổi tiền/order/inventory/integration/warranty.
+Có. Hoàn tiền ghi `ORDER_REFUND` với `amount`, `method` (`MANUAL_BANK_TRANSFER`; audit cũ có thể là `WALLET`), `reason`, `bankReference`. Ghi `AdminAuditLog` cho thao tác tạo/cập nhật/xóa hoặc thay đổi tiền/order/inventory/integration/warranty.
 
 ## Liên kết
 

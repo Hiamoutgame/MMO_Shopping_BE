@@ -25,7 +25,7 @@ code (Hiến pháp mục 3, 4). Task `[ ]` là **chưa làm**; không đánh `[x
 - [ ] T001 Chạy và ghi baseline `npm run build`, `npm run lint`, `npm test -- --runInBand`; phân biệt lỗi sẵn có
 - [ ] T002 [P] Tạo thư mục `tests/admin-panel/` và helper dùng chung `tests/helpers/admin-access.ts` (hàm kiểm một route trả 401 cho guest, 403 cho `USER`) (FR-001, SC-001)
 - [ ] T003 [P] Xin duyệt dependency mới: thư viện gửi mail (US13), làm sạch HTML (US4, US11), lập lịch tuỳ chọn (điểm G); ghi quyết định vào plan
-- [ ] T004 [P] Chốt các điểm chặn P1 với chủ dự án: #1, #2, #3, #4, #7, A, B, E, F (không tự chốt thay)
+- [ ] T004 [P] Chốt các điểm chặn P1 với chủ dự án (#1 đã chốt 14/12/2026: theo từng nick): #2, #3, #4, #7, A, B, E, F (không tự chốt thay)
 
 ---
 
@@ -51,19 +51,19 @@ code (Hiến pháp mục 3, 4). Task `[ ]` là **chưa làm**; không đánh `[x
 
 ## Phase 3: User Story 1 - Dashboard lợi nhuận (Priority: P1)
 
-**Goal**: Overview có `newMembers`, `orders`, `revenue`, `cost`, `profit`, `costMissing` cho 4 mốc. **Independent Test**: tạo biến thể có giá vốn, mua 2 đơn, hoàn 1 đơn, gọi overview.
+**Goal**: Overview có `newMembers`, `orders`, `revenue`, `cost`, `profit`, `costMissing` cho 4 mốc. **Independent Test**: tạo nick có giá vốn, mua 2 đơn, hoàn 1 đơn, gọi overview.
 
 - [ ] T016 [P] [US1] Unit test hàm thuần `system/report-dashboard-period.ts` (`today|week|month|all`, tz `Asia/Ho_Chi_Minh`, tuần bắt đầu thứ Hai) (FR-007) [BLOCKED #3]
 - [ ] T017 [P] [US1] Unit test hàm thuần `system/report-profit.ts` (doanh thu, giá vốn, lợi nhuận bằng `Decimal`, `costMissing`) (FR-006, SC-005)
-- [ ] T018 [P] [US1] e2e `tests/admin-panel/dashboard-profit.spec.ts`: giá bán 100000 giá vốn 60000 → lãi 40000; `quantity=3`; sửa giá vốn không đổi đơn cũ; thiếu giá vốn → `costMissing`; đơn hoàn; `USER` bị 403 (US1 kịch bản 1-5)
-- [ ] T019 [US1] Migration `AddVariantCostPriceAndOrderItemUnitCost` (`cost_price`, `unit_cost`, `cost_missing`, check `>= 0`, chỉ mục thời gian đơn); đơn cũ gắn `cost_missing = true` (FR-004, FR-005) [BLOCKED #1]
-- [ ] T020 [P] [US1] `catalog/entities/product-variant.entity.ts` thêm `costPrice`; `catalog/dto/variant.dto.ts` validate decimal string `>= 0` (FR-004) [BLOCKED #1]
+- [ ] T018 [P] [US1] e2e `tests/admin-panel/dashboard-profit.spec.ts`: giá bán 100000 giá vốn 60000 → lãi 40000; 3 nick giá vốn khác nhau; sửa giá vốn không đổi đơn cũ; thiếu giá vốn → `costMissing`; đơn hoàn; `USER` bị 403 (US1 kịch bản 1-5)
+- [ ] T019 [US1] Migration `AddInventoryCostPriceAndOrderItemTotalCost` (`inventory_items.cost_price` nullable, `order_items.total_cost`, `cost_missing`, check `>= 0`, chỉ mục thời gian đơn); đơn cũ gắn `cost_missing = true` (FR-004, FR-005)
+- [ ] T020 [P] [US1] `inventory/entities/inventory-item.entity.ts` và DTO tạo/sửa thêm `costPrice` (decimal string `>= 0` hoặc `null`); thêm `POST /admin/inventory-items/bulk` nhập nhiều nick với một `costPrice` chung, một nick lỗi thì không tạo nick nào (FR-004)
 - [ ] T021 [P] [US1] Test rò rỉ: API công khai `catalog.controller.ts` và giỏ hàng không trả `costPrice` (`tests/security/data-leak.spec.ts`) (Hiến pháp III)
-- [ ] T022 [US1] `commerce/entities/order-item.entity.ts` thêm `unitCost`, `costMissing`; `CommerceService.checkout` chụp snapshot trong cùng transaction (FR-005)
+- [ ] T022 [US1] `commerce/entities/order-item.entity.ts` thêm `totalCost`, `costMissing`; `CommerceService.checkout` và `DirectPaymentHandler` chụp snapshot trong cùng transaction chuyển nick sang `SOLD` (FR-005)
 - [ ] T023 [US1] Hàm thuần `system/report-dashboard-period.ts` và `system/report-profit.ts` (làm cho T016, T017 pass)
 - [ ] T024 [US1] `SystemQueryService.getDashboardOverview`: thêm khối `periods` 4 mốc, `recentOrders` 10, `recentDeposits` 10; tổng hợp bằng SQL `SUM` numeric; xử lý đơn hoàn theo quyết định (FR-006, FR-007) [BLOCKED #2, B]
 - [ ] T025 [US1] Giữ nguyên khoá `last24Hours`/`last30Days` hiện có và thêm khối mới (không phá FE hiện tại) [BLOCKED B]
-- [ ] T026 [US1] Viết hợp đồng 10 mục cho endpoint thay đổi (overview, tạo/sửa biến thể có `costPrice`) trong `specs/005-admin-panel/contracts/system/` và `.../catalog/`
+- [ ] T026 [US1] Viết hợp đồng 10 mục cho endpoint thay đổi (overview, tạo/sửa/nhập lô nick có `costPrice`) trong `specs/005-admin-panel/contracts/system/` và `.../inventory/`
 - [ ] T027 [US1] Migration up/down/up cho T019 (SC-010)
 
 ---

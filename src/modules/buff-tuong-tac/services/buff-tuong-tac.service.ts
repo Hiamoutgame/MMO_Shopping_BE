@@ -6,19 +6,22 @@ import {
   ForbiddenException,
   Logger,
 } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, IsNull, Not, Repository } from 'typeorm';
+import { EntityManager, In, IsNull, Not, Repository } from 'typeorm';
 import { InjectQueue } from '@nestjs/bull';
 import { Cron } from '@nestjs/schedule';
 import type { Queue } from 'bull';
 import { CryptoService } from '../../../common/crypto/crypto.service';
 import { formatMoney, money } from '../../../common/utils/money';
+import { slugify } from '../../../common/utils/slug';
 import { BuffCampaign } from '../entities/buff-campaign.entity';
 import {
   BuffRequest,
   type BuffSubmission,
 } from '../entities/buff-request.entity';
 import { Product } from '../../catalog/entities/product.entity';
+import { ProductStatus } from '../../catalog/enums/product-status.enum';
 import { PriceEngineService } from '../../pricing/services/price-engine.service';
 import { CampaignStatus } from '../enums/campaign-status.enum';
 import {
@@ -32,7 +35,13 @@ import {
   UpdateRequestStatusDto,
 } from '../dto/campaign.dto';
 import { CreateBuffRequestDto } from '../dto/buff-request.dto';
-import { TangTuongTacApiService } from '../../external-integrations/services/tang-tuong-tac-api.service';
+import {
+  TangTuongTacApiService,
+  type ProviderService,
+} from '../../external-integrations/services/tang-tuong-tac-api.service';
+
+// Gói không đặt thời hạn vẫn cần end_time vì cột này NOT NULL.
+const OPEN_ENDED = new Date('2099-12-31T00:00:00.000Z');
 
 type LifecycleAction = 'activate' | 'pause' | 'end' | 'close';
 
@@ -59,8 +68,6 @@ const ALLOWED_FROM: Record<LifecycleAction, CampaignStatus[]> = {
 export interface RequestView {
   id: string;
   campaignId: string;
-  accountId: string;
-  orderId: string | null;
   targetMasked: string;
   requestedQuantity: number;
   completedQuantity: number;
@@ -70,6 +77,12 @@ export interface RequestView {
   currency: string;
   joinedAt: Date;
   cancelledAt: Date | null;
+}
+
+// statusHistory chứa accountId và ghi chú nội bộ của admin nên chỉ admin thấy.
+export interface AdminRequestView extends RequestView {
+  accountId: string;
+  orderId: string | null;
   statusHistory: StatusHistoryEntry[];
 }
 
@@ -86,7 +99,7 @@ export interface MyRequestView extends RequestView {
   campaign: { id: string; name: string; slug: string } | null;
 }
 
-export interface CampaignRequestView extends RequestView {
+export interface CampaignRequestView extends AdminRequestView {
   account: { id: string; email: string; name: string } | null;
 }
 
@@ -109,64 +122,155 @@ export class BuffTuongTacService {
   ) {}
 
   async createCampaign(dto: CreateCampaignDto): Promise<BuffCampaign> {
-    const startTime = new Date(dto.startTime);
-    const endTime = new Date(dto.endTime);
+    const startTime = dto.startTime ? new Date(dto.startTime) : new Date();
+    const endTime = dto.endTime ? new Date(dto.endTime) : OPEN_ENDED;
+    const slug =
+      dto.slug ??
+      `${slugify(dto.name).slice(0, 200) || 'goi-buff'}-${randomUUID().slice(0, 8)}`;
 
     if (startTime >= endTime) {
       throw new BadRequestException('Start time must be before end time');
     }
 
-    const product = await this.productRepo.findOne({
-      where: { id: dto.productId },
-    });
-
-    if (!product) {
-      throw new NotFoundException(
-        `Product with ID "${dto.productId}" not found`,
+    const { productId, pricePerThousand } = dto;
+    if (Boolean(productId) === Boolean(pricePerThousand)) {
+      throw new BadRequestException(
+        'Provide either pricePerThousand or productId',
       );
+    }
+    if (productId) {
+      const product = await this.productRepo.findOne({
+        where: { id: productId },
+      });
+      if (!product) {
+        throw new NotFoundException(`Product with ID "${productId}" not found`);
+      }
     }
 
     const existing = await this.campaignRepo.findOne({
-      where: { slug: dto.slug },
+      where: { slug },
     });
 
     if (existing) {
       throw new BadRequestException(
-        `Campaign with slug "${dto.slug}" already exists`,
+        `Campaign with slug "${slug}" already exists`,
+      );
+    }
+
+    const external =
+      dto.externalServiceId != null
+        ? await this.resolveExternalService(
+            dto.externalServiceId,
+            dto.maxQuantityPerOrder,
+          )
+        : null;
+    const maxQuantityPerOrder =
+      dto.maxQuantityPerOrder ?? external?.externalMaxQuantity;
+    if (maxQuantityPerOrder === undefined) {
+      throw new BadRequestException(
+        'maxQuantityPerOrder is required without a provider service',
       );
     }
 
     const campaign = this.campaignRepo.create({
       seasonId: dto.seasonId,
-      productId: dto.productId,
+      productId,
       name: dto.name,
-      slug: dto.slug,
+      slug,
       description: dto.description,
       imageUrl: dto.imageUrl,
       buffType: dto.buffType,
-      maxQuantityPerOrder: dto.maxQuantityPerOrder,
+      maxQuantityPerOrder,
       platform: dto.platform?.trim(),
-      ...(dto.externalServiceId != null
-        ? await this.resolveExternalService(
-            dto.externalServiceId,
-            dto.maxQuantityPerOrder,
-          )
-        : {}),
+      ...external,
       startTime,
       endTime,
-      completionConditions: dto.completionConditions,
-      rewards: dto.rewards,
       status: CampaignStatus.DRAFT,
     });
 
-    return this.campaignRepo.save(campaign);
+    return this.saveCampaign(campaign, pricePerThousand);
   }
 
   async findAll(): Promise<BuffCampaign[]> {
     return this.campaignRepo.find({
-      relations: { product: true, season: true },
+      relations: { product: true },
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  listProviderServices(): Promise<ProviderService[]> {
+    return this.externalApi.listOrderableServices();
+  }
+
+  private async saveCampaign(
+    campaign: BuffCampaign,
+    pricePerThousand?: string,
+  ): Promise<BuffCampaign> {
+    try {
+      if (!pricePerThousand) return await this.campaignRepo.save(campaign);
+      return await this.campaignRepo.manager.transaction(async (manager) => {
+        const product = await this.savePricingProduct(
+          manager,
+          campaign,
+          formatMoney(money(pricePerThousand).div(1000)),
+        );
+        campaign.productId = product.id;
+        campaign.product = product;
+        return manager.save(BuffCampaign, campaign);
+      });
+    } catch (error) {
+      if (this.isUniqueViolation(error)) {
+        throw new ConflictException({
+          success: false,
+          data: null,
+          message: 'Dịch vụ này đã có gói buff. Hãy sửa gói đang có.',
+          errorCode: 'CAMPAIGN_SERVICE_IN_USE',
+        });
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Giá gói nằm ở basePrice của một sản phẩm ẩn chỉ thuộc về gói đó. Gói cũ trỏ
+   * tới sản phẩm bán thật thì được tách ra, không sửa giá của sản phẩm kia.
+   */
+  private async savePricingProduct(
+    manager: EntityManager,
+    campaign: BuffCampaign,
+    basePrice: string,
+  ): Promise<Product> {
+    const slug = `buff-${campaign.slug}`.slice(0, 255);
+    const owned = await manager.findOne(Product, { where: { slug } });
+    return manager.save(
+      Product,
+      manager.create(Product, {
+        ...owned,
+        name: campaign.name,
+        slug,
+        status: ProductStatus.INACTIVE,
+        basePrice,
+      }),
+    );
+  }
+
+  async findPublished(): Promise<BuffCampaign[]> {
+    return this.campaignRepo.find({
+      where: { status: Not(CampaignStatus.DRAFT) },
+      relations: { product: true },
       order: { startTime: 'DESC' },
     });
+  }
+
+  async findOnePublished(
+    key: { id: string } | { slug: string },
+  ): Promise<BuffCampaign> {
+    const campaign = await this.campaignRepo.findOne({
+      where: { ...key, status: Not(CampaignStatus.DRAFT) },
+      relations: { product: true },
+    });
+    if (!campaign) throw new NotFoundException('Campaign not found');
+    return campaign;
   }
 
   async findActive(): Promise<BuffCampaign[]> {
@@ -174,7 +278,6 @@ export class BuffTuongTacService {
     return this.campaignRepo
       .createQueryBuilder('campaign')
       .leftJoinAndSelect('campaign.product', 'product')
-      .leftJoinAndSelect('campaign.season', 'season')
       .where('campaign.status = :status', { status: CampaignStatus.ACTIVE })
       .andWhere('campaign.startTime <= :now', { now })
       .andWhere('campaign.endTime >= :now', { now })
@@ -195,19 +298,6 @@ export class BuffTuongTacService {
 
     if (!campaign) {
       throw new NotFoundException(`Campaign with ID "${id}" not found`);
-    }
-
-    return campaign;
-  }
-
-  async findBySlug(slug: string): Promise<BuffCampaign> {
-    const campaign = await this.campaignRepo.findOne({
-      where: { slug },
-      relations: { product: true, season: true },
-    });
-
-    if (!campaign) {
-      throw new NotFoundException(`Campaign with slug "${slug}" not found`);
     }
 
     return campaign;
@@ -251,14 +341,10 @@ export class BuffTuongTacService {
       );
     }
     if (dto.buffType !== undefined) campaign.buffType = dto.buffType;
-    if (dto.completionConditions !== undefined) {
-      campaign.completionConditions = dto.completionConditions;
-    }
-    if (dto.rewards !== undefined) campaign.rewards = dto.rewards;
     campaign.startTime = startTime;
     campaign.endTime = endTime;
 
-    return this.campaignRepo.save(campaign);
+    return this.saveCampaign(campaign, dto.pricePerThousand);
   }
 
   async joinCampaign(
@@ -408,9 +494,12 @@ export class BuffTuongTacService {
     }
   }
 
-  private async resolveExternalService(serviceId: number, campaignMax: number) {
+  private async resolveExternalService(
+    serviceId: number,
+    campaignMax?: number,
+  ) {
     const service = await this.externalApi.getServiceConfiguration(serviceId);
-    if (!service || campaignMax < service.min) {
+    if (!service || (campaignMax ?? service.max) < service.min) {
       throw new BadRequestException(
         'Select a supported provider service with a valid quantity range',
       );
@@ -508,7 +597,7 @@ export class BuffTuongTacService {
     requestId: string,
     adminId: string,
     dto: UpdateRequestStatusDto,
-  ): Promise<RequestView> {
+  ): Promise<AdminRequestView> {
     const request = await this.requestRepo.findOne({
       where: { id: requestId },
     });
@@ -583,7 +672,7 @@ export class BuffTuongTacService {
       throw this.statusNotAllowed(latest.status, dto.status);
     }
 
-    return this.toRequestView({
+    return this.toAdminRequestView({
       ...request,
       ...changes,
     });
@@ -619,7 +708,7 @@ export class BuffTuongTacService {
 
     // Không trả nguyên entity Account (có passwordHash).
     return participants.map((request) => ({
-      ...this.toRequestView(request),
+      ...this.toAdminRequestView(request),
       account: request.account
         ? {
             id: request.account.id,
@@ -631,11 +720,11 @@ export class BuffTuongTacService {
   }
 
   async getCampaignProgress(campaignId: string): Promise<{
-    campaign: BuffCampaign;
+    campaignId: string;
     participantCount: number;
     totalQuantity: number;
   }> {
-    const campaign = await this.findById(campaignId);
+    await this.findOnePublished({ id: campaignId });
 
     const active = { campaignId, status: Not(RequestStatus.CANCELLED) };
     const participantCount = await this.requestRepo.count({
@@ -647,7 +736,7 @@ export class BuffTuongTacService {
     );
 
     return {
-      campaign,
+      campaignId,
       participantCount,
       totalQuantity: totalQuantity ?? 0,
     };
@@ -673,7 +762,7 @@ export class BuffTuongTacService {
     return new ConflictException({
       success: false,
       data: null,
-      message: 'Mã mời này đang có một yêu cầu chưa hoàn tất.',
+      message: 'Liên kết này đang có một yêu cầu chưa hoàn tất.',
       errorCode: 'INVITE_CODE_ALREADY_PENDING',
     });
   }
@@ -688,15 +777,13 @@ export class BuffTuongTacService {
     );
   }
 
-  private toRequestView(request: BuffRequest): RequestView {
+  toRequestView(request: BuffRequest): RequestView {
     const code = this.cryptoService.decryptJson<string>(
       request.encryptedTarget,
     );
     return {
       id: request.id,
       campaignId: request.campaignId,
-      accountId: request.accountId,
-      orderId: request.orderId ?? null,
       targetMasked: `••••${code.length > 4 ? code.slice(-4) : ''}`,
       requestedQuantity: request.requestedQuantity,
       completedQuantity: request.completedQuantity,
@@ -706,6 +793,14 @@ export class BuffTuongTacService {
       currency: request.currency,
       joinedAt: request.joinedAt,
       cancelledAt: request.cancelledAt ?? null,
+    };
+  }
+
+  private toAdminRequestView(request: BuffRequest): AdminRequestView {
+    return {
+      ...this.toRequestView(request),
+      accountId: request.accountId,
+      orderId: request.orderId ?? null,
       statusHistory: this.statusHistory(request),
     };
   }

@@ -60,7 +60,6 @@ Lọc sản phẩm đang bán theo category, giá, trạng thái bán và tồn 
         "slug": "chatgpt-plus-1-thang",
         "description": "Tài khoản ChatGPT Plus dùng trong 1 tháng.",
         "imageUrls": ["https://cdn.example.com/1.png"],
-        "status": "ACTIVE",
         "minPrice": "190000",
         "totalAvailable": 12,
         "categories": [
@@ -69,17 +68,11 @@ Lọc sản phẩm đang bán theo category, giá, trạng thái bán và tồn 
         "variants": [
           {
             "id": "variant-uuid",
-            "sku": "SKU-001",
             "name": "1 tháng",
             "price": "190000",
-            "currency": "VND",
-            "status": "ACTIVE",
-            "fulfillmentType": "AUTO",
             "availableQuantity": 12
           }
-        ],
-        "createdAt": "2026-08-27T00:00:00.000Z",
-        "updatedAt": "2026-08-27T00:00:00.000Z"
+        ]
       }
     ],
     "total": 1,
@@ -134,6 +127,7 @@ GET endpoint là read-only và có thể retry an toàn.
 
 ## Dữ liệu nhạy cảm
 
+- Không trả SKU, trạng thái nội bộ, kiểu bàn giao, giá bán tối thiểu và mốc tạo/cập nhật.
 - Không trả `passwordHash`, refresh-token hash, `encryptedPayload`, tool credentials hoặc payload giao hàng của user khác.
 - Secret/config nhạy cảm phải redacted trong response và audit diff.
 

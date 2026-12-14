@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsInt,
@@ -86,6 +86,13 @@ export class ProductReviewResponseDto {
   @ApiProperty()
   updatedAt!: Date;
 }
+
+export class PublicProductReviewDto extends PickType(ProductReviewResponseDto, [
+  'id',
+  'rating',
+  'comment',
+  'createdAt',
+] as const) {}
 
 export class ProductRatingStatsDto {
   @ApiProperty({ description: 'Tổng số reviews' })

@@ -22,6 +22,7 @@ import {
   UpdateCampaignDto,
 } from '../dto/campaign.dto';
 import { BuffTuongTacService } from '../services/buff-tuong-tac.service';
+import { toPublicCampaign } from '../views/public-campaign.view';
 
 @ApiTags(SWAGGER_TAGS.BUFF_TUONG_TAC)
 @Controller('v1/campaigns')
@@ -41,22 +42,22 @@ export class BuffTuongTacController {
   @Get()
   @ApiOperation({ summary: 'Danh sách campaign' })
   async findAllCampaigns() {
-    const campaigns = await this.buffTuongTacService.findAll();
-    return createApiResponse(campaigns);
+    const campaigns = await this.buffTuongTacService.findPublished();
+    return createApiResponse(campaigns.map(toPublicCampaign));
   }
 
   @Get('active')
   @ApiOperation({ summary: 'Danh sách campaign đang chạy' })
   async findActiveCampaigns() {
     const campaigns = await this.buffTuongTacService.findActive();
-    return createApiResponse(campaigns);
+    return createApiResponse(campaigns.map(toPublicCampaign));
   }
 
   @Get('by-slug/:slug')
   @ApiOperation({ summary: 'Chi tiết campaign theo slug' })
   async findCampaignBySlug(@Param('slug') slug: string) {
-    const campaign = await this.buffTuongTacService.findBySlug(slug);
-    return createApiResponse(campaign);
+    const campaign = await this.buffTuongTacService.findOnePublished({ slug });
+    return createApiResponse(toPublicCampaign(campaign));
   }
 
   @Get('requests/me')
@@ -104,8 +105,8 @@ export class BuffTuongTacController {
   @Get(':id')
   @ApiOperation({ summary: 'Chi tiết campaign' })
   async findCampaignById(@Param('id', ParseUUIDPipe) id: string) {
-    const campaign = await this.buffTuongTacService.findById(id);
-    return createApiResponse(campaign);
+    const campaign = await this.buffTuongTacService.findOnePublished({ id });
+    return createApiResponse(toPublicCampaign(campaign));
   }
 
   @Patch(':id')

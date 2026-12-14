@@ -11,13 +11,14 @@
 | --- | --- |
 | Danh sách gói đã cấu hình và đang mở | `GET /api/v1/campaigns/active` |
 | Tạo một yêu cầu cho gói đã chọn | `POST /api/v1/buff-tuong-tac/campaigns/:campaignId/requests` |
+| Admin xem toàn bộ gói | `GET /api/v1/admin/campaigns` |
 | Xem yêu cầu cá nhân | `GET /api/v1/buff-tuong-tac/my-requests` |
 | Xem chi tiết yêu cầu cá nhân | `GET /api/v1/buff-tuong-tac/requests/:requestId` |
 | Hủy yêu cầu còn PENDING | `POST /api/v1/campaigns/requests/:requestId/cancel` |
 | Admin tạo hoặc cập nhật gói | `POST /api/v1/campaigns` hoặc `PATCH /api/v1/campaigns/:id` |
 | Admin đối soát mã đơn | `PATCH /api/v1/campaigns/requests/:requestId/status` |
 
-Gói trả `externalServiceType`, `externalMinQuantity`, `externalMaxQuantity` và `maxQuantityPerOrder`. Màn hình dùng loại dịch vụ để hiển thị ô nhập. Mức tối đa là giá trị thấp hơn giữa hai trường giới hạn tối đa.
+API công khai trả `inputType` (`QUANTITY` hoặc `COMMENTS`), `minQuantity` và `maxQuantity` đã tính sẵn. Mã dịch vụ nhà cung cấp, loại dịch vụ gốc, `completionConditions` và giá tối thiểu của sản phẩm chỉ có ở API admin.
 
 Gói thường:
 
@@ -31,7 +32,7 @@ Gói bình luận tự nhập:
 { "targetAccount": "https://example.com/video", "comments": ["Video hay!", "Cảm ơn bạn."] }
 ```
 
-API trả HTTP 201 và dữ liệu yêu cầu gồm `id`, `status`, `requestedQuantity`, `unitPrice` và `currency`. Khi đối soát yêu cầu `CHECKING` chưa có mã ngoài, admin gửi `status: PROCESSING` cùng `externalOrderId`.
+API trả HTTP 201 trong envelope chuẩn. Dữ liệu yêu cầu gồm `id`, `campaignId`, `targetMasked`, `status`, `requestedQuantity`, `completedQuantity`, `failedQuantity`, `unitPrice`, `currency`, `joinedAt` và `cancelledAt`. Khách không nhận hash của link, mã đơn nhà cung cấp, `metadata` và `statusHistory`. Khi đối soát yêu cầu `CHECKING` chưa có mã ngoài, admin gửi `status: PROCESSING` cùng `externalOrderId`.
 
 ## 2. Commerce Endpoints (Enhanced)
 

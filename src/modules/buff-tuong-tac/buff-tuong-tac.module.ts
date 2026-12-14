@@ -7,6 +7,7 @@ import { BuffRequest } from './entities/buff-request.entity';
 import { BuffTuongTacService } from './services/buff-tuong-tac.service';
 import { BuffStatusPollerService } from './services/buff-status-poller.service';
 import { BuffTuongTacController } from './controllers/buff-tuong-tac.controller';
+import { AdminCampaignController } from './controllers/admin-campaign.controller';
 import { BuffRequestController } from './controllers/buff-request.controller';
 import { BuffWorkerProcessor } from './processors/buff-worker.processor';
 import { Product } from '../catalog/entities/product.entity';
@@ -32,7 +33,11 @@ import { CryptoService } from '../../common/crypto/crypto.service';
     BuffWorkerProcessor,
     CryptoService,
   ],
-  controllers: [BuffTuongTacController, BuffRequestController],
+  controllers: [
+    BuffTuongTacController,
+    AdminCampaignController,
+    BuffRequestController,
+  ],
   exports: [BuffTuongTacService],
 })
 export class BuffTuongTacModule {}

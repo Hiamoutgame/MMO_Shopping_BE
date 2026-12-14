@@ -5,6 +5,7 @@ import {
   createProduct,
   createVariant,
   inventoryStatuses,
+  PUBLIC_METADATA,
   uniq,
 } from '../helpers/test-data';
 
@@ -40,18 +41,20 @@ test.describe('C. Catalog - admin creates sellable products', () => {
     const variant = expectEnvelope(variantResult, 201).variant;
     expect(variant).toMatchObject({
       sku,
-      price: '125000.5000',
       currency: 'VND',
       status: 'ACTIVE',
       fulfillmentType: 'AUTO',
       warrantyDays: 7,
     });
 
+    expect(Number(variant.price)).toBe(125000.5);
+
     // 3. inventory item
     const payload = { code: uniq('secret') };
     const inventoryResult = await admin.api.post('v1/admin/inventory-items', {
       productVariantId: variant.id,
       payload,
+      publicMetadata: PUBLIC_METADATA,
     });
     const inventory = expectEnvelope(inventoryResult, 201).inventoryItem;
     expect(inventory).toMatchObject({
@@ -106,7 +109,7 @@ test.describe('C. Catalog - admin creates sellable products', () => {
     admin,
     anon,
     userA,
-    seller,
+    userB,
   }) => {
     const product = await createProduct(admin.api);
     const variant = await createVariant(admin.api, product.id);
@@ -128,7 +131,7 @@ test.describe('C. Catalog - admin creates sellable products', () => {
         .soft((await userA.api.post(path, body)).status, `user ${path}`)
         .toBe(403);
       expect
-        .soft((await seller.api.post(path, body)).status, `seller ${path}`)
+        .soft((await userB.api.post(path, body)).status, `second user ${path}`)
         .toBe(403);
     }
     expect(await inventoryStatuses(admin.api, variant.id)).toEqual({});
@@ -184,6 +187,7 @@ test.describe('C. Catalog - admin creates sellable products', () => {
     const inactive = await admin.api.post('v1/admin/inventory-items', {
       productVariantId: variant.id,
       payload: { code: 'x' },
+      publicMetadata: PUBLIC_METADATA,
     });
     expect(inactive.status).toBe(404);
 
@@ -199,6 +203,7 @@ test.describe('C. Catalog - admin creates sellable products', () => {
     const created = await admin.api.post('v1/admin/inventory-items', {
       productVariantId: variant.id,
       payload: { code: uniq('c') },
+      publicMetadata: PUBLIC_METADATA,
     });
     const id = expectEnvelope(created, 201).inventoryItem.id;
 

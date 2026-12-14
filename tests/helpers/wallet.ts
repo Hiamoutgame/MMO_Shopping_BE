@@ -1,4 +1,5 @@
 import { createHmac } from 'crypto';
+import { expect } from '@playwright/test';
 import { ApiClient, expectEnvelope } from './api-client';
 import { idempotencyKey, uniq } from './test-data';
 
@@ -24,13 +25,14 @@ export async function createDeposit(user: ApiClient, amount: string) {
     { amount },
     { headers: { 'Idempotency-Key': idempotencyKey('deposit') } },
   );
-  return expectEnvelope(result, 201).paymentTransaction as {
+  const deposit = expectEnvelope(result, 201).deposit as {
     id: string;
-    merchantReference: string;
+    paymentCode: string;
     amount: string;
     currency: string;
     status: string;
   };
+  return { ...deposit, merchantReference: deposit.paymentCode };
 }
 
 export async function sendPaymentCallback(
@@ -56,12 +58,18 @@ export async function fundWallet(
   amount: string,
 ): Promise<void> {
   const payment = await createDeposit(user, amount);
-  const result = await sendPaymentCallback(anon, {
-    merchantReference: payment.merchantReference,
-    providerTransactionId: uniq('ptx'),
-    amount: payment.amount,
-    currency: payment.currency,
-    status: 'SUCCEEDED',
-  });
-  expectEnvelope(result, 201);
+  const key = process.env.SEPAY_WEBHOOK_API_KEY;
+  if (!key) throw new Error('Missing SEPAY_WEBHOOK_API_KEY for local SePay fixture');
+  const result = await anon.post(
+    'v1/payments/sepay/webhook',
+    {
+      id: uniq('sepay'),
+      transferType: 'in',
+      code: payment.paymentCode,
+      transferAmount: Number(payment.amount),
+    },
+    { headers: { Authorization: `Apikey ${key}` } },
+  );
+  expect(result.status).toBe(200);
+  expect(result.body).toMatchObject({ success: true, status: 'PROCESSED' });
 }

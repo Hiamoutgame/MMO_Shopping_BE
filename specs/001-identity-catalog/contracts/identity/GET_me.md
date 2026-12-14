@@ -48,9 +48,11 @@ Trả profile, role và trạng thái account của principal hiện tại.
 {
   "success": true,
   "data": {
-    "account": {
-      "id": "8f8f7a6e-62c7-4c2f-95bc-33d8312e7a7a"
-    }
+    "id": "8f8f7a6e-62c7-4c2f-95bc-33d8312e7a7a",
+    "email": "user@example.com",
+    "name": "Nguyễn Văn A",
+    "status": "ACTIVE",
+    "role": { "code": "USER", "name": "User" }
   },
   "message": "OK",
   "errorCode": null
@@ -97,6 +99,7 @@ GET endpoint là read-only và có thể retry an toàn.
 
 ## Dữ liệu nhạy cảm
 
+- Không trả số điện thoại, thời điểm đăng nhập cuối, mốc tạo/cập nhật và ID của role.
 - Không trả `passwordHash`, refresh-token hash, `encryptedPayload`, tool credentials hoặc payload giao hàng của user khác.
 - Secret/config nhạy cảm phải redacted trong response và audit diff.
 

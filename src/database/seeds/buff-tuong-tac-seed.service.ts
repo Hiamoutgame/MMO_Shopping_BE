@@ -2,7 +2,6 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { Season } from '../../modules/seasons/entities/season.entity';
-import { BuffCampaign } from '../../modules/buff-tuong-tac/entities/buff-campaign.entity';
 import { Package } from '../../modules/packages/entities/package.entity';
 import { PackageProduct } from '../../modules/packages/entities/package-product.entity';
 import { PriceTier } from '../../modules/pricing/entities/price-tier.entity';
@@ -12,7 +11,6 @@ import { Product } from '../../modules/catalog/entities/product.entity';
 import { Account } from '../../modules/identity/entities/account.entity';
 import { Role } from '../../modules/identity/entities/role.entity';
 import { SeasonStatus } from '../../modules/seasons/enums/season-status.enum';
-import { CampaignStatus } from '../../modules/buff-tuong-tac/enums/campaign-status.enum';
 import { PriceRuleType } from '../../modules/pricing/enums/price-rule-type.enum';
 import { DiscountType } from '../../modules/commerce/enums/discount-type.enum';
 import * as bcrypt from 'bcryptjs';
@@ -25,8 +23,6 @@ export class BuffTuongTacSeedService {
   constructor(
     @InjectRepository(Season)
     private seasonRepo: Repository<Season>,
-    @InjectRepository(BuffCampaign)
-    private campaignRepo: Repository<BuffCampaign>,
     @InjectRepository(Package)
     private packageRepo: Repository<Package>,
     @InjectRepository(PackageProduct)
@@ -48,7 +44,7 @@ export class BuffTuongTacSeedService {
 
   async seed(): Promise<void> {
     await this.dataSource.transaction(async (manager) => {
-      this.logger.log('Starting CHUNG SỨC system seed...');
+      this.logger.log('Starting shop seed...');
 
       // 1. Create roles if not exists
       let userRole = await manager.findOne(Role, { where: { code: 'USER' } });
@@ -213,32 +209,7 @@ export class BuffTuongTacSeedService {
         await manager.save(PriceRule, seasonalRule);
       }
 
-      // 7. Create CHUNG SỨC Campaign
-      const campaignStart = new Date(now);
-      const campaignEnd = new Date(now);
-      campaignEnd.setDate(campaignEnd.getDate() + 7);
-
-      let campaign = await manager.findOne(BuffCampaign, {
-        where: { slug: 'facebook-acc-chung-suc' },
-      });
-      if (!campaign) {
-        campaign = manager.create(BuffCampaign, {
-          seasonId: season.id,
-          productId: products[0].id,
-          name: 'Chung Sức Mã Mời',
-          slug: 'facebook-acc-chung-suc',
-          description:
-            'Gửi mã mời của bạn, tài khoản của Shop sẽ nhập mã để bạn đủ lượt mời.',
-          imageUrl: 'https://example.com/facebook-campaign.jpg',
-          targetQuantity: 8,
-          startTime: campaignStart,
-          endTime: campaignEnd,
-          status: CampaignStatus.ACTIVE,
-        });
-        await manager.save(BuffCampaign, campaign);
-      }
-
-      // 8. Create Packages
+      // 7. Create Packages
       const packageData = [
         {
           name: 'Gói Starter',
@@ -340,11 +311,10 @@ export class BuffTuongTacSeedService {
         }
       }
 
-      this.logger.log('✅ CHUNG SỨC system seed completed!');
+      this.logger.log('✅ shop seed completed!');
       this.logger.log('Demo accounts:');
       this.logger.log('  - User: user@demo.com / Demo@123456');
       this.logger.log(`  - Season: ${season.name}`);
-      this.logger.log(`  - Campaign: ${campaign.name}`);
       this.logger.log('  - 3 Packages created');
       this.logger.log('  - 2 Vouchers created');
     });

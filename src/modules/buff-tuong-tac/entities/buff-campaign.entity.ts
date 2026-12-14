@@ -73,12 +73,6 @@ export class BuffCampaign extends SoftDeletableEntity {
   })
   status!: CampaignStatus;
 
-  @Column({ name: 'completion_conditions', type: 'jsonb', nullable: true })
-  completionConditions?: Record<string, any> | null;
-
-  @Column({ type: 'jsonb', nullable: true })
-  rewards?: Record<string, any> | null;
-
   @ManyToOne(() => Season, { nullable: true })
   @JoinColumn({ name: 'season_id' })
   season?: Season | null;

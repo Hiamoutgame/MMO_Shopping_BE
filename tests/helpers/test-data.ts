@@ -2,6 +2,8 @@ import { randomBytes, randomUUID } from 'crypto';
 import { expect } from '@playwright/test';
 import { ApiClient, expectEnvelope } from './api-client';
 
+export const PUBLIC_METADATA = { followerCount: 100, videoCount: 5, niche: 'e2e' };
+
 /** Every row created by the suite carries this prefix. */
 export const E2E_PREFIX = 'e2e';
 
@@ -90,6 +92,7 @@ export async function createInventory(
     const result = await admin.post('v1/admin/inventory-items', {
       productVariantId: variantId,
       payload,
+      publicMetadata: PUBLIC_METADATA,
     });
     const data = expectEnvelope(result, 201);
     ids.push(data.inventoryItem.id);

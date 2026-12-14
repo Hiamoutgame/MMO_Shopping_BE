@@ -126,9 +126,20 @@ describe('Buff order HTTP contract', () => {
       .send({ targetAccount: link, requestedQuantity: 5 })
       .expect(201)
       .expect(({ body }) => {
-        expect(body.requestedQuantity).toBe(5);
-        expect(body.platform).toBe('tiktok');
-        expect(body.externalSubmission).toBeUndefined();
+        expect(body.success).toBe(true);
+        expect(body.data.requestedQuantity).toBe(5);
+        expect(Object.keys(body.data).sort()).toEqual([
+          'campaignId',
+          'cancelledAt',
+          'currency',
+          'id',
+          'joinedAt',
+          'requestedQuantity',
+          'status',
+          'targetMasked',
+          'unitPrice',
+        ]);
+        expect(JSON.stringify(body)).not.toContain(link);
       });
     expect(queue.add).toHaveBeenCalledWith(
       'create-buff-order',
@@ -167,7 +178,7 @@ describe('Buff order HTTP contract', () => {
       .send({ targetAccount: link, comments: [' First ', 'Second'] })
       .expect(201)
       .expect(({ body }) => {
-        expect(body.requestedQuantity).toBe(2);
+        expect(body.data.requestedQuantity).toBe(2);
         expect(JSON.stringify(body)).not.toContain('First');
       });
     expect(price.calculatePrice).toHaveBeenCalledWith(

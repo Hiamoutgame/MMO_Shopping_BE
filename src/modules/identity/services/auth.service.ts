@@ -358,7 +358,7 @@ export class AuthService {
       throw new UnauthorizedException({
         success: false,
         data: null,
-        message: 'Refresh token khÃ´ng há»£p lá»‡.',
+        message: 'Refresh token không hợp lệ.',
         errorCode: 'UNAUTHORIZED',
       });
     }
@@ -472,14 +472,9 @@ export class AuthService {
       id: account.id,
       email: account.email,
       name: account.name,
-      phone: account.phone,
       status: account.status,
-      lastLoginAt: account.lastLoginAt,
-      createdAt: account.createdAt,
-      updatedAt: account.updatedAt,
       role: role
         ? {
-            id: role.id,
             code: role.code,
             name: role.name,
           }

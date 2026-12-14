@@ -95,7 +95,10 @@ Page được lazy-load trong `src/routes/lazyComponents.ts` và render qua `Sus
 | `/products` | `ProductsPage` | `MainLayout` | Hiện có |
 | `/products/:id` | `ProductDetailPage` | `MainLayout` | Hiện có |
 | `/cart` | `CartPage` | `MainLayout` | Hiện có |
-| `/support` | `SupportPage` | `MainLayout` | Hiện có |
+| `/orders`, `/orders/:orderId` | `OrdersPage` | `MainLayout` | Lịch sử, chi tiết và bàn giao đơn |
+| `/wallet` | `WalletPage` | `MainLayout` | Số dư, giao dịch và nạp tiền |
+| `/buff` | `BuffPage` | `MainLayout` | Buff tương tác |
+| `/support` | Chuyển tới `/chung-suc` | | Tương thích đường dẫn cũ |
 | `/cashback/*` | `CashbackCenterPage` + các page nghiệp vụ | `MainLayout` + `CashbackLayout` | Hoàn phí qua BE façade |
 | `/policy` | `PolicyPage` | `MainLayout` | Hiện có |
 | `/contact` | `ContactPage` | `MainLayout` | Hiện có |
@@ -117,10 +120,7 @@ Layout hiện tại:
 - `AuthLayout` dùng cho đăng nhập và đăng ký.
 - `AdminLayout` dùng cho khu vực quản trị: sidebar + topbar, không gọi API, không chứa business logic.
 
-Chưa có trong source hiện tại:
-
-- Protected route. _(đã có `RequireAuth` bọc `/cart` và `/support`; `RequireAdmin` bọc `/admin/*` — chưa có user account area)_
-- User account area.
+`RequireAuth` bảo vệ giỏ hàng, đơn hàng và ví. `RequireAdmin` bảo vệ các trang `/admin/*`.
 
 Kiến trúc đích cho admin v1:
 
@@ -167,15 +167,15 @@ Ràng buộc:
 
 ## 5. Hiện Trạng Dữ Liệu
 
-Sau đợt nối API (Giai đoạn 1 + 2), identity và catalog đã chuyển sang backend; cart/voucher/checkout vẫn còn mô phỏng phía client.
+Identity, catalog, giỏ hàng, voucher, checkout bằng ví và đơn hàng lấy dữ liệu từ backend.
 
 Hiện tại:
 
 - Catalog và product detail dùng `catalogApi` (`GET /products`, `GET /products/{id}`) qua mapper `common/mapping/catalog.ts`.
 - Login/register dùng `identityApi` (`/auth/login`, `/auth/register`); register trả token và tự đăng nhập.
-- Session restore qua `GET /auth/me` khi app khởi động; có `RequireAuth` bọc `/cart` và `/support`.
-- Cart vẫn dùng localStorage draft qua `useCartStore` (chưa chuyển sang server cart — GĐ3).
-- Voucher, checkout và contact vẫn là mô phỏng phía client.
+- Phiên được khôi phục qua `GET /auth/me` khi app khởi động.
+- `useCartStore` giữ bản sao trong bộ nhớ của giỏ do API `/cart` trả về. Store tải lại khi xác định phiên và xóa dữ liệu cũ khi đăng xuất hoặc đổi tài khoản.
+- `shoppingApi` báo giá voucher qua `POST /vouchers/validate` và thanh toán ví qua `POST /checkout` với `Idempotency-Key`. Sau khi thanh toán, FE mở `/orders/:orderId` và đọc thông tin bàn giao qua `GET /orders/:orderId`.
 - Trung tâm Hoàn phí dùng `cashbackApi` qua backend façade. Mỗi MMO account liên kết một provider account; FE không giữ provider token.
 
 HTTP hiện tại:
@@ -279,16 +279,19 @@ graph LR
 sequenceDiagram
     participant Page as CartPage
     participant Shopping as shoppingApi
-    participant Commerce as commerceApi
     participant Backend as Backend
 
     Page->>Shopping: Get/update cart
     Shopping-->>Page: Cart state
-    Page->>Commerce: Validate voucher
-    Commerce-->>Page: Pricing summary
-    Page->>Commerce: Checkout with Idempotency-Key
-    Commerce->>Backend: Create order/payment workflow
-    Backend-->>Page: Order result
+    Page->>Shopping: Validate voucher
+    Shopping->>Backend: POST /vouchers/validate
+    Backend-->>Shopping: Voucher quote
+    Shopping-->>Page: Pricing summary
+    Page->>Shopping: Checkout with Idempotency-Key
+    Shopping->>Backend: POST /checkout
+    Backend-->>Shopping: Order result
+    Shopping-->>Page: Order ID
+    Page->>Page: Navigate to /orders/:orderId
 ```
 
 ## 8. Design System Và Chất Lượng
@@ -327,8 +330,8 @@ Roadmap quality:
 2. Chuẩn hóa `common/apis`, `common/models`, `common/mapping` theo domain backend.
 3. Kết nối identity API cho login, register, refresh, logout và session restore.
 4. Kết nối catalog API cho list/detail/filter, thay thế `MOCK_PRODUCTS`.
-5. Chuyển cart, voucher và checkout sang backend shopping/commerce API.
-6. Thêm wallet, order history và delivery result sau khi finance/commerce API ổn định.
+5. Giỏ hàng, voucher và checkout bằng ví đã dùng API shopping/commerce.
+6. Ví, lịch sử đơn và thông tin bàn giao đã có route và dùng API finance/commerce.
 7. Gỡ UI mã tiếp sức cũ (`support-code-input`, các trang `chung-suc`) sau khi Buff tương tác thay thế xong.
 8. Thêm ticket, warranty claim và support conversation.
 9. Thêm `AdminLayout`, protected admin routes, dashboard/reporting và system audit views. _(Admin v1 đã thực hiện: route `/admin/*` + dashboard/accounts/catalog/inventory/orders/vouchers/finance/audit-logs.)_

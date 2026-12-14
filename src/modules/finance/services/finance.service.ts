@@ -318,20 +318,6 @@ export class FinanceService {
     return this.moveBalance(manager, WalletTransactionType.CREDIT, input);
   }
 
-  async refund(
-    manager: EntityManager,
-    input: {
-      accountId: string;
-      amount: string;
-      currency: string;
-      orderId: string;
-      idempotencyKey: string;
-      description?: string | null;
-    },
-  ): Promise<WalletTransaction> {
-    return this.credit(manager, { ...input, purpose: 'REFUND' });
-  }
-
   async adjustBalance(
     adminAccountId: string,
     targetAccountId: string,

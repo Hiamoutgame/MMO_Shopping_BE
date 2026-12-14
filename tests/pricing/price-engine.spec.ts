@@ -149,12 +149,10 @@ test.describe('F. Price engine - pipeline', () => {
       basePrice: '100000.0000',
       finalPrice: '100000.0000',
       totalDiscount: '0.0000',
-      floorEnforced: false,
     });
-    expect(price.breakdown[0]).toMatchObject({
-      type: 'base',
-      amount: '100000.0000',
-    });
+    for (const field of ['breakdown', 'priceFloor', 'floorEnforced']) {
+      expect(price, `pricing leaks ${field}`).not.toHaveProperty(field);
+    }
   });
 
   test('role pricing for USER / SELLER / ADMIN', async ({
@@ -232,11 +230,6 @@ test.describe('F. Price engine - pipeline', () => {
     expect(price.finalPrice).toBe('81000.0000');
     expect(price.totalDiscount).toBe('19000.0000');
     expect(price.discountPercentage).toBe('19.00');
-    expect(price.breakdown.map((step: any) => step.amount)).toEqual([
-      '100000.0000',
-      '90000.0000',
-      '81000.0000',
-    ]);
   });
 
   test('seasonal rules outside their validity window are ignored', async ({
@@ -450,8 +443,6 @@ test.describe('F. Price engine - pipeline', () => {
     });
     expect(price).toMatchObject({
       finalPrice: '90000.0000',
-      priceFloor: '90000.0000',
-      floorEnforced: true,
       totalDiscount: '10000.0000',
     });
 
@@ -464,10 +455,7 @@ test.describe('F. Price engine - pipeline', () => {
       productId: product.id,
       couponCode: small.code,
     });
-    expect(above).toMatchObject({
-      finalPrice: '95000.0000',
-      floorEnforced: false,
-    });
+    expect(above.finalPrice).toBe('95000.0000');
   });
 
   test('BUG-009: a fixed discount larger than the price never yields a negative price', async ({
@@ -484,9 +472,6 @@ test.describe('F. Price engine - pipeline', () => {
       couponCode: voucher.code,
     });
     expect(Number(price.finalPrice)).toBeGreaterThanOrEqual(0);
-    for (const step of price.breakdown) {
-      expect.soft(Number(step.amount), step.step).toBeGreaterThanOrEqual(0);
-    }
     expect(Number(price.totalDiscount)).toBeLessThanOrEqual(100000);
   });
 

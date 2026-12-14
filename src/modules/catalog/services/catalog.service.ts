@@ -281,7 +281,6 @@ export class CatalogService {
         slug: product.slug,
         description: product.description,
         imageUrls: product.images,
-        status: product.status,
         minPrice: sellable.length ? this.minPrice(sellable) : null,
         totalAvailable: sellable.reduce(
           (sum, v) => sum + (availableMap.get(v.id) || 0),
@@ -294,16 +293,10 @@ export class CatalogService {
         })),
         variants: productVariants.map((v) => ({
           id: v.id,
-          sku: v.sku,
           name: v.name,
           price: v.price,
-          currency: 'VND',
-          status: v.status,
-          fulfillmentType: v.fulfillmentType,
           availableQuantity: availableMap.get(v.id) || 0,
         })),
-        createdAt: product.createdAt,
-        updatedAt: product.updatedAt,
       };
     });
   }

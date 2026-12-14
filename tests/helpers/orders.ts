@@ -39,7 +39,12 @@ export function refund(
   body: Record<string, unknown> = {},
   key: string = idempotencyKey('refund'),
 ) {
-  return admin.post(`v1/admin/orders/${orderId}/refund`, body, {
-    headers: { 'Idempotency-Key': key },
-  });
+  const details = { reason: 'E2E refund', bankReference: 'FT-E2E-REFUND' };
+  return admin.post(
+    `v1/admin/orders/${orderId}/refund`,
+    { ...details, ...body },
+    {
+      headers: { 'Idempotency-Key': key },
+    },
+  );
 }

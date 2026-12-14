@@ -53,8 +53,9 @@ Cột "Loại": **Mới** hoặc **Thay đổi** (kèm link hợp đồng hiện
 | ID | Method | Path | Auth | Loại | Story | FR |
 | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
 | E01 | GET | `/admin/dashboard/overview` | ADMIN | Thay đổi | US1 | FR-006, FR-007 |
-| E02 | POST | `/admin/products/:id/variants` | ADMIN | Thay đổi | US1 | FR-004 |
-| E03 | PATCH | `/admin/variants/:id` | ADMIN | Thay đổi | US1 | FR-004 |
+| E02 | POST | `/admin/inventory-items` | ADMIN | Thay đổi | US1 | FR-004 |
+| E03 | PATCH | `/admin/inventory-items/:id` | ADMIN | Thay đổi | US1 | FR-004 |
+| E02b | POST | `/admin/inventory-items/bulk` | ADMIN | Mới | US1 | FR-004 |
 | E04 | POST | `/admin/accounts/:id/balance-adjustments` | ADMIN | Mới | US2 | FR-008..011 |
 | E05 | GET | `/admin/wallet-ledgers` | ADMIN | Thay đổi | US2 | FR-009 |
 | E06 | GET | `/admin/activity-logs` | ADMIN | Mới | US3 | FR-012..014 |
@@ -165,12 +166,14 @@ Giữ nguyên khối `overview.last24Hours`, `last30Days`, `current`; **thêm** 
 ```
 
 - Query mới `?timezone=` (mặc định `Asia/Ho_Chi_Minh`, tuần bắt đầu thứ Hai; chờ quyết định #3).
-- `revenue` là doanh thu đơn đã thanh toán, `cost = sum(unitCost x quantity)` theo snapshot, `profit = revenue - cost`. Đơn hoàn: chờ quyết định #2. `costMissing = true` khi có dòng đơn thiếu giá vốn.
+- `revenue` là doanh thu đơn đã thanh toán, `cost = sum(order_items.total_cost)` theo snapshot, `profit = revenue - cost`. Đơn hoàn: chờ quyết định #2. `costMissing = true` khi có dòng đơn thiếu giá vốn.
 - `recentOrders`, `recentDeposits` mỗi danh sách 10 phần tử mới nhất.
 - Lỗi: 401, 403.
 
-**E02 `POST /admin/products/:id/variants`**, **E03 `PATCH /admin/variants/:id`** (Thay đổi)
-Thêm trường `costPrice?: string` (decimal string `>= 0`, tối đa 4 chữ số thập phân, mặc định `"0.0000"`); response admin trả `costPrice`. API công khai và giỏ hàng **không** trả `costPrice`. Lỗi: 422 khi `costPrice` âm hoặc sai định dạng. Chờ quyết định #1 về nơi lưu.
+**E02 `POST /admin/inventory-items`**, **E03 `PATCH /admin/inventory-items/:id`** (Thay đổi)
+Thêm trường `costPrice?: string | null` (decimal string `>= 0`, tối đa 4 chữ số thập phân; bỏ trống khi tạo là `null`, nghĩa là chưa biết giá vốn); response admin trả `costPrice`. API công khai và giỏ hàng **không** trả `costPrice`. Lỗi: 422 khi `costPrice` âm hoặc sai định dạng.
+
+**E02b `POST /admin/inventory-items/bulk`** (Mới): nhập nhiều nick cùng biến thể với một `costPrice` chung cho cả lô, trong một transaction (một nick lỗi thì không tạo nick nào). Hợp đồng chi tiết viết ở T026.
 
 ### US2 - Điều chỉnh số dư
 
@@ -241,7 +244,7 @@ Chỉ các khoá đánh dấu công khai; không lộ cài đặt nội bộ. Ho
 `slug` thuộc `policy`, `faq`, `contact`. Response `{ slug, title, contentHtml }`. 404 nếu slug lạ.
 
 **E11 `POST /checkout`** (Thay đổi, hợp đồng hiện có trong [002](../../002-shopping-commerce-finance/contracts))
-Thêm lỗi: `429 PURCHASE_COOLDOWN` (US4), `422 PURCHASE_QUANTITY_OUT_OF_RANGE` (US9); thêm `VAT` vào giá chờ quyết định #4. Dòng đơn chụp `unitCost` (US1). Không đổi request. `Idempotency-Key` giữ như hiện tại.
+Thêm lỗi: `429 PURCHASE_COOLDOWN` (US4), `422 PURCHASE_QUANTITY_OUT_OF_RANGE` (US9); thêm `VAT` vào giá chờ quyết định #4. Dòng đơn chụp `totalCost` (US1). Không đổi request. `Idempotency-Key` giữ như hiện tại.
 
 **Hành vi toàn cục (không phải endpoint)**: `maintenanceMode = true` làm API công khai trả
 `503 MAINTENANCE`, ngoại trừ `/admin/*`, `/auth/login` và webhook thanh toán.
@@ -340,7 +343,7 @@ Response `{ "processed": 4, "skipped": [{ "id": "uuid", "reason": "SOLD"|"RESERV
 
 Response: tệp tải về (`Content-Disposition: attachment`), không bọc envelope; xuất theo luồng, tối đa số dòng cấu hình (vượt thì `422`). Khi `includePayload=true` ghi audit (ai, số lượng, bộ lọc, không ghi nội dung) **trước** khi trả dữ liệu; có thêm yêu cầu xác nhận hay giới hạn tần suất không chờ quyết định #10. CSV chống công thức độc.
 
-**E38 `GET /admin/products/export`**: tệp CSV `name, category, price, costPrice, stock, status`; không có payload kho.
+**E38 `GET /admin/products/export`**: tệp CSV `name, category, price, costPrice, stock, status`; `costPrice` là giá vốn trung bình của các nick `AVAILABLE` đã có giá vốn; không có payload kho.
 
 **E39 `POST /admin/products`**, **E40 `PATCH /admin/products/:id`** (Thay đổi, hợp đồng hiện có trong [001](../../001-identity-catalog/contracts))
 Thêm `minPurchaseQty?: int >= 1` (mặc định 1), `maxPurchaseQty?: int | null` (`>= minPurchaseQty`), `sellOrder?: "OLDEST_FIRST" | "NEWEST_FIRST"` (mặc định `OLDEST_FIRST`). Lỗi: 422 khi `max < min`. Checkout ngoài khoảng trả `422 PURCHASE_QUANTITY_OUT_OF_RANGE`.

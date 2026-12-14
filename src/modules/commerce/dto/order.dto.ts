@@ -36,8 +36,7 @@ export class RefundOrderDto {
   amount?: string;
 
   @ApiPropertyOptional({
-    description:
-      'Lý do hoàn tiền. Bắt buộc với đơn SEPAY_DIRECT (3-500 ký tự).',
+    description: 'Lý do hoàn tiền. Bắt buộc (3-500 ký tự).',
     minLength: 3,
     maxLength: 500,
   })
@@ -51,7 +50,7 @@ export class RefundOrderDto {
 
   @ApiPropertyOptional({
     description:
-      'Mã tham chiếu giao dịch chuyển khoản hoàn tiền thủ công. Bắt buộc với đơn SEPAY_DIRECT (3-100 ký tự).',
+      'Mã giao dịch ngân hàng của lần admin chuyển khoản hoàn tiền. Bắt buộc (3-100 ký tự).',
     minLength: 3,
     maxLength: 100,
   })

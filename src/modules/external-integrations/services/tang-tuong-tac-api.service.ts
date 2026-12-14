@@ -10,6 +10,18 @@ type OrderInput = { serviceId: number; link: string } & (
   | { type: 'Custom Comments'; comments: string }
 );
 
+export interface ProviderService {
+  serviceId: number;
+  name: string;
+  category: string;
+  platform: string;
+  type: TangTuongTacOrderType;
+  // USD, theo đơn vị nhà cung cấp công bố.
+  rate: string;
+  min: number;
+  max: number;
+}
+
 export class TangTuongTacOrderRejected extends Error {}
 export class TangTuongTacOrderUnconfirmed extends Error {}
 
@@ -22,6 +34,12 @@ function integer(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isSafeInteger(value)
     ? value
     : undefined;
+}
+
+function text(value: unknown): string {
+  return typeof value === 'string' || typeof value === 'number'
+    ? String(value).trim()
+    : '';
 }
 
 @Injectable()
@@ -42,7 +60,7 @@ export class TangTuongTacApiService {
   ensureConfigured(): string {
     if (!this.apiKey) {
       throw new ServiceUnavailableException(
-        'TANG_TUONG_TAC_API_KEY is not configured',
+        'Dịch vụ buff đang tạm ngưng nhận đơn. Vui lòng thử lại sau.',
       );
     }
     return this.apiKey;
@@ -56,22 +74,30 @@ export class TangTuongTacApiService {
     return response;
   }
 
-  async getServiceConfiguration(serviceId: number): Promise<{
-    type: TangTuongTacOrderType;
-    min: number;
-    max: number;
-  } | null> {
+  /** Chỉ gồm dịch vụ mà hệ thống đặt đơn được. */
+  async listOrderableServices(): Promise<ProviderService[]> {
     const services = await this.getServices();
-    const service = services.find(
-      (entry): entry is Record<string, unknown> =>
-        isRecord(entry) && integer(entry.service) === serviceId,
-    );
-    if (!service) return null;
+    return services.flatMap((entry) => {
+      const service = this.parseService(entry);
+      return service ? [service] : [];
+    });
+  }
 
-    const { type } = service;
-    const min = integer(service.min);
-    const max = integer(service.max);
+  async getServiceConfiguration(
+    serviceId: number,
+  ): Promise<ProviderService | null> {
+    const services = await this.listOrderableServices();
+    return services.find((entry) => entry.serviceId === serviceId) ?? null;
+  }
+
+  private parseService(entry: unknown): ProviderService | null {
+    if (!isRecord(entry)) return null;
+    const { type } = entry;
+    const serviceId = integer(entry.service);
+    const min = integer(entry.min);
+    const max = integer(entry.max);
     if (
+      serviceId === undefined ||
       (type !== 'Default' && type !== 'Custom Comments') ||
       min === undefined ||
       max === undefined ||
@@ -80,7 +106,16 @@ export class TangTuongTacApiService {
     ) {
       return null;
     }
-    return { type, min, max };
+    return {
+      serviceId,
+      name: text(entry.name),
+      category: text(entry.category),
+      platform: text(entry.platform),
+      type,
+      rate: text(entry.rate),
+      min,
+      max,
+    };
   }
 
   async createOrder(input: OrderInput): Promise<{ order: number }> {

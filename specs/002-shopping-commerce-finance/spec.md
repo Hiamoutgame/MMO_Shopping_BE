@@ -119,8 +119,8 @@ Nguồn: [GET /orders](contracts/commerce/GET_orders.md),
 ### User Story 4 - Hoàn tiền đơn hàng (Priority: P1)
 
 Là chủ shop, tôi hoàn tiền một đơn (toàn phần hoặc theo `amount`) kèm lý do, để
-trạng thái payment/order cập nhật nhất quán. Đơn ví được trả về ví khách qua ledger; đơn
-SePay Direct do tôi tự chuyển khoản, hệ thống chỉ ghi nhận.
+trạng thái payment/order cập nhật nhất quán. Với mọi đơn, tôi thương lượng với khách qua
+Zalo/Telegram và tự chuyển khoản; hệ thống chỉ ghi nhận, không cộng ví (chốt 14/12/2026).
 
 Nguồn: [POST /admin/orders/{id}/refund](contracts/commerce/POST_admin_orders_id_refund.md),
 `US-ADM-04`, `US-ADM-05`,
@@ -128,16 +128,16 @@ Nguồn: [POST /admin/orders/{id}/refund](contracts/commerce/POST_admin_orders_i
 
 **Why this priority**: Hoàn tiền sai hoặc lặp là mất tiền trực tiếp.
 
-**Independent Test**: Gọi refund hai lần với cùng `Idempotency-Key` và kiểm tra chỉ có một
-dòng ledger hoàn tiền; kiểm tra có audit.
+**Independent Test**: Gọi refund hai lần với cùng `Idempotency-Key` và kiểm tra
+`refundedAmount` chỉ tăng một lần, ví khách không đổi; kiểm tra có audit.
 
 **Acceptance Scenarios**:
 
-1. **Given** đơn đã thanh toán bằng ví, **When** admin `POST .../refund` với `reason` và
-   `Idempotency-Key`, **Then** ví khách được cộng qua `WalletTransaction`, payment/order
-   cập nhật trạng thái, có audit.
+1. **Given** đơn đã thanh toán bằng ví, **When** admin `POST .../refund` với `reason`,
+   `bankReference` và `Idempotency-Key`, **Then** payment/order cập nhật trạng thái, có audit,
+   ví khách không đổi.
 2. **Given** refund đã xử lý, **When** replay cùng `Idempotency-Key`, **Then** trả cùng
-   kết quả, không cộng tiền lần hai.
+   kết quả, không ghi nhận lần hai.
 3. **Given** đơn `SEPAY_DIRECT` đã thanh toán, **When** admin hoàn với `reason` và
    `bankReference`, **Then** đơn cập nhật trạng thái và có audit, không ví nào thay đổi.
 
@@ -328,8 +328,8 @@ tra response list/detail không có `payload`/`encryptedPayload`; thử chuyển
 - **FR-012**: Đổi trạng thái đơn PHẢI theo transition hợp lệ và có audit. Nguồn:
   [PATCH /admin/orders/{id}/status](contracts/commerce/PATCH_admin_orders_id_status.md).
 - **FR-013**: Refund PHẢI idempotent, cập nhật payment/order status, bắt buộc `reason`,
-  `Idempotency-Key` và có audit. Đơn ví hoàn qua ledger; đơn `SEPAY_DIRECT` bắt buộc
-  `bankReference` và KHÔNG tạo `WalletTransaction`. Nguồn:
+  `bankReference`, `Idempotency-Key` và có audit. Với mọi phương thức thanh toán, refund chỉ
+  ghi nhận khoản admin đã chuyển khoản và KHÔNG tạo `WalletTransaction`. Nguồn:
   [POST /admin/orders/{id}/refund](contracts/commerce/POST_admin_orders_id_refund.md).
 - **FR-014**: Admin CRUD voucher (`code`, `discountType`, `discountValue`, `startsAt`,
   `endsAt`, `minOrderAmount?`, `usageLimit?`, `perAccountLimit?`, `active`); xoá là soft

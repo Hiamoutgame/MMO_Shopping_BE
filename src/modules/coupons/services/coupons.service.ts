@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
   Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -17,8 +18,7 @@ import Decimal from 'decimal.js';
 
 export interface ValidateCouponDto {
   code: string;
-  accountId: string;
-  roleCode: string;
+  accountId?: string;
   productIds?: string[];
   seasonId?: string;
   packageId?: string;
@@ -54,11 +54,20 @@ export class CouponsService {
     private dataSource: DataSource,
   ) {}
 
-  async validateCoupon(dto: ValidateCouponDto): Promise<{
+  async validateCoupon(
+    dto: ValidateCouponDto,
+    accountId: string,
+  ): Promise<{
     valid: boolean;
-    voucher?: Voucher;
+    voucher?: Pick<Voucher, 'code' | 'discountType' | 'discountValue'>;
     reason?: string;
   }> {
+    if (dto.accountId && dto.accountId !== accountId) {
+      throw new ForbiddenException(
+        'Cannot validate a coupon on behalf of another account',
+      );
+    }
+
     const voucher = await this.voucherRepo.findOne({
       where: { code: dto.code, isActive: true },
     });
@@ -92,7 +101,7 @@ export class CouponsService {
       const userUsageCount = await this.usageRepo.count({
         where: {
           voucherId: voucher.id,
-          accountId: dto.accountId,
+          accountId,
         },
       });
 
@@ -167,7 +176,14 @@ export class CouponsService {
       }
     }
 
-    return { valid: true, voucher };
+    return {
+      valid: true,
+      voucher: {
+        code: voucher.code,
+        discountType: voucher.discountType,
+        discountValue: voucher.discountValue,
+      },
+    };
   }
 
   async recordUsage(dto: RecordCouponUsageDto): Promise<CouponUsage> {

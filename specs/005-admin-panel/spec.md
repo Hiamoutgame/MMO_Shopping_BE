@@ -42,9 +42,9 @@ tháng này, toàn thời gian, cùng danh sách đơn và nạp gần đây, đ
 
 **Acceptance Scenarios**:
 
-1. **Given** biến thể giá bán `100000`, giá vốn `60000`, một đơn `PAID`, **When** admin gọi `GET /api/v1/admin/dashboard/overview`, **Then** mốc chứa đơn đó có `revenue = 100000`, `cost = 60000`, `profit = 40000`.
-2. **Given** đơn có `quantity = 3`, **When** tính lợi nhuận, **Then** giá vốn = `3 x costPrice` chụp tại thời điểm mua; sửa giá vốn sau đó không đổi đơn cũ.
-3. **Given** biến thể chưa có giá vốn, **When** tính lợi nhuận, **Then** coi giá vốn `0` và đánh dấu `costMissing = true` ở đơn/tổng hợp để admin biết số liệu chưa đầy đủ.
+1. **Given** nick có `costPrice = 60000` thuộc biến thể giá bán `100000`, một đơn `PAID` đã bán nick đó, **When** admin gọi `GET /api/v1/admin/dashboard/overview`, **Then** mốc chứa đơn đó có `revenue = 100000`, `cost = 60000`, `profit = 40000`.
+2. **Given** đơn có 3 nick giá vốn `60000`, `80000`, `5000`, **When** tính lợi nhuận, **Then** giá vốn = `145000` (tổng `costPrice` của đúng các nick đã bán) chụp tại thời điểm bán; sửa giá vốn sau đó không đổi đơn cũ.
+3. **Given** đơn có nick chưa nhập giá vốn (`costPrice = null`), **When** tính lợi nhuận, **Then** coi giá vốn nick đó là `0` và đánh dấu `costMissing = true` ở đơn/tổng hợp để admin biết số liệu chưa đầy đủ.
 4. **Given** một đơn đã hoàn tiền, **When** tính, **Then** xử lý theo quyết định ở Open Questions (mặc định: loại khỏi doanh thu và giá vốn).
 5. **Given** `USER` gọi endpoint, **When** xử lý, **Then** `403 FORBIDDEN`.
 
@@ -320,8 +320,8 @@ Chung:
 
 Dashboard và giá vốn (US1):
 
-- **FR-004** **[Chưa làm]** (P1): Biến thể có `costPrice` (decimal string, `>= 0`, mặc định `0`); admin đặt qua API variant hiện có. Chi tiết nơi lưu xem Open Questions.
-- **FR-005** **[Chưa làm]** (P1): Dòng đơn chụp snapshot `unitCost` lúc mua; sửa `costPrice` sau không đổi đơn cũ.
+- **FR-004** **[Chưa làm]** (P1): Mỗi `InventoryItem` có `costPrice` (decimal string, `>= 0`, cho phép `null` khi chưa biết; `0` là giá vốn thật bằng 0). Admin đặt khi tạo hoặc sửa nick, và có API nhập nhiều nick một lần với một `costPrice` chung cho cả lô. Chỉ API admin trả `costPrice`.
+- **FR-005** **[Chưa làm]** (P1): Dòng đơn chụp snapshot `totalCost` = tổng `costPrice` của các nick đã bán trong dòng, kèm `costMissing`. Chụp trong cùng transaction chuyển nick sang `SOLD` (checkout ví, hoặc xác nhận SePay Direct); sửa `costPrice` sau không đổi đơn cũ.
 - **FR-006** **[Một phần]** (P1): `GET /api/v1/admin/dashboard/overview` trả cho 4 mốc `today|week|month|all`: `newMembers`, `orders`, `revenue`, `cost`, `profit`, `costMissing`; cùng 10 đơn và 10 lần nạp gần nhất. Hiện endpoint đã có, chưa có lợi nhuận. Lợi nhuận = doanh thu đơn đã thanh toán trừ giá vốn.
 - **FR-007** **[Chưa làm]** (P1): Quy tắc đơn hoàn tiền và múi giờ mốc thời gian theo quyết định ở Open Questions; mặc định `Asia/Ho_Chi_Minh`, tuần bắt đầu thứ Hai.
 
@@ -421,7 +421,7 @@ Hiển thị (US14):
 ### Key Entities
 
 - **BalanceAdjustment** (dùng `WalletTransaction` với `purpose` `ADMIN_ADJUSTMENT`, thêm cột `reason`, `created_by_account_id`, `ref_type`, `ref_id`): `adminId`, `accountId`, `direction`, `amount`, `reason`, `idempotencyKey`.
-- **ProductVariant.costPrice / OrderItem.unitCost**: giá vốn hiện hành và snapshot lúc mua.
+- **InventoryItem.costPrice / OrderItem.totalCost**: giá vốn của từng nick và tổng giá vốn chụp lúc bán.
 - **UserActivityLog**: nhật ký hoạt động khách có IP, thiết bị.
 - **SystemSetting** (đã có): lưu các nhóm cài đặt; secret mã hoá.
 - **ManualDepositRequest**: `accountId`, `amount`, `note`, `proofUrl`, `status`, `reviewedBy`, `reviewReason`, `ledgerId`.
@@ -443,7 +443,7 @@ Hiển thị (US14):
 - **SC-002**: Sau mọi chuỗi cộng/trừ/nạp/thưởng/hoàn đồng thời, tổng `ledger` của mỗi ví bằng số dư ví, và không ví nào âm (kiểm bằng `wallets/reconciliation` và concurrency test).
 - **SC-003**: 0 dòng ledger thiếu `reason` hoặc loại cho điều chỉnh tay; 100% điều chỉnh có audit tương ứng.
 - **SC-004**: Gửi lại cùng `Idempotency-Key` cho điều chỉnh, duyệt nạp thủ công, duyệt rút affiliate không tạo thêm dòng ledger nào.
-- **SC-005**: Lợi nhuận dashboard khớp tính tay trên bộ dữ liệu mẫu (kể cả đơn hoàn và biến thể thiếu giá vốn).
+- **SC-005**: Lợi nhuận dashboard khớp tính tay trên bộ dữ liệu mẫu (kể cả đơn hoàn và nick thiếu giá vốn).
 - **SC-006**: Không response, log, audit hay file xuất mặc định nào chứa `encryptedPayload`, mật khẩu SMTP, token Telegram; test redaction đạt.
 - **SC-007**: IP vượt ngưỡng sai bị khoá trong vòng 1 request sau khi chạm ngưỡng; gỡ khoá có hiệu lực ngay.
 - **SC-008**: Nạp 1 lần có mốc khuyến mãi tạo đúng 2 dòng ledger (nạp, thưởng) và callback lặp không tạo thêm.
@@ -472,8 +472,8 @@ Hiển thị (US14):
 
 ## Clarifications / Open Questions
 
-1. **Nơi lưu giá vốn**: trên biến thể (`ProductVariant.costPrice`, đề xuất) hay trên từng inventory item (chính xác theo lô nhập nhưng nặng nhập liệu)? Dù chọn cách nào, đơn phải chụp snapshot `unitCost`.
-2. **Đơn hoàn tiền có tính vào doanh thu/lợi nhuận không**: đề xuất loại khỏi cả doanh thu và giá vốn; cần chốt hoàn một phần xử lý ra sao.
+1. ~~**Nơi lưu giá vốn**~~: chủ dự án chốt 14/12/2026, lưu theo từng nick (`InventoryItem.costPrice`). Xem FR-004, FR-005.
+2. **Đơn hoàn tiền có tính vào doanh thu/lợi nhuận không**: đề xuất cũ là loại khỏi cả doanh thu và giá vốn, nhưng cách này làm nick chết hiện lãi 0 thay vì lỗ giá vốn. Cần chốt cho từng trường hợp: hoàn một phần, hoàn 100% do nick chết, hoàn 100% và trả nick về kho, đổi nick bảo hành.
 3. **Múi giờ và đầu tuần** của các mốc dashboard: đề xuất `Asia/Ho_Chi_Minh`, thứ Hai.
 4. **VAT** cộng thêm vào giá hay đã gồm trong giá; có xuất hoá đơn không (FR-018).
 5. **Hoa hồng affiliate** tính trên tiền nạp gốc hay gồm thưởng khuyến mãi; xử lý khi nạp bị hoàn; chặn tự giới thiệu cách nào (cùng IP/thiết bị?); rút ra ngoài hay chuyển vào ví (FR-055).

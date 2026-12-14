@@ -5,6 +5,7 @@ import {
   Delete,
   Body,
   Param,
+  ParseUUIDPipe,
   UseGuards,
   ValidationPipe,
   Patch,
@@ -18,6 +19,7 @@ import {
 import { SeasonsService } from '../services/seasons.service';
 import { CreateSeasonDto, UpdateSeasonDto } from '../dto/seasons.dto';
 import { Season } from '../entities/season.entity';
+import { toPublicSeason } from '../views/public-season.view';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
 import { AdminOnly } from '../../../common/decorators/roles.decorator';
@@ -43,30 +45,36 @@ export class SeasonsController {
   @ApiOperation({ summary: 'Get all seasons' })
   @ApiResponse({ status: 200, description: 'List of all seasons' })
   async findAll() {
-    return createApiResponse(await this.seasonsService.findAll());
+    const seasons = await this.seasonsService.findAll();
+    return createApiResponse(seasons.map(toPublicSeason));
   }
 
   @Get('active')
   @ApiOperation({ summary: 'Get active seasons' })
   @ApiResponse({ status: 200, description: 'List of active seasons' })
   async findActive() {
-    return createApiResponse(await this.seasonsService.findActive());
+    const seasons = await this.seasonsService.findActive();
+    return createApiResponse(seasons.map(toPublicSeason));
   }
 
   @Get(':id')
   @ApiOperation({ summary: 'Get season by ID' })
   @ApiResponse({ status: 200, description: 'Season found' })
   @ApiResponse({ status: 404, description: 'Season not found' })
-  async findById(@Param('id') id: string): Promise<Season> {
-    return this.seasonsService.findById(id);
+  async findById(@Param('id', ParseUUIDPipe) id: string) {
+    return createApiResponse(
+      toPublicSeason(await this.seasonsService.findById(id)),
+    );
   }
 
   @Get('by-slug/:slug')
   @ApiOperation({ summary: 'Get season by slug' })
   @ApiResponse({ status: 200, description: 'Season found' })
   @ApiResponse({ status: 404, description: 'Season not found' })
-  async findBySlug(@Param('slug') slug: string): Promise<Season> {
-    return this.seasonsService.findBySlug(slug);
+  async findBySlug(@Param('slug') slug: string) {
+    return createApiResponse(
+      toPublicSeason(await this.seasonsService.findBySlug(slug)),
+    );
   }
 
   @Patch(':id')

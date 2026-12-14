@@ -25,7 +25,7 @@ describe('CommerceService.refundOrder', () => {
   const dataSource = {
     transaction: jest.fn((cb: (m: unknown) => unknown) => cb(manager)),
   };
-  const finance = { refund: jest.fn() };
+  const finance = { credit: jest.fn(), debit: jest.fn() };
   const audit = { log: jest.fn() };
   const idempotency = {
     hash: jest.fn().mockReturnValue('hash'),
@@ -91,7 +91,7 @@ describe('CommerceService.refundOrder', () => {
   it('fully refunds a SEPAY_DIRECT order manually without touching the wallet', async () => {
     await refund({ reason: 'Customer asked', bankReference: 'FT123456' });
 
-    expect(finance.refund).not.toHaveBeenCalled();
+    expect(finance.credit).not.toHaveBeenCalled();
     expect(order.status).toBe(OrderStatus.REFUNDED);
     expect(order.paymentStatus).toBe(PaymentStatus.REFUNDED);
     expect(manager.save).toHaveBeenCalledTimes(1);
@@ -111,7 +111,7 @@ describe('CommerceService.refundOrder', () => {
       bankReference: 'FT999',
     });
 
-    expect(finance.refund).not.toHaveBeenCalled();
+    expect(finance.credit).not.toHaveBeenCalled();
     expect(order.refundedAmount).toBe('30000.0000');
     expect(order.status).toBe(OrderStatus.PARTIALLY_REFUNDED);
     expect(order.paymentStatus).toBe(PaymentStatus.PAID);
@@ -131,7 +131,7 @@ describe('CommerceService.refundOrder', () => {
     await expect(refund(dto)).rejects.toMatchObject({
       response: { errorCode: 'MANUAL_REFUND_DETAILS_REQUIRED' },
     });
-    expect(finance.refund).not.toHaveBeenCalled();
+    expect(finance.credit).not.toHaveBeenCalled();
     expect(manager.save).not.toHaveBeenCalled();
     expect(audit.log).not.toHaveBeenCalled();
   });
@@ -143,7 +143,7 @@ describe('CommerceService.refundOrder', () => {
       response: { errorCode: 'INVALID_REFUND_AMOUNT' },
     });
     expect(manager.save).not.toHaveBeenCalled();
-    expect(finance.refund).not.toHaveBeenCalled();
+    expect(finance.credit).not.toHaveBeenCalled();
   });
 
   it('returns the stored response on idempotent replay and saves nothing', async () => {
@@ -155,29 +155,38 @@ describe('CommerceService.refundOrder', () => {
     await expect(refund({})).resolves.toEqual({ order: { id: 'stored' } });
     expect(manager.findOne).not.toHaveBeenCalled();
     expect(manager.save).not.toHaveBeenCalled();
-    expect(finance.refund).not.toHaveBeenCalled();
+    expect(finance.credit).not.toHaveBeenCalled();
     expect(audit.log).not.toHaveBeenCalled();
   });
 
-  it('refunds a wallet order through the finance service exactly once', async () => {
+  it.each([null, PaymentMethod.WALLET])(
+    'records a wallet order refund (%s) without crediting the wallet',
+    async (paymentMethod) => {
+      order.paymentMethod = paymentMethod;
+
+      await refund({
+        amount: '40000',
+        reason: 'Agreed on Zalo',
+        bankReference: 'FT40000',
+      });
+
+      expect(finance.credit).not.toHaveBeenCalled();
+      expect(order.refundedAmount).toBe('40000.0000');
+      expect(order.status).toBe(OrderStatus.PARTIALLY_REFUNDED);
+      expect(auditMetadata()).toMatchObject({
+        method: 'MANUAL_BANK_TRANSFER',
+        reason: 'Agreed on Zalo',
+        bankReference: 'FT40000',
+      });
+    },
+  );
+
+  it('rejects a wallet order refund without bank details', async () => {
     order.paymentMethod = null;
 
-    await refund({ amount: '40000' });
-
-    expect(finance.refund).toHaveBeenCalledTimes(1);
-    expect(finance.refund).toHaveBeenCalledWith(
-      manager,
-      expect.objectContaining({
-        accountId: 'acc-1',
-        amount: '40000.0000',
-        orderId: 'o1',
-        idempotencyKey: 'refund:key-1',
-      }),
-    );
-    expect(auditMetadata()).toMatchObject({
-      method: 'WALLET',
-      reason: null,
-      bankReference: null,
+    await expect(refund({ amount: '40000' })).rejects.toMatchObject({
+      response: { errorCode: 'MANUAL_REFUND_DETAILS_REQUIRED' },
     });
+    expect(manager.save).not.toHaveBeenCalled();
   });
 });

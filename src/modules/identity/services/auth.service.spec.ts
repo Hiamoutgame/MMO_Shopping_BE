@@ -184,7 +184,6 @@ describe('AuthService', () => {
     const result = await service.getMe('legacy-account');
 
     expect(result.role).toEqual({
-      id: 'user-role',
       code: 'USER',
       name: 'User',
     });

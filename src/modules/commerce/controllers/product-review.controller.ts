@@ -10,13 +10,19 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { SWAGGER_TAGS } from '../../../common/swagger/swagger-tags';
 import { ProductReviewService } from '../services/product-review.service';
 import {
   CreateProductReviewDto,
   UpdateProductReviewDto,
   ProductReviewResponseDto,
+  PublicProductReviewDto,
   ProductRatingStatsDto,
 } from '../dto/product-review.dto';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
@@ -93,22 +99,18 @@ export class ProductReviewController {
 
   @Get('inventory-item/:inventoryItemId')
   @ApiOperation({ summary: 'Danh sách đánh giá theo inventory item' })
-  @ApiResponse({ status: 200, type: [ProductReviewResponseDto] })
+  @ApiResponse({ status: 200, type: [PublicProductReviewDto] })
   async getReviewsByInventoryItem(
     @Param('inventoryItemId') inventoryItemId: string,
-  ): Promise<ProductReviewResponseDto[]> {
+  ): Promise<PublicProductReviewDto[]> {
     const reviews =
       await this.reviewService.getReviewsByInventoryItem(inventoryItemId);
 
     return reviews.map((review) => ({
       id: review.id,
-      orderItemId: review.orderItemId,
-      inventoryItemId: review.inventoryItemId,
-      accountId: review.accountId,
       rating: review.rating,
       comment: review.comment,
       createdAt: review.createdAt,
-      updatedAt: review.updatedAt,
     }));
   }
 

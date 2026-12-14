@@ -6,9 +6,15 @@ import {
   Param,
   Query,
   Patch,
+  UseGuards,
 } from '@nestjs/common';
-import { ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { SWAGGER_TAGS } from '../../../common/swagger/swagger-tags';
+import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../../common/guards/roles.guard';
+import { Roles } from '../../../common/decorators/roles.decorator';
+import { CurrentUser } from '../../../common/decorators/current-user.decorator';
+import { createApiResponse } from '../../../common/utils/api-response';
 import { CouponsService } from '../services/coupons.service';
 import {
   LinkCouponPackagesDto,
@@ -21,13 +27,22 @@ import { CouponUsage } from '../entities/coupon-usage.entity';
 
 @ApiTags(SWAGGER_TAGS.COUPONS)
 @Controller('v1/coupons')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('ADMIN')
+@ApiBearerAuth()
 export class CouponsController {
   constructor(private readonly couponsService: CouponsService) {}
 
   @Post('validate')
+  @Roles('USER', 'ADMIN')
   @ApiOperation({ summary: 'Kiểm tra tính hợp lệ của coupon' })
-  async validateCoupon(@Body() dto: ValidateCouponDto) {
-    return this.couponsService.validateCoupon(dto);
+  async validateCoupon(
+    @Body() dto: ValidateCouponDto,
+    @CurrentUser('subject') accountId: string,
+  ) {
+    return createApiResponse(
+      await this.couponsService.validateCoupon(dto, accountId),
+    );
   }
 
   @Post('usage')

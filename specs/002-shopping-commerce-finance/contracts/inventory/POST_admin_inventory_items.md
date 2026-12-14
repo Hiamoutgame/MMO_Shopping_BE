@@ -30,6 +30,7 @@ Chủ shop dùng quyền `ADMIN` nhập một đơn vị hàng số cho variant 
 
 - `productVariantId`: UUID bắt buộc, trỏ variant đang bán.
 - `payload`: object bắt buộc chứa nội dung hàng số; không gửi `encryptedPayload`.
+- `publicMetadata`: object bắt buộc gồm `followerCount` (số nguyên từ 0), `videoCount` (số nguyên từ 0), `niche` (chuỗi 1 đến 100 ký tự). DB có check constraint cho ba khóa này.
 - `metadata?`: object tùy chọn, không đặt secret/payload vào metadata.
 
 Ví dụ giả định:
@@ -38,6 +39,7 @@ Ví dụ giả định:
 {
   "productVariantId": "8f8f7a6e-62c7-4c2f-95bc-33d8312e7a7a",
   "payload": { "activationCode": "EXAMPLE-ONLY" },
+  "publicMetadata": { "followerCount": 12500, "videoCount": 85, "niche": "Beauty" },
   "metadata": { "batch": "example-batch" }
 }
 ```

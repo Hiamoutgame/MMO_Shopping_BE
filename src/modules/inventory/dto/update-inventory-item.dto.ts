@@ -1,5 +1,13 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsObject, IsOptional, IsUUID } from 'class-validator';
+import { Type } from 'class-transformer';
+import {
+  IsEnum,
+  IsObject,
+  IsOptional,
+  IsUUID,
+  ValidateNested,
+} from 'class-validator';
+import { UpdatePublicMetadataDto } from './public-metadata.dto';
 import { InventoryItemStatus } from '../enums/inventory-item-status.enum';
 
 export class UpdateInventoryItemDto {
@@ -12,6 +20,13 @@ export class UpdateInventoryItemDto {
   @IsOptional()
   @IsObject()
   payload?: Record<string, unknown>;
+
+  @ApiPropertyOptional({ type: UpdatePublicMetadataDto })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => UpdatePublicMetadataDto)
+  publicMetadata?: UpdatePublicMetadataDto;
 
   @ApiPropertyOptional({ enum: InventoryItemStatus })
   @IsOptional()

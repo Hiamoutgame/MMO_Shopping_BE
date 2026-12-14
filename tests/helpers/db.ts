@@ -135,13 +135,3 @@ export async function deletePricingFixtures(ids: {
     ]);
   }
 }
-
-export async function deleteCampaignParticipants(
-  campaignIds: string[],
-): Promise<void> {
-  if (!campaignIds.length) return;
-  await dbQuery(
-    'DELETE FROM chung_suc_participants WHERE campaign_id = ANY($1::uuid[])',
-    [campaignIds],
-  );
-}

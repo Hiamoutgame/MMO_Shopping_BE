@@ -75,6 +75,7 @@ export class InventoryService {
         productVariantId: dto.productVariantId,
         encryptedPayload: this.cryptoService.encryptJson(dto.payload),
         encryptionKeyVersion: 1,
+        publicMetadata: dto.publicMetadata,
         metadata: dto.metadata || null,
         status: InventoryItemStatus.AVAILABLE,
       }),
@@ -108,6 +109,16 @@ export class InventoryService {
     if (dto.payload) {
       item.encryptedPayload = this.cryptoService.encryptJson(dto.payload);
       item.encryptionKeyVersion = 1;
+    }
+    if (dto.publicMetadata) {
+      // Field class của DTO luôn tồn tại với giá trị undefined, không được đè giá trị cũ.
+      const changes = Object.entries(dto.publicMetadata).filter(
+        ([, value]) => value !== undefined,
+      );
+      item.publicMetadata = {
+        ...item.publicMetadata,
+        ...Object.fromEntries(changes),
+      };
     }
     if (dto.metadata !== undefined) {
       item.metadata = dto.metadata;
@@ -288,6 +299,7 @@ export class InventoryService {
       status: item.status,
       reservedUntil: item.reservedUntil,
       soldAt: item.soldAt,
+      publicMetadata: item.publicMetadata,
       metadata: item.metadata || null,
       encryptionKeyVersion: item.encryptionKeyVersion,
       createdAt: item.createdAt,

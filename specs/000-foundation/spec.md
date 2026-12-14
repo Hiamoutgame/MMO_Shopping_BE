@@ -365,8 +365,8 @@ dark SaaS được giữ, và route/nav khớp `APP_CONSTANTS.ROUTES`.
 - **FR-015**: Checkout, refund và callback MUST giữ cơ chế chống xử lý lặp theo hợp
   đồng từng API; gửi lại cùng yêu cầu MUST NOT ghi tiền hoặc giao hàng lần hai
   (`BIZ-15`).
-- **FR-016**: Hoàn tiền MUST đi qua workflow và ledger, MUST NOT sửa số dư bằng UI hoặc
-  sửa lịch sử cho khớp (`BIZ-16`).
+- **FR-016**: Hoàn tiền MUST đi qua workflow ghi nhận khoản admin đã chuyển khoản, MUST NOT cộng
+  ví, sửa số dư bằng UI hoặc sửa lịch sử cho khớp (`BIZ-16`).
 - **FR-017**: Danh mục dịch vụ chính thức dành cho khách MUST là **Bán tài khoản TikTok**
   và **Buff tương tác** (`BIZ-18`).
 - **FR-018**: Nhà cung cấp hoặc nhiều công cụ bên ngoài MUST NOT tự trở thành nhiều người

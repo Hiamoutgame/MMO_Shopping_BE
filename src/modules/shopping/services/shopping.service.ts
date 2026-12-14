@@ -302,6 +302,7 @@ export class ShoppingService {
                     id: item.productVariant.product.id,
                     name: item.productVariant.product.name,
                     slug: item.productVariant.product.slug,
+                    imageUrl: item.productVariant.product.images?.[0] ?? null,
                   }
                 : null,
             }

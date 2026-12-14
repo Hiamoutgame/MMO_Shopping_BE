@@ -140,3 +140,16 @@ Tham khảo chính thức:
 [Render deploy hooks](https://render.com/docs/deploy-hooks),
 [Render Blueprint](https://render.com/docs/blueprint-spec),
 [Docker Compose up](https://docs.docker.com/reference/cli/docker/compose/up/).
+
+## Chạy backend trên máy, Docker chỉ chạy Redis
+
+```bash
+npm run redis:up     # chỉ bật container redis, không bật app
+npm run start:dev    # backend chạy bằng Node trên máy, đọc .env
+npm run redis:down   # dừng redis khi xong
+```
+
+- Trong `.env`: `REDIS_HOST=127.0.0.1`, `REDIS_PORT=6379`. `REDIS_PASSWORD` phải giống giá trị đã dùng khi tạo container.
+- Không chạy `docker compose up -d` không kèm tên service, vì lệnh đó bật cả backend trong container.
+- Bỏ trống `CORS_ORIGIN` khi dev thì backend chỉ cho `http://localhost:5173` và `http://127.0.0.1:5173`. Production phải khai báo, nhiều origin cách nhau bằng dấu phẩy.
+- `NODE_ENV`, `DATABASE_URL` trong `.env` quyết định database. Các cron (đồng bộ SePay, hết hạn thanh toán, gửi đơn buff) chạy trên đúng database đó ngay khi backend khởi động.

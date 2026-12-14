@@ -14,16 +14,26 @@ export class ValidateCouponDto {
   @IsNotEmpty()
   code!: string;
 
-  @ApiProperty({ format: 'uuid', description: 'Account ID' })
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Deprecated: phải trùng account của phiên đăng nhập',
+  })
+  @IsOptional()
   @IsUUID()
-  accountId!: string;
+  accountId?: string;
 
-  @ApiProperty({ example: 'USER', description: 'Account role code' })
+  @ApiPropertyOptional({
+    description: 'Deprecated: server bỏ qua, role lấy từ phiên đăng nhập',
+  })
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  roleCode!: string;
+  roleCode?: string;
 
-  @ApiPropertyOptional({ type: [String], format: 'uuid', description: 'Product IDs in cart' })
+  @ApiPropertyOptional({
+    type: [String],
+    format: 'uuid',
+    description: 'Product IDs in cart',
+  })
   @IsOptional()
   @IsArray()
   @IsUUID('4', { each: true })
@@ -39,7 +49,10 @@ export class ValidateCouponDto {
   @IsUUID()
   packageId?: string;
 
-  @ApiProperty({ example: '500000.0000', description: 'Order total decimal string' })
+  @ApiProperty({
+    example: '500000.0000',
+    description: 'Order total decimal string',
+  })
   @IsNumberString()
   orderTotal!: string;
 }
@@ -57,7 +70,10 @@ export class RecordCouponUsageDto {
   @IsUUID()
   orderId!: string;
 
-  @ApiProperty({ example: '50000.0000', description: 'Discount amount decimal string' })
+  @ApiProperty({
+    example: '50000.0000',
+    description: 'Discount amount decimal string',
+  })
   @IsNumberString()
   discountAmount!: string;
 }

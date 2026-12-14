@@ -15,16 +15,25 @@ export class PricingController {
   constructor(private readonly priceEngineService: PriceEngineService) {}
 
   @Post('calculate')
-  @ApiOperation({ summary: 'Tính giá sản phẩm theo số lượng, mùa, gói và mã giảm giá' })
+  @ApiOperation({
+    summary: 'Tính giá sản phẩm theo số lượng, mùa, gói và mã giảm giá',
+  })
   async calculatePrice(
     @Body() params: CalculatePriceDto,
     @CurrentUser('subject') accountId: string,
   ) {
     // Ignore accountId supplied by older clients; identity comes from the session.
-    const result = await this.priceEngineService.calculatePrice({
-      ...params,
-      accountId,
+    // breakdown và priceFloor lộ giá bán tối thiểu và luật giá nội bộ.
+    const { basePrice, finalPrice, totalDiscount, discountPercentage } =
+      await this.priceEngineService.calculatePrice({
+        ...params,
+        accountId,
+      });
+    return createApiResponse({
+      basePrice,
+      finalPrice,
+      totalDiscount,
+      discountPercentage,
     });
-    return createApiResponse(result);
   }
 }

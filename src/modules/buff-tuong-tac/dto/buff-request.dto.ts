@@ -113,14 +113,8 @@ export class BuffRequestResponseDto {
   @ApiProperty()
   campaignId!: string;
 
-  @ApiProperty()
-  accountId!: string;
-
-  @ApiPropertyOptional()
-  orderId?: string | null;
-
-  @ApiProperty()
-  targetAccountHash!: string;
+  @ApiProperty({ example: '••••/123' })
+  targetMasked!: string;
 
   @ApiProperty()
   requestedQuantity!: number;
@@ -130,12 +124,6 @@ export class BuffRequestResponseDto {
 
   @ApiProperty()
   failedQuantity!: number;
-
-  @ApiPropertyOptional()
-  externalOrderId?: string | null;
-
-  @ApiPropertyOptional()
-  platform?: string | null;
 
   @ApiProperty({ enum: RequestStatus })
   status!: RequestStatus;
@@ -151,7 +139,4 @@ export class BuffRequestResponseDto {
 
   @ApiPropertyOptional()
   cancelledAt?: Date | null;
-
-  @ApiPropertyOptional()
-  metadata?: Record<string, any> | null;
 }

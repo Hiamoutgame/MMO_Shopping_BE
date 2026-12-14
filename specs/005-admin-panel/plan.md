@@ -31,7 +31,7 @@ API riêng và test truy cập admin.
 | `FinanceService.reconcile` | Đối soát số dư với ledger, mỗi nạp có đúng một dòng ledger | `finance.service.ts` |
 | Nạp SePay | Có, cấu hình min/max từ env; `GET /deposits/config` chưa có bật/tắt | `finance/services/deposit.service.ts` |
 | Checkout lấy hàng | `reserveForOrderItem` đã `ORDER BY createdAt ASC` với khoá `pessimistic_write`; chưa có `sellOrder` | `inventory/services/inventory.service.ts` |
-| Biến thể | Có `price`, chưa có `costPrice`; `OrderItem` chưa có `unitCost` | `catalog/entities/product-variant.entity.ts`, `commerce/entities/order-item.entity.ts` |
+| Giá vốn | `InventoryItem` chưa có `costPrice`; `OrderItem` chưa có `totalCost` | `inventory/entities/inventory-item.entity.ts`, `commerce/entities/order-item.entity.ts` |
 | Auth | Có register/login/refresh/logout/logout-all/me; chưa có quên mật khẩu, OTP, 2FA | `identity/controllers/auth.controller.ts` |
 | `AuthSession` | Có `ipAddress`, `userAgent`, `revokedAt` | `identity/entities/auth-session.entity.ts` |
 | `trust proxy` | Bật bằng biến `TRUST_PROXY` | `src/main.ts` |
@@ -104,7 +104,7 @@ tương ứng; không có vi phạm cần ghi vào Complexity Tracking.
 
 | Story | Tính năng | Module (thư mục dưới `src/modules/`) | Thay đổi chính |
 | :-- | :-- | :-- | :-- |
-| US1 | Giá vốn, snapshot, dashboard lợi nhuận | `catalog`, `commerce`, `system` | Cột `cost_price` ở `product_variants`, `unit_cost` ở `order_items`; mở rộng `SystemQueryService` (SQL `SUM` numeric) |
+| US1 | Giá vốn, snapshot, dashboard lợi nhuận | `inventory`, `commerce`, `finance`, `system` | Cột `cost_price` ở `inventory_items`, `total_cost` ở `order_items`; mở rộng `SystemQueryService` (SQL `SUM` numeric) |
 | US2 | Điều chỉnh số dư | `finance` | `FinanceService.adjustBalance`, controller admin; `purpose = 'ADMIN_ADJUSTMENT'`; thêm cột tham chiếu ở ledger |
 | US3 | Nhật ký hoạt động khách | `identity` | Entity `UserActivityLog`, `ActivityLogService`, `GET /admin/activity-logs`; các module khác ghi qua service này (đã phụ thuộc `identity`) |
 | US4 | Cài đặt hệ thống, nội dung công khai, bảo trì, cooldown | `system` (+ `commerce` cho cooldown/VAT) | `SettingsService` trên `SystemSetting`, `MaintenanceGuard`, controller admin và công khai |
@@ -123,7 +123,7 @@ tương ứng; không có vi phạm cần ghi vào Complexity Tracking.
 
 | Migration (đặt tên mẫu `17930000000NN-...`) | Nội dung | Story |
 | :-- | :-- | :-- |
-| `AddVariantCostPriceAndOrderItemUnitCost` | `product_variants.cost_price numeric(19,4) NOT NULL DEFAULT 0` + check `>= 0`; `order_items.unit_cost numeric(19,4) NOT NULL DEFAULT 0`, `cost_missing boolean DEFAULT false`; chỉ mục `orders(placed_at)` nếu thiếu | US1 |
+| `AddInventoryCostPriceAndOrderItemTotalCost` | `inventory_items.cost_price numeric(19,4) NULL` + check `>= 0`; `order_items.total_cost numeric(19,4) NOT NULL DEFAULT 0` + check `>= 0`, `cost_missing boolean DEFAULT false`; chỉ mục `orders(placed_at)` nếu thiếu | US1 |
 | `AddWalletLedgerReferenceColumns` | `wallet_transactions`: `reason varchar(500) NULL`, `created_by_account_id uuid NULL`, `ref_type varchar(50) NULL`, `ref_id uuid NULL`; chỉ mục `(ref_type, ref_id)`; unique một phần `(ref_type, ref_id, purpose)` cho `DEPOSIT_BONUS` | US2, US6, US8, US12 |
 | `AddUserActivityLogs` | `user_activity_logs` (`account_id` null được cho đăng nhập sai, `action`, `ip_address`, `user_agent`, `ref_type`, `ref_id`, `created_at`), chỉ mục `(account_id, created_at)`, `(ip_address, action, created_at)` | US3 |
 | `AddSecuritySettingsAndBlockedIps` | `blocked_ips` (`ip` unique, `reason`, `attempts`, `blocked_until` null = vĩnh viễn, `source`); `accounts.failed_login_count`, `accounts.locked_until` | US7 |
@@ -155,7 +155,7 @@ Cài đặt (US4 và nhóm `security`, `affiliate`, `branding`, phương thức 
 | R9 | Tự chặn đăng nhập hàng loạt (khoá tài khoản bằng cách cố ý đăng nhập sai) | Khoá tài khoản tạm thời có hạn; trả cùng thông báo `INVALID_CREDENTIALS` để không lộ tài khoản tồn tại (FR-037); đếm theo IP tách khỏi đếm theo tài khoản |
 | R10 | Ghi nhật ký hoạt động làm chậm hoặc làm hỏng luồng chính | Ghi sau commit, bắt lỗi và log cảnh báo, không ném lỗi ra ngoài; index theo `(account_id, created_at)` |
 | R11 | Phiên bản múi giờ và đầu tuần lệch số liệu dashboard | Hàm thuần `resolveDashboardPeriods(now, tz)` có unit test; mặc định `Asia/Ho_Chi_Minh`, thứ Hai (chờ quyết định #3) |
-| R12 | Lợi nhuận sai khi đơn hoàn tiền, hoàn một phần, có voucher | Doanh thu tính từ `orders.total_amount - refunded_amount`, giá vốn tính theo `unit_cost` và tỉ lệ hoàn; quy tắc cuối chờ quyết định #2; dữ liệu cũ thiếu giá vốn gắn `costMissing` |
+| R12 | Lợi nhuận sai khi đơn hoàn tiền, hoàn một phần, có voucher | Doanh thu tính từ `orders.total_amount - refunded_amount`, giá vốn lấy từ `order_items.total_cost`; cách xử lý giá vốn khi hoàn chờ quyết định #2; dữ liệu cũ thiếu giá vốn gắn `costMissing` |
 | R13 | `autoRefundOnIntegrationError` chưa có nơi móc (chưa có worker dispatch tích hợp) | Triển khai móc ở `BuffTuongTacModule` khi gửi đơn provider lỗi; trước đó chỉ lưu cấu hình và test đơn vị cho hàm quyết định. Ghi rõ trong tài liệu, không khẳng định đã hoàn tiền tự động |
 | R14 | Email campaign cần worker và thư viện mail chưa có; outbox chưa có consumer | Xin duyệt thư viện; worker riêng của `email-campaign` đọc `email_queue_items` với `FOR UPDATE SKIP LOCKED`, không dùng outbox chung |
 | R15 | Affiliate đụng tiền nhưng không được chung bảng/mã với `cashback` và `sellers` | Module riêng, test tĩnh `grep` chặn import chéo (FR-051), ledger hoa hồng tách khỏi `wallet_transactions` |
@@ -169,7 +169,7 @@ mục ghi task bị chặn để người quyết định biết ảnh hưởng.
 
 | # | Câu hỏi | FR/US liên quan | Task bị chặn hoặc cần làm lại sau khi chốt |
 | :-- | :-- | :-- | :-- |
-| 1 | Nơi lưu giá vốn: biến thể hay từng inventory item | FR-004, FR-005, US1 | T019, T020, T022 (spec đề xuất biến thể; chưa chốt) |
+| 1 | ~~Nơi lưu giá vốn~~: đã chốt 14/12/2026, theo từng inventory item | FR-004, FR-005, US1 | Không còn chặn T019, T020, T022 |
 | 2 | Đơn hoàn tiền (kể cả hoàn một phần) có tính vào doanh thu/lợi nhuận không | FR-006, FR-007, US1 | T024 |
 | 3 | Múi giờ và đầu tuần của mốc dashboard | FR-007 | T016, T023, T024 |
 | 4 | VAT cộng thêm hay đã gồm trong giá; có xuất hoá đơn không | FR-018, US4 | T063 |
@@ -224,8 +224,8 @@ src/
 └── modules/
     ├── identity/                    # US3, US5, US7: UserActivityLog, BlockedIp, IpBlockGuard, LoginThrottleService, revoke-sessions
     ├── finance/                     # US2, US6, US8: adjustBalance, ManualDepositRequest, DepositPromotionTier, bonus
-    ├── commerce/                    # US1, US4, US9: unitCost snapshot, cooldown, min/max qty
-    ├── catalog/                     # US1, US9: costPrice, product purchase rules, products export
+    ├── commerce/                    # US1, US4, US9: totalCost snapshot, cooldown, min/max qty
+    ├── catalog/                     # US9: product purchase rules, products export
     ├── inventory/                   # US9: bulk delete/move/export, sellOrder
     ├── system/                      # US1, US4, US10, US14: SettingsService, MaintenanceGuard, JobRegistry, Currency, Language, top-products
     ├── blog/                        # US11 (mới)

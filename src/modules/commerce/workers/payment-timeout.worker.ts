@@ -7,7 +7,6 @@ import { PaymentStatus } from '../enums/payment-status.enum';
 import { Order } from '../entities/order.entity';
 import { OrderItem } from '../entities/order-item.entity';
 import { InventoryService } from '../../inventory/services/inventory.service';
-import { AuditService } from '../../system/services/audit.service';
 
 @Injectable()
 export class PaymentTimeoutWorker {
@@ -16,10 +15,7 @@ export class PaymentTimeoutWorker {
   constructor(
     @InjectRepository(Order)
     private readonly orderRepo: Repository<Order>,
-    @InjectRepository(OrderItem)
-    private readonly orderItemRepo: Repository<OrderItem>,
     private readonly inventoryService: InventoryService,
-    private readonly auditService: AuditService,
   ) {}
 
   @Cron(CronExpression.EVERY_MINUTE)
@@ -28,99 +24,103 @@ export class PaymentTimeoutWorker {
     this.logger.debug('Starting payment timeout check');
 
     try {
-      const expiredOrders = await this.findExpiredOrders();
+      const expiredOrderIds = await this.findExpiredOrderIds();
 
-      if (expiredOrders.length === 0) {
+      if (expiredOrderIds.length === 0) {
         this.logger.debug('No expired orders found');
         return;
       }
 
-      this.logger.log(`Found ${expiredOrders.length} expired orders to cancel`);
+      this.logger.log(
+        `Found ${expiredOrderIds.length} expired orders to cancel`,
+      );
 
-      for (const order of expiredOrders) {
+      let cancelled = 0;
+      for (const orderId of expiredOrderIds) {
         try {
-          await this.cancelExpiredOrder(order);
+          if (await this.cancelExpiredOrder(orderId)) {
+            cancelled += 1;
+          }
         } catch (error) {
           this.logger.error(
-            `Failed to cancel order ${order.id}: ${error.message}`,
-            error.stack,
+            `Failed to cancel order ${orderId}: ${(error as Error).message}`,
+            (error as Error).stack,
           );
         }
       }
 
       const duration = Date.now() - startTime;
       this.logger.log(
-        `Payment timeout check completed in ${duration}ms. Cancelled ${expiredOrders.length} orders`,
+        `Payment timeout check completed in ${duration}ms. Cancelled ${cancelled} orders`,
       );
     } catch (error) {
       this.logger.error(
-        `Payment timeout worker failed: ${error.message}`,
-        error.stack,
+        `Payment timeout worker failed: ${(error as Error).message}`,
+        (error as Error).stack,
       );
     }
   }
 
-  private async findExpiredOrders(): Promise<Order[]> {
-    const now = new Date();
-
-    return this.orderRepo.find({
+  private async findExpiredOrderIds(): Promise<string[]> {
+    const orders = await this.orderRepo.find({
+      select: { id: true },
       where: {
         status: OrderStatus.PENDING,
         paymentStatus: PaymentStatus.PENDING,
-        expiresAt: LessThan(now),
+        expiresAt: LessThan(new Date()),
       },
-      relations: { orderItems: true },
     });
+    return orders.map((order) => order.id);
   }
 
-  private async cancelExpiredOrder(order: Order): Promise<void> {
-    this.logger.debug(`Cancelling expired order ${order.id}`);
+  /**
+   * Hủy một đơn quá hạn. Đọc lại đơn với khóa ghi trong transaction để không
+   * ghi đè đơn vừa được webhook đánh dấu PAID. Thứ tự khóa (đơn -> đơn vị kho
+   * theo id) giống DirectPaymentHandler. Lỗi nhả kho làm rollback toàn bộ.
+   * Trả về true nếu đơn thật sự bị hủy.
+   */
+  private async cancelExpiredOrder(orderId: string): Promise<boolean> {
+    const cancelled = await this.orderRepo.manager.transaction(
+      async (manager) => {
+        const order = await manager.findOne(Order, {
+          where: { id: orderId },
+          lock: { mode: 'pessimistic_write' },
+        });
 
-    await this.orderRepo.manager.transaction(async (manager) => {
-      await this.releaseInventory(order, manager);
+        const stillExpired =
+          order &&
+          order.status === OrderStatus.PENDING &&
+          order.paymentStatus === PaymentStatus.PENDING &&
+          order.expiresAt != null &&
+          order.expiresAt < new Date();
+        if (!order || !stillExpired) {
+          return false;
+        }
 
-      order.status = OrderStatus.CANCELLED;
-      order.orderStatus = OrderStatus.CANCELLED;
-      order.paymentStatus = PaymentStatus.FAILED;
-      order.updatedAt = new Date();
-      await manager.save(Order, order);
+        const items = await manager.find(OrderItem, {
+          where: { orderId: order.id },
+          order: { id: 'ASC' },
+        });
+        const released =
+          await this.inventoryService.releaseReservedForOrderItems(
+            manager,
+            items.map((item) => item.id),
+          );
 
-      await this.auditService.log({
-        adminAccountId: 'SYSTEM',
-        action: 'ORDER_CANCELLED_TIMEOUT',
-        targetType: 'Order',
-        targetId: order.id,
-        metadata: {
-          reason: 'Payment timeout - order expired past expiresAt',
-          expiresAt: order.expiresAt,
-        },
-        manager,
-      });
-    });
+        order.status = OrderStatus.CANCELLED;
+        order.paymentStatus = PaymentStatus.FAILED;
+        await manager.save(Order, order);
 
-    this.logger.log(`Successfully cancelled expired order ${order.id}`);
-  }
-
-  private async releaseInventory(order: Order, manager: any): Promise<void> {
-    for (const item of order.orderItems) {
-      if (!item.inventoryItemId) {
-        continue;
-      }
-      try {
-        await this.inventoryService.releaseReservation(
-          item.inventoryItemId,
-          item.quantity,
-          manager,
+        this.logger.log(
+          `Order ${order.id} cancelled: payment timeout past expiresAt, released ${released} units`,
         );
+        return true;
+      },
+    );
 
-        this.logger.debug(
-          `Released ${item.quantity} units of inventory ${item.inventoryItemId}`,
-        );
-      } catch (error) {
-        this.logger.error(
-          `Failed to release inventory ${item.inventoryItemId}: ${error.message}`,
-        );
-      }
+    if (!cancelled) {
+      this.logger.debug(`Order ${orderId} no longer expired-pending, skipped`);
     }
+    return cancelled;
   }
 }

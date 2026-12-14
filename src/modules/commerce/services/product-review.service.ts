@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Injectable,
   Logger,
   NotFoundException,
@@ -9,6 +10,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ProductReview } from '../entities/product-review.entity';
 import { OrderItem } from '../entities/order-item.entity';
+import { InventoryItem } from '../../inventory/entities/inventory-item.entity';
 import {
   CreateProductReviewDto,
   UpdateProductReviewDto,
@@ -34,7 +36,7 @@ export class ProductReviewService {
 
     const orderItem = await this.orderItemRepository.findOne({
       where: { id: dto.orderItemId },
-      relations: { order: true, inventoryItem: true },
+      relations: { order: true },
     });
 
     if (!orderItem) {
@@ -53,9 +55,21 @@ export class ProductReviewService {
       throw new ConflictException('Review already exists for this order item');
     }
 
+    const inventoryItem = await this.orderItemRepository.manager
+      .getRepository(InventoryItem)
+      .findOne({
+        where: { orderItemId: orderItem.id },
+        order: { soldAt: 'ASC' },
+      });
+    if (!inventoryItem) {
+      throw new BadRequestException(
+        'Order item has no delivered inventory to review',
+      );
+    }
+
     const review = this.reviewRepository.create({
       orderItemId: dto.orderItemId,
-      inventoryItemId: orderItem.inventoryItemId!,
+      inventoryItemId: inventoryItem.id,
       accountId,
       rating: dto.rating,
       comment: dto.comment,

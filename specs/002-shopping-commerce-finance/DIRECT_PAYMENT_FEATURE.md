@@ -73,7 +73,8 @@ Chọn hàng → POST /checkout/direct
             - Không cộng/trừ ví nào, không ghi WalletTransaction
                    ↓
             Queue jobs:
-            - Email delivery (payload)
+            - Giao hàng: đơn thành COMPLETED, khách xem tài khoản ở chi tiết đơn
+            - Email delivery (payload): chờ cấu hình SMTP (spec 005 US4)
             - Loop animation notification
 ```
 
@@ -103,7 +104,7 @@ ALTER TABLE orders
 -- Index for timeout job
 CREATE INDEX idx_orders_pending_expires 
   ON orders(expires_at) 
-  WHERE payment_status = 'PENDING' AND order_status = 'PENDING';
+  WHERE payment_status = 'PENDING' AND status = 'PENDING';
 
 -- Index for webhook matching
 CREATE INDEX idx_orders_payment_code 
@@ -125,15 +126,16 @@ paymentCode?: string; // Link to SePay transaction
 @Cron('*/1 * * * *') // Every 1 minute
 async handlePaymentTimeouts() {
   // Find orders: PENDING + expires_at < now()
+  // Khoá đơn, kiểm tra lại còn PENDING và đã quá hạn
   // Update to CANCELLED
   // Release inventory: RESERVED → AVAILABLE
-  // Audit log
+  // Ghi log ứng dụng (không phải thao tác admin nên không vào admin_audit_logs)
 }
 ```
 
 **OrderDeliveryWorker** (Queue-based)
 ```typescript
-@Process('order-delivery')
+@Process('deliver-order') // queue 'order-delivery'
 async handleDelivery(job: Job<OrderDeliveryPayload>) {
   // Decrypt inventory payloads
   // Format email with account info
@@ -179,7 +181,7 @@ otp_rate_limit:{email} = count TTL 1hour
 | BR-DC-01 | Email verification required for guest |
 | BR-DC-02 | 15-minute payment timeout → auto cancel |
 | BR-DC-03 | Inventory reservation with timeout |
-| BR-DC-04 | Webhook processing → email delivery |
+| BR-DC-04 | Webhook processing → giao hàng trong chi tiết đơn; email sau khi có SMTP |
 | BR-DC-05 | Price snapshot at checkout time |
 | BR-DC-06 | Voucher validation same as wallet |
 | BR-DC-07 | Concurrent checkout protection (last item) |

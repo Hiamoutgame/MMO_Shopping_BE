@@ -10,7 +10,7 @@ import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'crypto';
 import { readdirSync, statSync } from 'fs';
 import { join } from 'path';
-import { DataSource, EntitySchema } from 'typeorm';
+import { DataSource } from 'typeorm';
 import type { SepayConfig } from '../../../config/sepay.config';
 import { CryptoService } from '../../../common/crypto/crypto.service';
 import { Account } from '../../identity/entities/account.entity';
@@ -26,6 +26,7 @@ import { Wallet } from '../entities/wallet.entity';
 import { PaymentTransactionStatus } from '../enums/payment-transaction-status.enum';
 import { PaymentWebhookEventStatus } from '../enums/payment-webhook-event-status.enum';
 import { DepositService } from './deposit.service';
+import { DirectPaymentHandler } from './direct-payment-handler.service';
 import { FinanceService } from './finance.service';
 import { BankTransaction, SepayClientService } from './sepay-client.service';
 
@@ -48,12 +49,11 @@ const sepayConfig: SepayConfig = {
   maxPendingDeposits: 5,
 };
 
+type EntityClass = new (...args: never[]) => unknown;
+
 /** Nạp mọi class export từ các file khớp đuôi trong cây thư mục. */
-function loadClasses(
-  root: string,
-  suffix: RegExp,
-): (Function | EntitySchema)[] {
-  const found: (Function | EntitySchema)[] = [];
+function loadClasses(root: string, suffix: RegExp): EntityClass[] {
+  const found: EntityClass[] = [];
   for (const name of readdirSync(root)) {
     const full = join(root, name);
     if (statSync(full).isDirectory()) {
@@ -62,7 +62,7 @@ function loadClasses(
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const mod = require(full) as Record<string, unknown>;
       for (const value of Object.values(mod)) {
-        if (typeof value === 'function') found.push(value);
+        if (typeof value === 'function') found.push(value as EntityClass);
       }
     }
   }
@@ -165,7 +165,9 @@ describeDb('Deposit + wallet integration (real Postgres)', () => {
       dataSource.getRepository(WalletTransaction),
       dataSource,
       idempotency,
-      new CryptoService(),
+      new CryptoService({
+        getOrThrow: () => 'it-encryption-key',
+      } as unknown as ConfigService),
     );
     deposits = new DepositService(
       dataSource.getRepository(PaymentTransaction),
@@ -175,6 +177,10 @@ describeDb('Deposit + wallet integration (real Postgres)', () => {
       sepay,
       idempotency,
       new AuditService(dataSource.getRepository(AdminAuditLog)),
+      new DirectPaymentHandler(
+        { add: jest.fn() } as never,
+        { add: jest.fn() } as never,
+      ),
     );
   }, 120_000);
 

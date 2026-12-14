@@ -409,7 +409,7 @@ export class SupportService {
     const claim = await this.dataSource.transaction(async (manager) => {
       const orderItem = await manager.findOne(OrderItem, {
         where: { id: dto.orderItemId },
-        relations: { order: true, product: true },
+        relations: { order: true },
       });
       if (!orderItem || !orderItem.order) {
         throw this.notFound('Order item not found.');
@@ -429,11 +429,7 @@ export class SupportService {
       if (!inventoryItem) {
         throw this.notFound('Inventory item not found.');
       }
-      if (
-        orderItem.inventoryItemId &&
-        orderItem.inventoryItemId !== inventoryItem.id &&
-        inventoryItem.orderItemId !== orderItem.id
-      ) {
+      if (inventoryItem.orderItemId !== orderItem.id) {
         throw new BadRequestException({
           success: false,
           data: null,
@@ -442,22 +438,16 @@ export class SupportService {
         });
       }
 
-      const productWithWarranty = orderItem.product as unknown as
-        { warrantyDays?: number } | undefined;
-      const warrantyDays = Number(productWithWarranty?.warrantyDays ?? 0);
-      const anchorDate = orderItem.order.paidAt ?? orderItem.order.createdAt;
-      if (warrantyDays > 0 && anchorDate) {
-        const expiresAt = new Date(
-          anchorDate.getTime() + warrantyDays * 24 * 60 * 60 * 1000,
-        );
-        if (Date.now() > expiresAt.getTime()) {
-          throw new ConflictException({
-            success: false,
-            data: null,
-            message: 'Warranty period has expired.',
-            errorCode: 'WARRANTY_EXPIRED',
-          });
-        }
+      if (
+        orderItem.warrantyExpiresAt &&
+        Date.now() > orderItem.warrantyExpiresAt.getTime()
+      ) {
+        throw new ConflictException({
+          success: false,
+          data: null,
+          message: 'Warranty period has expired.',
+          errorCode: 'WARRANTY_EXPIRED',
+        });
       }
 
       const existingActive = await manager.findOne(WarrantyClaim, {

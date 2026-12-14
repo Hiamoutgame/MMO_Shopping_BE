@@ -107,15 +107,13 @@ describe('SupportService', () => {
     );
   });
 
-  it('rejects expired warranty claims', async () => {
+  it('rejects expired warranty claims using the order item snapshot', async () => {
     const { service, manager } = createService();
-    const oldPaidDate = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000);
     manager.findOne
       .mockResolvedValueOnce({
         id: 'oi-1',
-        inventoryItemId: 'inv-1',
-        order: { accountId: 'user-A', paidAt: oldPaidDate },
-        product: { warrantyDays: 3 },
+        order: { accountId: 'user-A' },
+        warrantyExpiresAt: new Date(Date.now() - 1000),
       })
       .mockResolvedValueOnce({ id: 'inv-1', orderItemId: 'oi-1' });
 
@@ -125,7 +123,54 @@ describe('SupportService', () => {
         inventoryItemId: 'inv-1',
         reason: 'Broken account',
       }),
-    ).rejects.toThrow(ConflictException);
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({
+        errorCode: 'WARRANTY_EXPIRED',
+      }) as unknown,
+    });
+  });
+
+  it('rejects a warranty claim for an inventory item of another order item', async () => {
+    const { service, manager } = createService();
+    manager.findOne
+      .mockResolvedValueOnce({
+        id: 'oi-1',
+        order: { accountId: 'user-A' },
+        warrantyExpiresAt: null,
+      })
+      .mockResolvedValueOnce({ id: 'inv-1', orderItemId: 'oi-2' });
+
+    await expect(
+      service.createWarrantyClaim('user-A', {
+        orderItemId: 'oi-1',
+        inventoryItemId: 'inv-1',
+        reason: 'Broken account',
+      }),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({
+        errorCode: 'VALIDATION_ERROR',
+      }) as unknown,
+    });
+  });
+
+  it('accepts a warranty claim without expiry when the unit is linked', async () => {
+    const { service, manager } = createService();
+    manager.findOne
+      .mockResolvedValueOnce({
+        id: 'oi-1',
+        order: { accountId: 'user-A' },
+        warrantyExpiresAt: null,
+      })
+      .mockResolvedValueOnce({ id: 'inv-1', orderItemId: 'oi-1' })
+      .mockResolvedValueOnce(null);
+
+    await expect(
+      service.createWarrantyClaim('user-A', {
+        orderItemId: 'oi-1',
+        inventoryItemId: 'inv-1',
+        reason: 'Broken account',
+      }),
+    ).resolves.toEqual({ warrantyClaim: { id: 'id-1' } });
   });
 
   it('rejects fulfilling claim with non-AVAILABLE replacement inventory and assigns AVAILABLE item atomically', async () => {

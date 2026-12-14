@@ -1,142 +1,140 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { getRepositoryToken } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
 import { OrderDeliveryWorker } from '../order-delivery.worker';
 import { Order } from '../../entities/order.entity';
-import { InventoryService } from '../../../inventory/services/inventory.service';
+import { OrderStatus } from '../../enums/order-status.enum';
+import { PaymentStatus } from '../../enums/payment-status.enum';
+import { InventoryItemStatus } from '../../../inventory/enums/inventory-item-status.enum';
 
 describe('OrderDeliveryWorker', () => {
-  let worker: OrderDeliveryWorker;
-  let orderRepo: Repository<Order>;
-  let inventoryService: InventoryService;
+  const manager = { findOne: jest.fn(), find: jest.fn(), save: jest.fn() };
+  const dataSource = { transaction: jest.fn() };
+  const inventoryService = { decryptDeliveryPayload: jest.fn() };
+  const worker = new OrderDeliveryWorker(
+    dataSource as never,
+    inventoryService as never,
+  );
+  const job = { data: { orderId: 'order-1' } } as never;
 
-  const mockOrderRepo = {
-    findOne: jest.fn(),
-    save: jest.fn(),
-  };
-
-  const mockInventoryService = {
-    decryptDeliveryPayload: jest.fn(),
-  };
-
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        OrderDeliveryWorker,
-        {
-          provide: getRepositoryToken(Order),
-          useValue: mockOrderRepo,
-        },
-        {
-          provide: InventoryService,
-          useValue: mockInventoryService,
-        },
-      ],
-    }).compile();
-
-    worker = module.get<OrderDeliveryWorker>(OrderDeliveryWorker);
-    orderRepo = module.get(getRepositoryToken(Order));
-    inventoryService = module.get(InventoryService);
-
-    jest.clearAllMocks();
+  const makeOrder = (overrides: Record<string, unknown> = {}) => ({
+    id: 'order-1',
+    email: 'secret@buyer.com',
+    status: OrderStatus.PROCESSING,
+    paymentStatus: PaymentStatus.PAID,
+    deliveredAt: null,
+    ...overrides,
+  });
+  const line = { id: 'line-1', quantity: 2 };
+  const sold = (id: string) => ({
+    id,
+    orderItemId: 'line-1',
+    status: InventoryItemStatus.SOLD,
   });
 
-  describe('processOrderDelivery', () => {
-    it('should decrypt payloads and mark order as delivered', async () => {
-      const mockOrder = {
-        id: 'order-1',
-        orderNumber: 'ORD-001',
-        email: 'test@example.com',
-        totalAmount: '100000',
-        deliveredAt: null,
-        orderItems: [
-          { inventoryItemId: 'inv-1' },
-          { inventoryItemId: 'inv-2' },
-        ],
-      } as Order;
+  beforeEach(() => {
+    jest.resetAllMocks();
+    dataSource.transaction.mockImplementation(
+      (cb: (m: typeof manager) => Promise<unknown>) => cb(manager),
+    );
+  });
 
-      const mockPayloads = [
-        { username: 'user1', password: 'pass1' },
-        { username: 'user2', password: 'pass2' },
-      ];
+  it('is registered under the named job deliver-order', () => {
+    const meta = Reflect.getMetadata(
+      'bull:module_queue_process',
+      Object.getOwnPropertyDescriptor(
+        OrderDeliveryWorker.prototype,
+        'processOrderDelivery',
+      )?.value as object,
+    ) as { name?: string } | undefined;
+    expect(meta?.name).toBe('deliver-order');
+  });
 
-      mockOrderRepo.findOne.mockResolvedValue(mockOrder);
-      mockInventoryService.decryptDeliveryPayload
-        .mockResolvedValueOnce(mockPayloads[0])
-        .mockResolvedValueOnce(mockPayloads[1]);
-      mockOrderRepo.save.mockResolvedValue(mockOrder);
+  it('verifies units and completes the order under a row lock', async () => {
+    const order = makeOrder();
+    manager.findOne.mockResolvedValue(order);
+    manager.find
+      .mockResolvedValueOnce([line])
+      .mockResolvedValueOnce([sold('u-1'), sold('u-2')]);
+    inventoryService.decryptDeliveryPayload.mockReturnValue({});
 
-      await worker.processOrderDelivery({
-        data: { orderId: 'order-1' },
-      } as any);
+    await worker.processOrderDelivery(job);
 
-      expect(mockOrderRepo.findOne).toHaveBeenCalledWith({
-        where: { id: 'order-1' },
-        relations: { orderItems: true },
-      });
-
-      expect(mockInventoryService.decryptDeliveryPayload).toHaveBeenCalledTimes(
-        2,
-      );
-      expect(mockInventoryService.decryptDeliveryPayload).toHaveBeenCalledWith(
-        'inv-1',
-      );
-      expect(mockInventoryService.decryptDeliveryPayload).toHaveBeenCalledWith(
-        'inv-2',
-      );
-
-      expect(mockOrder.deliveredAt).toBeInstanceOf(Date);
-      expect(mockOrderRepo.save).toHaveBeenCalledWith(mockOrder);
+    expect(manager.findOne).toHaveBeenCalledWith(Order, {
+      where: { id: 'order-1' },
+      lock: { mode: 'pessimistic_write' },
     });
+    expect(inventoryService.decryptDeliveryPayload).toHaveBeenCalledTimes(2);
+    expect(order.status).toBe(OrderStatus.COMPLETED);
+    expect(order.deliveredAt).toBeInstanceOf(Date);
+    expect(manager.save).toHaveBeenCalledWith(Order, order);
+  });
 
-    it('should skip if order already delivered', async () => {
-      const mockOrder = {
-        id: 'order-1',
-        deliveredAt: new Date(),
-        orderItems: [],
-      } as Order;
+  it('returns without changes when already delivered', async () => {
+    manager.findOne.mockResolvedValue(makeOrder({ deliveredAt: new Date() }));
+    await worker.processOrderDelivery(job);
+    expect(manager.find).not.toHaveBeenCalled();
+    expect(manager.save).not.toHaveBeenCalled();
+  });
 
-      mockOrderRepo.findOne.mockResolvedValue(mockOrder);
+  it.each([
+    [
+      'refunded',
+      {
+        status: OrderStatus.REFUNDED,
+        paymentStatus: PaymentStatus.REFUNDED,
+      },
+    ],
+    ['unpaid', { paymentStatus: PaymentStatus.PENDING }],
+    ['not PROCESSING', { status: OrderStatus.CANCELLED }],
+  ])('skips a %s order without changes', async (_n, overrides) => {
+    const order = makeOrder(overrides);
+    const before = { ...order };
+    manager.findOne.mockResolvedValue(order);
+    await worker.processOrderDelivery(job);
+    expect(manager.find).not.toHaveBeenCalled();
+    expect(manager.save).not.toHaveBeenCalled();
+    expect(order).toEqual(before);
+  });
 
-      await worker.processOrderDelivery({
-        data: { orderId: 'order-1' },
-      } as any);
+  it('throws if the order is not found', async () => {
+    manager.findOne.mockResolvedValue(null);
+    await expect(worker.processOrderDelivery(job)).rejects.toThrow(
+      'Order order-1 not found',
+    );
+  });
 
-      expect(
-        mockInventoryService.decryptDeliveryPayload,
-      ).not.toHaveBeenCalled();
-      expect(mockOrderRepo.save).not.toHaveBeenCalled();
+  it('throws (so Bull retries) when a line has too few SOLD units', async () => {
+    manager.findOne.mockResolvedValue(makeOrder());
+    manager.find
+      .mockResolvedValueOnce([line])
+      .mockResolvedValueOnce([sold('u-1')]);
+    await expect(worker.processOrderDelivery(job)).rejects.toThrow();
+    expect(manager.save).not.toHaveBeenCalled();
+  });
+
+  it('throws when a unit is not SOLD', async () => {
+    manager.findOne.mockResolvedValue(makeOrder());
+    manager.find
+      .mockResolvedValueOnce([line])
+      .mockResolvedValueOnce([
+        sold('u-1'),
+        { ...sold('u-2'), status: InventoryItemStatus.RESERVED },
+      ]);
+    await expect(worker.processOrderDelivery(job)).rejects.toThrow();
+    expect(manager.save).not.toHaveBeenCalled();
+  });
+
+  it('throws when a payload cannot be decrypted, without leaking it', async () => {
+    manager.findOne.mockResolvedValue(makeOrder());
+    manager.find
+      .mockResolvedValueOnce([line])
+      .mockResolvedValueOnce([sold('u-1'), sold('u-2')]);
+    inventoryService.decryptDeliveryPayload.mockImplementation(() => {
+      throw new Error('bad tag user:pass');
     });
-
-    it('should throw if order not found', async () => {
-      mockOrderRepo.findOne.mockResolvedValue(null);
-
-      await expect(
-        worker.processOrderDelivery({
-          data: { orderId: 'invalid-id' },
-        } as any),
-      ).rejects.toThrow('Order invalid-id not found');
-    });
-
-    it('should throw if decryption fails', async () => {
-      const mockOrder = {
-        id: 'order-1',
-        deliveredAt: null,
-        orderItems: [{ inventoryItemId: 'inv-1' }],
-      } as Order;
-
-      mockOrderRepo.findOne.mockResolvedValue(mockOrder);
-      mockInventoryService.decryptDeliveryPayload.mockRejectedValue(
-        new Error('Decryption failed'),
-      );
-
-      await expect(
-        worker.processOrderDelivery({
-          data: { orderId: 'order-1' },
-        } as any),
-      ).rejects.toThrow();
-
-      expect(mockOrderRepo.save).not.toHaveBeenCalled();
-    });
+    const error = (await worker
+      .processOrderDelivery(job)
+      .catch((e: unknown) => e)) as Error;
+    expect(error).toBeInstanceOf(Error);
+    expect(error.message).not.toContain('user:pass');
+    expect(manager.save).not.toHaveBeenCalled();
   });
 });

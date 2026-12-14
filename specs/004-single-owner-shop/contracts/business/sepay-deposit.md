@@ -63,7 +63,7 @@ Dự phòng webhook bị lỡ: mỗi 5 phút backend tự gọi SePay API lấy 
 
 - **Khách báo đã chuyển nhưng chưa có tiền**: tìm mã nạp hoặc mã giao dịch ngân hàng ở tab Giao dịch ngân hàng. Không thấy → bấm "Đồng bộ SePay 24h". Vẫn không thấy → kiểm tra my.sepay.vn (Nhật ký WebHooks). Thấy `NEEDS_REVIEW` → xác minh người chuyển rồi "Cộng tiền vào ví" với Account ID đúng.
 - **Khách chuyển 2 lần cùng mã**: lần 2 vào `NEEDS_REVIEW` (`PAYMENT_ALREADY_COMPLETED`). Admin cộng tay hoặc hoàn tiền ngoài hệ thống rồi "Bỏ qua" kèm ghi chú.
-- **Giao dịch SePay Direct trễ hạn hoặc lệch tiền** (`DIRECT_PAYMENT_LATE`, `DIRECT_PAYMENT_AMOUNT_MISMATCH`): không cộng vào ví được. Chuyển khoản trả lại khách ngoài hệ thống rồi "Bỏ qua", ghi mã giao dịch hoàn vào ghi chú.
+- **Giao dịch SePay Direct trễ hạn hoặc lệch tiền** (`DIRECT_PAYMENT_LATE`, `DIRECT_PAYMENT_AMOUNT_MISMATCH`, `DIRECT_PAYMENT_INVENTORY_UNAVAILABLE`): không cộng vào ví được. Chuyển khoản trả lại khách ngoài hệ thống rồi "Bỏ qua", ghi mã giao dịch hoàn vào ghi chú.
 - **Đối soát báo lệch**: không sửa trực tiếp DB. Tìm dòng ledger/payment trong báo cáo, xác định nguyên nhân, xử lý bằng nghiệp vụ (hoàn/bù) để lịch sử vẫn đầy đủ.
 - **Đổi tài khoản ngân hàng nhận**: liên kết ở SePay, sửa `SEPAY_BANK_CODE`, `SEPAY_ACCOUNT_NUMBER`, `SEPAY_ACCOUNT_HOLDER` trong `.env` rồi `docker compose up -d`.
 

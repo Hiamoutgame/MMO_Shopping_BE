@@ -1,3 +1,5 @@
+import { In } from 'typeorm';
+import { InventoryItem } from '../../inventory/entities/inventory-item.entity';
 import { Order } from '../../commerce/entities/order.entity';
 import { DirectPaymentHandler } from './direct-payment-handler.service';
 import { OrderStatus } from '../../commerce/enums/order-status.enum';
@@ -8,76 +10,160 @@ import { PaymentWebhookEventStatus } from '../enums/payment-webhook-event-status
 describe('DirectPaymentHandler', () => {
   const deliveryQueue = { add: jest.fn() };
   const notificationQueue = { add: jest.fn() };
-  const manager = { findOne: jest.fn(), save: jest.fn(), update: jest.fn() };
+  const manager = {
+    findOne: jest.fn(),
+    find: jest.fn(),
+    save: jest.fn(),
+    update: jest.fn(),
+  };
   const handler = new DirectPaymentHandler(
-    {} as never,
-    {} as never,
     deliveryQueue as never,
     notificationQueue as never,
-    {} as never,
   );
 
   const makeOrder = (overrides: Record<string, unknown> = {}) => ({
     id: 'order-1',
     accountId: 'acc-1',
-    shopId: null,
-    email: 'a@b.com',
+    email: 'secret@buyer.com',
     totalAmount: '100000.0000',
     paymentStatus: PaymentStatus.PENDING,
     status: OrderStatus.PENDING,
-    orderStatus: OrderStatus.PENDING,
+    paidAt: null,
     expiresAt: new Date(Date.now() + 60_000),
-    items: [
-      { inventoryItemId: 'inv-1', productName: 'P', product: { name: 'P' } },
-    ],
     ...overrides,
   });
+
+  const unit = (id: string, orderItemId: string, status: InventoryItemStatus) =>
+    ({ id, orderItemId, status }) as never;
+
+  const line = { id: 'line-1', quantity: 2, productName: 'Netflix Premium' };
+  const readyUnits = () => [
+    unit('u-1', 'line-1', InventoryItemStatus.RESERVED),
+    unit('u-2', 'line-1', InventoryItemStatus.RESERVED),
+  ];
 
   const event = (amount: string) =>
     ({ amount, paymentCode: null, content: 'MMO123' }) as never;
 
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
-
-  it('processes a valid payment and defers queue jobs', async () => {
-    const order = makeOrder();
-    manager.findOne.mockResolvedValue(order);
-
-    const result = await handler.handleDirectPaymentWebhook(
-      event('100000'),
+  const run = (amount = '100000') =>
+    handler.handleDirectPaymentWebhook(
+      event(amount),
       manager as never,
       'MMO123',
     );
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+  });
+
+  it('locks only the order row (no relations)', async () => {
+    manager.findOne.mockResolvedValue(null);
+    await run();
+    expect(manager.findOne).toHaveBeenCalledWith(Order, {
+      where: { paymentCode: 'MMO123' },
+      lock: { mode: 'pessimistic_write' },
+    });
+  });
+
+  it('sells exactly the reserved units and defers queue jobs', async () => {
+    const order = makeOrder();
+    manager.findOne.mockResolvedValue(order);
+    manager.find
+      .mockResolvedValueOnce([line])
+      .mockResolvedValueOnce(readyUnits());
+
+    const result = await run();
 
     expect(result.status).toBe(PaymentWebhookEventStatus.PROCESSED);
     expect(result).not.toHaveProperty('walletTransactionId');
     expect(order.paymentStatus).toBe(PaymentStatus.PAID);
     expect(order.status).toBe(OrderStatus.PROCESSING);
-    expect(manager.update).toHaveBeenCalledWith(expect.anything(), ['inv-1'], {
-      status: InventoryItemStatus.SOLD,
-    });
-    expect(manager.save).toHaveBeenCalledTimes(1);
+    expect(order.paidAt).toBeInstanceOf(Date);
+    expect(manager.find).toHaveBeenNthCalledWith(
+      2,
+      InventoryItem,
+      expect.objectContaining({
+        where: { orderItemId: In(['line-1']) },
+        order: { id: 'ASC' },
+        lock: { mode: 'pessimistic_write' },
+      }),
+    );
+    expect(manager.update).toHaveBeenCalledWith(
+      InventoryItem,
+      { id: In(['u-1', 'u-2']) },
+      {
+        status: InventoryItemStatus.SOLD,
+        soldAt: expect.any(Date) as Date,
+        reservedUntil: null,
+      },
+    );
     expect(manager.save).toHaveBeenCalledWith(Order, order);
     expect(deliveryQueue.add).not.toHaveBeenCalled();
     expect(notificationQueue.add).not.toHaveBeenCalled();
 
     await result.postCommit?.();
-    expect(deliveryQueue.add).toHaveBeenCalledWith('deliver-order', {
-      orderId: 'order-1',
+    expect(deliveryQueue.add).toHaveBeenCalledWith(
+      'deliver-order',
+      { orderId: 'order-1' },
+      { attempts: 5, backoff: { type: 'exponential', delay: 5000 } },
+    );
+    expect(notificationQueue.add).toHaveBeenCalledWith(
+      'push-loop-animation',
+      expect.objectContaining({
+        customerName: 'Khách hàng',
+        productName: 'Netflix Premium',
+      }),
+    );
+    expect(JSON.stringify(notificationQueue.add.mock.calls)).not.toContain(
+      'secret@buyer.com',
+    );
+  });
+
+  it.each([
+    ['too few units', [unit('u-1', 'line-1', InventoryItemStatus.RESERVED)]],
+    [
+      'a unit that is not RESERVED',
+      [
+        unit('u-1', 'line-1', InventoryItemStatus.RESERVED),
+        unit('u-2', 'line-1', InventoryItemStatus.AVAILABLE),
+      ],
+    ],
+    [
+      'too many units',
+      [...readyUnits(), unit('u-3', 'line-1', InventoryItemStatus.RESERVED)],
+    ],
+    ['no units', []],
+  ])('needs review and changes nothing with %s', async (_name, units) => {
+    const order = makeOrder();
+    manager.findOne.mockResolvedValue(order);
+    manager.find.mockResolvedValueOnce([line]).mockResolvedValueOnce(units);
+
+    const result = await run();
+
+    expect(result).toMatchObject({
+      status: PaymentWebhookEventStatus.NEEDS_REVIEW,
+      reason: 'DIRECT_PAYMENT_INVENTORY_UNAVAILABLE',
     });
-    expect(notificationQueue.add).toHaveBeenCalledTimes(1);
+    expect(order.paymentStatus).toBe(PaymentStatus.PENDING);
+    expect(manager.save).not.toHaveBeenCalled();
+    expect(manager.update).not.toHaveBeenCalled();
+  });
+
+  it('needs review when the order has no lines', async () => {
+    manager.findOne.mockResolvedValue(makeOrder());
+    manager.find.mockResolvedValueOnce([]);
+    const result = await run();
+    expect(result).toMatchObject({
+      reason: 'DIRECT_PAYMENT_INVENTORY_UNAVAILABLE',
+    });
+    expect(manager.save).not.toHaveBeenCalled();
   });
 
   it('ignores duplicate webhook for a PAID order', async () => {
     manager.findOne.mockResolvedValue(
       makeOrder({ paymentStatus: PaymentStatus.PAID }),
     );
-    const result = await handler.handleDirectPaymentWebhook(
-      event('100000'),
-      manager as never,
-      'MMO123',
-    );
+    const result = await run();
     expect(result).toMatchObject({
       status: PaymentWebhookEventStatus.IGNORED,
       reason: 'DIRECT_PAYMENT_ALREADY_PROCESSED',
@@ -89,11 +175,7 @@ describe('DirectPaymentHandler', () => {
     manager.findOne.mockResolvedValue(
       makeOrder({ status: OrderStatus.CANCELLED }),
     );
-    const result = await handler.handleDirectPaymentWebhook(
-      event('100000'),
-      manager as never,
-      'MMO123',
-    );
+    const result = await run();
     expect(result).toMatchObject({
       status: PaymentWebhookEventStatus.NEEDS_REVIEW,
       reason: 'DIRECT_PAYMENT_LATE',
@@ -106,11 +188,7 @@ describe('DirectPaymentHandler', () => {
     manager.findOne.mockResolvedValue(
       makeOrder({ expiresAt: new Date(Date.now() - 1000) }),
     );
-    const result = await handler.handleDirectPaymentWebhook(
-      event('100000'),
-      manager as never,
-      'MMO123',
-    );
+    const result = await run();
     expect(result).toMatchObject({
       status: PaymentWebhookEventStatus.NEEDS_REVIEW,
       reason: 'DIRECT_PAYMENT_LATE',
@@ -121,11 +199,7 @@ describe('DirectPaymentHandler', () => {
 
   it('flags real amount mismatch', async () => {
     manager.findOne.mockResolvedValue(makeOrder());
-    const result = await handler.handleDirectPaymentWebhook(
-      event('99999'),
-      manager as never,
-      'MMO123',
-    );
+    const result = await run('99999');
     expect(result).toMatchObject({
       status: PaymentWebhookEventStatus.NEEDS_REVIEW,
       reason: 'DIRECT_PAYMENT_AMOUNT_MISMATCH',

@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository } from 'typeorm';
+import { EntityManager, In, Repository } from 'typeorm';
 import { CryptoService } from '../../../common/crypto/crypto.service';
 import { CatalogQueryService } from '../../catalog/services/catalog-query.service';
 import { AuditService } from '../../system/services/audit.service';
@@ -196,37 +196,38 @@ export class InventoryService {
     return manager.save(InventoryItem, item);
   }
 
-  async releaseReservation(
-    inventoryItemId: string,
-    quantity: number,
-    manager?: EntityManager,
-  ): Promise<void> {
-    const repo = manager
-      ? manager.getRepository(InventoryItem)
-      : this.inventoryRepository;
-
-    const item = await repo.findOne({
-      where: { id: inventoryItemId },
-      lock: manager ? { mode: 'pessimistic_write' } : undefined,
+  /**
+   * Trả mọi đơn vị RESERVED gắn với các dòng đơn về AVAILABLE. Khóa theo id
+   * tăng dần (cùng thứ tự với luồng thanh toán). Lỗi được ném ra để caller
+   * rollback; trả về số đơn vị đã giải phóng.
+   */
+  async releaseReservedForOrderItems(
+    manager: EntityManager,
+    orderItemIds: string[],
+  ): Promise<number> {
+    if (orderItemIds.length === 0) {
+      return 0;
+    }
+    const units = await manager.find(InventoryItem, {
+      where: { orderItemId: In(orderItemIds) },
+      order: { id: 'ASC' },
+      lock: { mode: 'pessimistic_write' },
     });
-
-    if (!item) {
-      throw new NotFoundException({
-        success: false,
-        data: null,
-        message: 'Inventory item not found.',
-        errorCode: 'INVENTORY_NOT_FOUND',
-      });
+    const reserved = units.filter(
+      (unit) => unit.status === InventoryItemStatus.RESERVED,
+    );
+    if (reserved.length > 0) {
+      await manager.update(
+        InventoryItem,
+        { id: In(reserved.map((unit) => unit.id)) },
+        {
+          status: InventoryItemStatus.AVAILABLE,
+          orderItemId: null,
+          reservedUntil: null,
+        },
+      );
     }
-
-    if (item.status !== InventoryItemStatus.RESERVED) {
-      return;
-    }
-
-    item.status = InventoryItemStatus.AVAILABLE;
-    item.orderItemId = null;
-    item.reservedUntil = null;
-    await repo.save(item);
+    return reserved.length;
   }
 
   decryptDeliveryPayload(item: InventoryItem): unknown;

@@ -1,9 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
 import { InjectQueue } from '@nestjs/bull';
 import type { Queue } from 'bull';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { EntityManager, In } from 'typeorm';
 import { Order } from '../../../modules/commerce/entities/order.entity';
+import { OrderItem } from '../../../modules/commerce/entities/order-item.entity';
 import { OrderStatus } from '../../../modules/commerce/enums/order-status.enum';
 import { PaymentStatus } from '../../../modules/commerce/enums/payment-status.enum';
 import { InventoryItem } from '../../../modules/inventory/entities/inventory-item.entity';
@@ -26,15 +26,10 @@ export class DirectPaymentHandler {
   private readonly logger = new Logger(DirectPaymentHandler.name);
 
   constructor(
-    @InjectRepository(Order)
-    private readonly orderRepository: Repository<Order>,
-    @InjectRepository(InventoryItem)
-    private readonly inventoryRepository: Repository<InventoryItem>,
     @InjectQueue('order-delivery')
     private readonly orderDeliveryQueue: Queue,
     @InjectQueue('notification')
     private readonly notificationQueue: Queue,
-    private readonly dataSource: DataSource,
   ) {}
 
   /**
@@ -48,14 +43,9 @@ export class DirectPaymentHandler {
     manager: EntityManager,
     paymentCode: string,
   ): Promise<DirectPaymentOutcome> {
+    // Chỉ khóa hàng orders: Postgres không cho FOR UPDATE kèm LEFT JOIN.
     const order = await manager.findOne(Order, {
       where: { paymentCode },
-      relations: {
-        items: {
-          inventoryItem: true,
-          product: true,
-        },
-      },
       lock: { mode: 'pessimistic_write' },
     });
 
@@ -93,26 +83,54 @@ export class DirectPaymentHandler {
       };
     }
 
-    order.paymentStatus = PaymentStatus.PAID;
-    order.paidAt = new Date();
-    order.status = OrderStatus.PROCESSING;
-    order.orderStatus = OrderStatus.PROCESSING;
-    await manager.save(Order, order);
+    const items = await manager.find(OrderItem, {
+      where: { orderId: order.id },
+      order: { id: 'ASC' },
+    });
+    // Cùng thứ tự khóa với PaymentTimeoutWorker (order -> inventory theo id).
+    const units =
+      items.length > 0
+        ? await manager.find(InventoryItem, {
+            where: { orderItemId: In(items.map((item) => item.id)) },
+            order: { id: 'ASC' },
+            lock: { mode: 'pessimistic_write' },
+          })
+        : [];
 
-    const inventoryIds = order.items
-      .filter((item) => item.inventoryItemId)
-      .map((item) => item.inventoryItemId);
-
-    if (inventoryIds.length > 0) {
-      await manager.update(InventoryItem, inventoryIds, {
-        status: InventoryItemStatus.SOLD,
+    const inventoryReady =
+      items.length > 0 &&
+      items.every((item) => {
+        const lineUnits = units.filter((unit) => unit.orderItemId === item.id);
+        return (
+          lineUnits.length === item.quantity &&
+          lineUnits.every(
+            (unit) => unit.status === InventoryItemStatus.RESERVED,
+          )
+        );
       });
+    if (!inventoryReady) {
+      return {
+        status: PaymentWebhookEventStatus.NEEDS_REVIEW,
+        reason: 'DIRECT_PAYMENT_INVENTORY_UNAVAILABLE',
+      };
     }
 
-    const customerName = order.email || 'Unknown Customer';
-    const productName =
-      order.items[0]?.product?.name || order.items[0]?.productName || 'Product';
-    const isGuest = !order.accountId;
+    const now = new Date();
+    order.paymentStatus = PaymentStatus.PAID;
+    order.paidAt = now;
+    order.status = OrderStatus.PROCESSING;
+    await manager.save(Order, order);
+
+    await manager.update(
+      InventoryItem,
+      { id: In(units.map((unit) => unit.id)) },
+      { status: InventoryItemStatus.SOLD, soldAt: now, reservedUntil: null },
+    );
+
+    // Tên hiển thị công khai (animation trang chủ): không bao giờ dùng email.
+    const customerName = 'Khách hàng';
+    const productName = items[0].productName;
+    const isGuest = false;
 
     this.logger.log(
       `Direct payment processed for order ${order.id}, payment code ${paymentCode}`,
@@ -122,9 +140,14 @@ export class DirectPaymentHandler {
       status: PaymentWebhookEventStatus.PROCESSED,
       reason: null,
       postCommit: async () => {
-        await this.orderDeliveryQueue.add('deliver-order', {
-          orderId: order.id,
-        });
+        await this.orderDeliveryQueue.add(
+          'deliver-order',
+          { orderId: order.id },
+          {
+            attempts: 5,
+            backoff: { type: 'exponential', delay: 5000 },
+          },
+        );
         await this.notificationQueue.add('push-loop-animation', {
           customerName,
           productName,

@@ -404,6 +404,7 @@ export class CommerceService {
           paymentMethod: dto.paymentMethod,
           paymentCode,
           expiresAt,
+          email: dto.email,
         }),
       );
 

@@ -142,9 +142,11 @@ Nếu `Idempotency-Key` đã xử lý, trả lại order + payment info đã t�
 1. Cập nhật `paymentStatus = PAID`
 2. Inventory `RESERVED` → `SOLD`
 3. Không cộng/trừ ví nào, không tạo `WalletTransaction` (BR-DC-08)
-4. Gửi email giao hàng (payload tài khoản)
+4. Worker giao hàng: khách xem tài khoản ở `GET /orders/{id}`. Email giao hàng chờ cấu hình SMTP (spec 005 US4)
 5. Trigger notification (loop animation)
 6. Order chuyển `PENDING` → `PROCESSING` → `COMPLETED`
+
+Nếu số món đang giữ không khớp số lượng của đơn, giao dịch chuyển `NEEDS_REVIEW` với lý do `DIRECT_PAYMENT_INVENTORY_UNAVAILABLE` và đơn giữ nguyên.
 
 ### BR-DC-05: Price Snapshot
 
@@ -282,7 +284,7 @@ Sau khi order `COMPLETED`, push event tới notification service:
 {
   "type": "ORDER_COMPLETED",
   "data": {
-    "customerName": "Nguyễn Văn A", // hoặc "Khách hàng" nếu ẩn danh
+    "customerName": "Khách hàng", // Không dùng email hay tên thật: dữ liệu này hiện công khai
     "productName": "Acc TikTok 10K Follow",
     "amount": "500000"
   },

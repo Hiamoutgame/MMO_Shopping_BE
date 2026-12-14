@@ -1,146 +1,116 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
 import { PaymentTimeoutWorker } from './payment-timeout.worker';
 import { Order } from '../entities/order.entity';
 import { OrderItem } from '../entities/order-item.entity';
 import { InventoryService } from '../../inventory/services/inventory.service';
-import { AuditService } from '../../system/services/audit.service';
 import { OrderStatus } from '../enums/order-status.enum';
 import { PaymentStatus } from '../enums/payment-status.enum';
 
 describe('PaymentTimeoutWorker', () => {
   let worker: PaymentTimeoutWorker;
-  let orderRepo: jest.Mocked<Repository<Order>>;
-  let inventoryService: jest.Mocked<InventoryService>;
-  let auditService: jest.Mocked<AuditService>;
+  const manager = { findOne: jest.fn(), find: jest.fn(), save: jest.fn() };
+  const orderRepo = {
+    find: jest.fn(),
+    manager: { transaction: jest.fn() },
+  };
+  const inventoryService = { releaseReservedForOrderItems: jest.fn() };
+
+  const pendingOrder = (overrides: Partial<Order> = {}) =>
+    ({
+      id: 'order-1',
+      status: OrderStatus.PENDING,
+      paymentStatus: PaymentStatus.PENDING,
+      expiresAt: new Date(Date.now() - 1000),
+      ...overrides,
+    }) as Order;
 
   beforeEach(async () => {
+    jest.resetAllMocks();
+    orderRepo.manager.transaction.mockImplementation(
+      (cb: (m: typeof manager) => Promise<unknown>) => cb(manager),
+    );
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PaymentTimeoutWorker,
-        {
-          provide: getRepositoryToken(Order),
-          useValue: {
-            find: jest.fn(),
-            manager: {
-              transaction: jest.fn(),
-              save: jest.fn(),
-            },
-          },
-        },
-        {
-          provide: getRepositoryToken(OrderItem),
-          useValue: {},
-        },
-        {
-          provide: InventoryService,
-          useValue: {
-            releaseReservation: jest.fn(),
-          },
-        },
-        {
-          provide: AuditService,
-          useValue: {
-            log: jest.fn(),
-          },
-        },
+        { provide: getRepositoryToken(Order), useValue: orderRepo },
+        { provide: InventoryService, useValue: inventoryService },
       ],
     }).compile();
-
-    worker = module.get<PaymentTimeoutWorker>(PaymentTimeoutWorker);
-    orderRepo = module.get(getRepositoryToken(Order));
-    inventoryService = module.get(InventoryService);
-    auditService = module.get(AuditService);
+    worker = module.get(PaymentTimeoutWorker);
   });
 
-  describe('handleExpiredOrders', () => {
-    it('should do nothing if no expired orders', async () => {
-      orderRepo.find.mockResolvedValue([]);
+  it('does nothing if no expired orders', async () => {
+    orderRepo.find.mockResolvedValue([]);
+    await worker.handleExpiredOrders();
+    expect(orderRepo.manager.transaction).not.toHaveBeenCalled();
+  });
 
-      await worker.handleExpiredOrders();
+  it('re-reads the order with a write lock, releases units, then cancels', async () => {
+    const order = pendingOrder();
+    orderRepo.find.mockResolvedValue([{ id: 'order-1' }]);
+    manager.findOne.mockResolvedValue(order);
+    manager.find.mockResolvedValue([{ id: 'line-1' }, { id: 'line-2' }]);
+    inventoryService.releaseReservedForOrderItems.mockResolvedValue(3);
 
-      expect(orderRepo.find).toHaveBeenCalled();
-      expect(orderRepo.manager.transaction).not.toHaveBeenCalled();
+    await worker.handleExpiredOrders();
+
+    expect(manager.findOne).toHaveBeenCalledWith(Order, {
+      where: { id: 'order-1' },
+      lock: { mode: 'pessimistic_write' },
     });
-
-    it('should cancel expired orders and release inventory', async () => {
-      const mockOrder: Partial<Order> = {
-        id: 'order-1',
-        status: OrderStatus.PENDING,
-        paymentStatus: PaymentStatus.PENDING,
-        expiresAt: new Date(Date.now() - 1000),
-        orderItems: [
-          {
-            id: 'item-1',
-            inventoryItemId: 'inv-1',
-            quantity: 2,
-          } as OrderItem,
-        ],
-      };
-
-      orderRepo.find.mockResolvedValue([mockOrder as Order]);
-      orderRepo.manager.transaction.mockImplementation(async (cb) => {
-        const manager = {
-          save: jest.fn().mockResolvedValue(mockOrder),
-        };
-        return cb(manager);
-      });
-
-      await worker.handleExpiredOrders();
-
-      expect(orderRepo.find).toHaveBeenCalledWith({
-        where: {
-          status: OrderStatus.PENDING,
-          paymentStatus: PaymentStatus.PENDING,
-          expiresAt: expect.any(Object),
-        },
-        relations: { orderItems: true },
-      });
-
-      expect(inventoryService.releaseReservation).toHaveBeenCalledWith(
-        'inv-1',
-        2,
-        expect.any(Object),
-      );
-
-      expect(auditService.log).toHaveBeenCalledWith({
-        adminAccountId: 'SYSTEM',
-        action: 'ORDER_CANCELLED_TIMEOUT',
-        targetType: 'Order',
-        targetId: 'order-1',
-        metadata: expect.objectContaining({
-          reason: 'Payment timeout - order expired past expiresAt',
-        }),
-        manager: expect.any(Object),
-      });
+    expect(manager.find).toHaveBeenCalledWith(OrderItem, {
+      where: { orderId: 'order-1' },
+      order: { id: 'ASC' },
     });
+    expect(inventoryService.releaseReservedForOrderItems).toHaveBeenCalledWith(
+      manager,
+      ['line-1', 'line-2'],
+    );
+    expect(order.status).toBe(OrderStatus.CANCELLED);
+    expect(order.paymentStatus).toBe(PaymentStatus.FAILED);
+    expect(manager.save).toHaveBeenCalledWith(Order, order);
+  });
 
-    it('should continue processing if one order fails', async () => {
-      const order1: Partial<Order> = {
-        id: 'order-1',
-        status: OrderStatus.PENDING,
-        paymentStatus: PaymentStatus.PENDING,
-        expiresAt: new Date(Date.now() - 1000),
-        orderItems: [],
-      };
+  it.each([
+    ['already PAID', { paymentStatus: PaymentStatus.PAID }],
+    ['already PROCESSING', { status: OrderStatus.PROCESSING }],
+    ['no longer expired', { expiresAt: new Date(Date.now() + 60_000) }],
+  ])('skips an order that is %s after the re-read', async (_n, overrides) => {
+    const order = pendingOrder(overrides);
+    orderRepo.find.mockResolvedValue([{ id: 'order-1' }]);
+    manager.findOne.mockResolvedValue(order);
 
-      const order2: Partial<Order> = {
-        id: 'order-2',
-        status: OrderStatus.PENDING,
-        paymentStatus: PaymentStatus.PENDING,
-        expiresAt: new Date(Date.now() - 1000),
-        orderItems: [],
-      };
+    await worker.handleExpiredOrders();
 
-      orderRepo.find.mockResolvedValue([order1 as Order, order2 as Order]);
-      orderRepo.manager.transaction
-        .mockRejectedValueOnce(new Error('DB error'))
-        .mockResolvedValueOnce(undefined);
+    expect(
+      inventoryService.releaseReservedForOrderItems,
+    ).not.toHaveBeenCalled();
+    expect(manager.save).not.toHaveBeenCalled();
+    expect(order.status).not.toBe(OrderStatus.CANCELLED);
+  });
 
-      await worker.handleExpiredOrders();
+  it('does not swallow a release failure: nothing is saved', async () => {
+    orderRepo.find.mockResolvedValue([{ id: 'order-1' }]);
+    manager.findOne.mockResolvedValue(pendingOrder());
+    manager.find.mockResolvedValue([{ id: 'line-1' }]);
+    inventoryService.releaseReservedForOrderItems.mockRejectedValue(
+      new Error('lock timeout'),
+    );
 
-      expect(orderRepo.manager.transaction).toHaveBeenCalledTimes(2);
-    });
+    await worker.handleExpiredOrders();
+
+    expect(manager.save).not.toHaveBeenCalled();
+  });
+
+  it('continues with the next order if one fails', async () => {
+    orderRepo.find.mockResolvedValue([{ id: 'order-1' }, { id: 'order-2' }]);
+    orderRepo.manager.transaction
+      .mockRejectedValueOnce(new Error('DB error'))
+      .mockResolvedValueOnce(true);
+
+    await worker.handleExpiredOrders();
+
+    expect(orderRepo.manager.transaction).toHaveBeenCalledTimes(2);
   });
 });

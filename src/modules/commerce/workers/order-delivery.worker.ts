@@ -1,19 +1,17 @@
 import { Process, Processor } from '@nestjs/bull';
 import { Logger } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
 import type { Job } from 'bull';
-import { Repository } from 'typeorm';
+import { DataSource, In } from 'typeorm';
 import { Order } from '../entities/order.entity';
+import { OrderItem } from '../entities/order-item.entity';
+import { OrderStatus } from '../enums/order-status.enum';
+import { PaymentStatus } from '../enums/payment-status.enum';
+import { InventoryItem } from '../../inventory/entities/inventory-item.entity';
+import { InventoryItemStatus } from '../../inventory/enums/inventory-item-status.enum';
 import { InventoryService } from '../../inventory/services/inventory.service';
 
 interface OrderDeliveryJob {
   orderId: string;
-}
-
-interface DecryptedPayload {
-  username: string;
-  password: string;
-  additionalInfo?: Record<string, any>;
 }
 
 @Processor('order-delivery')
@@ -21,97 +19,94 @@ export class OrderDeliveryWorker {
   private readonly logger = new Logger(OrderDeliveryWorker.name);
 
   constructor(
-    @InjectRepository(Order)
-    private readonly orderRepo: Repository<Order>,
+    private readonly dataSource: DataSource,
     private readonly inventoryService: InventoryService,
   ) {}
 
-  @Process()
+  /**
+   * Hoàn tất giao hàng: kiểm tra đủ đơn vị SOLD (giải mã được) cho từng dòng rồi
+   * chuyển đơn sang COMPLETED. Người mua đọc hàng qua GET /orders/:id.
+   * Không bao giờ log payload, tài khoản hay email khách.
+   * TODO: gửi email giao hàng khi có cấu hình SMTP (spec 005 US4).
+   */
+  @Process('deliver-order')
   async processOrderDelivery(job: Job<OrderDeliveryJob>): Promise<void> {
     const { orderId } = job.data;
     this.logger.log(`Processing order delivery: ${orderId}`);
 
     try {
-      const order = await this.orderRepo.findOne({
-        where: { id: orderId },
-        relations: { orderItems: true },
+      const delivered = await this.dataSource.transaction(async (manager) => {
+        const order = await manager.findOne(Order, {
+          where: { id: orderId },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!order) {
+          throw new Error(`Order ${orderId} not found`);
+        }
+        if (order.deliveredAt) {
+          this.logger.warn(`Order ${orderId} already delivered`);
+          return false;
+        }
+        if (
+          order.paymentStatus !== PaymentStatus.PAID ||
+          order.status !== OrderStatus.PROCESSING
+        ) {
+          this.logger.warn(
+            `Order ${orderId} not deliverable (status ${order.status}, payment ${order.paymentStatus}), skipped`,
+          );
+          return false;
+        }
+
+        const items = await manager.find(OrderItem, {
+          where: { orderId },
+          order: { id: 'ASC' },
+        });
+        if (items.length === 0) {
+          throw new Error(`Order ${orderId} has no items`);
+        }
+        const units = await manager.find(InventoryItem, {
+          where: { orderItemId: In(items.map((item) => item.id)) },
+          order: { id: 'ASC' },
+        });
+
+        for (const item of items) {
+          const lineUnits = units.filter(
+            (unit) => unit.orderItemId === item.id,
+          );
+          if (
+            lineUnits.length !== item.quantity ||
+            lineUnits.some((unit) => unit.status !== InventoryItemStatus.SOLD)
+          ) {
+            throw new Error(
+              `Order ${orderId} line ${item.id} does not have ${item.quantity} SOLD units`,
+            );
+          }
+          for (const unit of lineUnits) {
+            try {
+              this.inventoryService.decryptDeliveryPayload(unit);
+            } catch {
+              throw new Error(
+                `Order ${orderId} inventory ${unit.id} payload cannot be decrypted`,
+              );
+            }
+          }
+        }
+
+        order.status = OrderStatus.COMPLETED;
+        order.deliveredAt = new Date();
+        await manager.save(Order, order);
+        return true;
       });
 
-      if (!order) {
-        throw new Error(`Order ${orderId} not found`);
+      if (delivered) {
+        this.logger.log(`Order ${orderId} completed`);
       }
-
-      if (order.deliveredAt) {
-        this.logger.warn(
-          `Order ${orderId} already delivered at ${order.deliveredAt}`,
-        );
-        return;
-      }
-
-      const deliveryPayloads: DecryptedPayload[] = [];
-
-      for (const orderItem of order.orderItems) {
-        if (!orderItem.inventoryItemId) {
-          continue;
-        }
-        try {
-          const decrypted = await this.inventoryService.decryptDeliveryPayload(
-            orderItem.inventoryItemId,
-          );
-          deliveryPayloads.push(decrypted as DecryptedPayload);
-        } catch (error) {
-          this.logger.error(
-            `Failed to decrypt payload for inventory ${orderItem.inventoryItemId}: ${error.message}`,
-          );
-          throw error;
-        }
-      }
-
-      await this.sendDeliveryEmail(order, deliveryPayloads);
-
-      order.deliveredAt = new Date();
-      await this.orderRepo.save(order);
-
-      this.logger.log(`Order ${orderId} delivered successfully`);
     } catch (error) {
       this.logger.error(
-        `Failed to deliver order ${orderId}: ${error.message}`,
-        error.stack,
+        `Failed to deliver order ${orderId}: ${(error as Error).message}`,
+        (error as Error).stack,
       );
       throw error;
     }
-  }
-
-  private async sendDeliveryEmail(
-    order: Order,
-    payloads: DecryptedPayload[],
-  ): Promise<void> {
-    this.logger.log(`Sending delivery email for order ${order.id}`);
-
-    // TODO: Integrate real EmailService in Phase 12.9
-    // For now, just log the delivery info
-    this.logger.debug('Delivery email content:', {
-      orderId: order.id,
-      orderNumber: order.orderNumber,
-      email: order.email,
-      totalAmount: order.totalAmount,
-      accountsDelivered: payloads.length,
-    });
-
-    // Mock email sending
-    // await this.emailService.send({
-    //   to: order.email,
-    //   template: 'order-delivery',
-    //   context: {
-    //     orderNumber: order.orderNumber,
-    //     totalAmount: order.totalAmount.toFixed(2),
-    //     items: payloads.map((p, i) => ({
-    //       index: i + 1,
-    //       username: p.username,
-    //       password: p.password,
-    //       additionalInfo: p.additionalInfo,
-    //     })),
-    //   },
-    // });
   }
 }

@@ -149,21 +149,6 @@ export class Order extends AuditableEntity {
   })
   email?: string | null;
 
-  @Column({
-    name: 'shop_id',
-    type: 'uuid',
-    nullable: true,
-  })
-  shopId?: string | null;
-
-  @Column({
-    name: 'order_status',
-    type: 'enum',
-    enum: OrderStatus,
-    default: OrderStatus.PENDING,
-  })
-  orderStatus!: OrderStatus;
-
   @OneToMany(() => OrderItem, (item) => item.order)
   items!: OrderItem[];
 

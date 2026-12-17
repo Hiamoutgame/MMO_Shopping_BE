@@ -83,6 +83,9 @@ jobs:
 
   docker:
     name: Docker image
+    # Slow (image build + stack): skip on everyday pushes to feature branches;
+    # run on PRs, manual runs, main, and when called from CD.
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: [lint, test, build]

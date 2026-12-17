@@ -49,7 +49,7 @@ jobs:
         run: npm test -- --ci --coverage
       - name: Upload coverage report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: coverage-report
           path: coverage/
@@ -75,7 +75,7 @@ jobs:
       - name: Verify production entrypoint
         run: test -f dist/main.js
       - name: Upload build output
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/

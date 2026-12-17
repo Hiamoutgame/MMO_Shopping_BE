@@ -3,11 +3,12 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
+import { SWAGGER_TAGS } from '../../../common/swagger/swagger-tags';
 import { createApiResponse } from '../../../common/utils/api-response';
 import { RoleService } from '../services/role.service';
 
-@ApiTags('admin')
-@Controller('api/v1/admin/roles')
+@ApiTags(SWAGGER_TAGS.ADMIN_IDENTITY)
+@Controller('v1/admin/roles')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('ADMIN')
 @ApiBearerAuth()

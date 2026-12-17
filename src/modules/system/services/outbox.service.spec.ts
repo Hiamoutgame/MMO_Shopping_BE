@@ -2,9 +2,9 @@ import { ConflictException } from '@nestjs/common';
 import { OutboxService } from './outbox.service';
 
 const INPUT = {
-  aggregateType: 'SupportCodeRequest',
+  aggregateType: 'Order',
   aggregateId: 'req-1',
-  eventType: 'SUPPORT_CODE_PAID',
+  eventType: 'ORDER_PAID',
   payload: { a: 1, b: 2 },
 };
 

@@ -14,4 +14,20 @@ describe('redactSecrets', () => {
       nested: { signature: '[REDACTED]' },
     });
   });
+
+  it('redacts botToken, smtp, apiKey while preserving proofUrl', () => {
+    expect(
+      redactSecrets({
+        botToken: '123:ABC',
+        smtp: { host: 'smtp.example.com', pass: 'pw' },
+        apiKey: 'key-1',
+        proofUrl: 'https://cdn.example.com/proof.png',
+      }),
+    ).toEqual({
+      botToken: '[REDACTED]',
+      smtp: '[REDACTED]',
+      apiKey: '[REDACTED]',
+      proofUrl: 'https://cdn.example.com/proof.png',
+    });
+  });
 });

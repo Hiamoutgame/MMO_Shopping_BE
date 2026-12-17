@@ -17,7 +17,19 @@ import { Wallet } from './wallet.entity';
 @Entity('wallet_transactions')
 @Check('chk_wallet_transactions_amount', 'amount > 0')
 @Check('chk_wallet_transactions_balance_after', 'balance_after >= 0')
+@Check(
+  'chk_wallet_transactions_balance_math',
+  `(type = 'CREDIT' AND balance_after = balance_before + amount) OR (type = 'DEBIT' AND balance_after = balance_before - amount)`,
+)
 @Index('idx_wallet_transactions_wallet_id', ['walletId'])
+@Index('idx_wallet_transactions_ref', ['refType', 'refId'], {
+  where: 'ref_type IS NOT NULL AND ref_id IS NOT NULL',
+})
+@Index('uq_wallet_transactions_deposit_bonus_ref', ['refType', 'refId'], {
+  unique: true,
+  where:
+    "purpose = 'DEPOSIT_BONUS' AND ref_type IS NOT NULL AND ref_id IS NOT NULL",
+})
 @Index(
   'uq_wallet_transactions_payment_transaction_id',
   ['paymentTransactionId'],
@@ -87,6 +99,27 @@ export class WalletTransaction extends UuidEntity {
 
   @Column({ type: 'varchar', length: 255, nullable: true })
   description?: string | null;
+
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  reason?: string | null;
+
+  @Column({ name: 'created_by_account_id', type: 'uuid', nullable: true })
+  createdByAccountId?: string | null;
+
+  @Column({ name: 'ref_type', type: 'varchar', length: 60, nullable: true })
+  refType?: string | null;
+
+  @Column({ name: 'ref_id', type: 'varchar', length: 120, nullable: true })
+  refId?: string | null;
+
+  /** Identity do Postgres cấp; chỉ đọc. */
+  @Column({
+    name: 'ledger_seq',
+    type: 'bigint',
+    insert: false,
+    update: false,
+  })
+  ledgerSeq!: string;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;

@@ -10,28 +10,66 @@ import {
   Patch,
   Post,
   Query,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
+import {
+  ImageStorageService,
+  MAX_IMAGE_SIZE_BYTES,
+  type UploadedImageFile,
+} from '../../../common/services/image-storage.service';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
+import { SWAGGER_TAGS } from '../../../common/swagger/swagger-tags';
 import { createApiResponse } from '../../../common/utils/api-response';
-import { CreateCategoryDto, UpdateCategoryDto } from '../dto/category.dto';
 import { CreateProductDto, UpdateProductDto } from '../dto/product.dto';
 import { QueryAdminCategoryDto } from '../dto/query-category.dto';
 import { QueryAdminProductDto } from '../dto/query-product.dto';
-import { CreateVariantDto, UpdateVariantDto } from '../dto/variant.dto';
 import { CatalogService } from '../services/catalog.service';
 
-@ApiTags('admin')
-@Controller('api/v1/admin')
+@ApiTags(SWAGGER_TAGS.ADMIN_CATALOG)
+@Controller('v1/admin')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('ADMIN')
 @ApiBearerAuth()
 export class AdminCatalogController {
-  constructor(private readonly catalogService: CatalogService) {}
+  constructor(
+    private readonly catalogService: CatalogService,
+    private readonly imageStorageService: ImageStorageService,
+  ) {}
+
+  @Post('product-images')
+  @HttpCode(HttpStatus.CREATED)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: MAX_IMAGE_SIZE_BYTES },
+    }),
+  )
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        file: { type: 'string', format: 'binary' },
+      },
+    },
+  })
+  @ApiOperation({ summary: 'Admin upload ảnh cho Kho (Product)' })
+  async uploadProductImage(@UploadedFile() file?: UploadedImageFile) {
+    const url = await this.imageStorageService.uploadImage(file, 'products');
+    return createApiResponse({ url });
+  }
 
   // ---- Categories ----
 
@@ -43,53 +81,10 @@ export class AdminCatalogController {
     );
   }
 
-  @Post('categories')
-  @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Admin tạo category' })
-  async createCategory(
-    @Body() dto: CreateCategoryDto,
-    @CurrentUser('subject') adminAccountId: string,
-    @Ip() ipAddress: string,
-  ) {
-    return createApiResponse(
-      await this.catalogService.createCategory(dto, adminAccountId, ipAddress),
-    );
-  }
-
   @Get('categories/:id')
   @ApiOperation({ summary: 'Admin xem category' })
   async getCategory(@Param('id') id: string) {
     return createApiResponse(await this.catalogService.getAdminCategory(id));
-  }
-
-  @Patch('categories/:id')
-  @ApiOperation({ summary: 'Admin cập nhật category' })
-  async updateCategory(
-    @Param('id') id: string,
-    @Body() dto: UpdateCategoryDto,
-    @CurrentUser('subject') adminAccountId: string,
-    @Ip() ipAddress: string,
-  ) {
-    return createApiResponse(
-      await this.catalogService.updateCategory(
-        id,
-        dto,
-        adminAccountId,
-        ipAddress,
-      ),
-    );
-  }
-
-  @Delete('categories/:id')
-  @ApiOperation({ summary: 'Admin xóa category' })
-  async deleteCategory(
-    @Param('id') id: string,
-    @CurrentUser('subject') adminAccountId: string,
-    @Ip() ipAddress: string,
-  ) {
-    return createApiResponse(
-      await this.catalogService.deleteCategory(id, adminAccountId, ipAddress),
-    );
   }
 
   // ---- Products ----
@@ -148,57 +143,6 @@ export class AdminCatalogController {
   ) {
     return createApiResponse(
       await this.catalogService.deleteProduct(id, adminAccountId, ipAddress),
-    );
-  }
-
-  @Post('products/:id/variants')
-  @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Admin tạo variant' })
-  async createVariant(
-    @Param('id') productId: string,
-    @Body() dto: CreateVariantDto,
-    @CurrentUser('subject') adminAccountId: string,
-    @Ip() ipAddress: string,
-  ) {
-    return createApiResponse(
-      await this.catalogService.createVariant(
-        productId,
-        dto,
-        adminAccountId,
-        ipAddress,
-      ),
-    );
-  }
-
-  // ---- Variants ----
-
-  @Patch('variants/:id')
-  @ApiOperation({ summary: 'Admin cập nhật variant' })
-  async updateVariant(
-    @Param('id') id: string,
-    @Body() dto: UpdateVariantDto,
-    @CurrentUser('subject') adminAccountId: string,
-    @Ip() ipAddress: string,
-  ) {
-    return createApiResponse(
-      await this.catalogService.updateVariant(
-        id,
-        dto,
-        adminAccountId,
-        ipAddress,
-      ),
-    );
-  }
-
-  @Delete('variants/:id')
-  @ApiOperation({ summary: 'Admin xóa variant' })
-  async deleteVariant(
-    @Param('id') id: string,
-    @CurrentUser('subject') adminAccountId: string,
-    @Ip() ipAddress: string,
-  ) {
-    return createApiResponse(
-      await this.catalogService.deleteVariant(id, adminAccountId, ipAddress),
     );
   }
 }

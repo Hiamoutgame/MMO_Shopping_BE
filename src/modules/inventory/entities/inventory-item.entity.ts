@@ -1,20 +1,26 @@
-import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
+import { Check, Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
 import { AuditableEntity } from '../../../common/base/auditable.entity';
-import { ProductVariant } from '../../catalog/entities/product-variant.entity';
+import { Product } from '../../catalog/entities/product.entity';
 import { OrderItem } from '../../commerce/entities/order-item.entity';
-import { InventoryStatus } from '../enums/inventory-status.enum';
+import { InventoryItemStatus } from '../enums/inventory-item-status.enum';
 
 @Entity('inventory_items')
-@Index('idx_inventory_items_product_variant_id', ['productVariantId'])
+@Check('chk_inventory_items_price', 'price >= 0')
+@Index('idx_inventory_items_product_status', ['productId', 'status'])
+@Index('idx_inventory_items_status_price', ['status', 'price'])
 @Index('idx_inventory_items_status', ['status'])
 @Index('idx_inventory_items_order_item_id', ['orderItemId'])
 export class InventoryItem extends AuditableEntity {
-  @Column({ name: 'product_variant_id', type: 'uuid' })
-  productVariantId!: string;
+  @Column({ name: 'product_id', type: 'uuid' })
+  productId!: string;
 
-  @ManyToOne(() => ProductVariant)
-  @JoinColumn({ name: 'product_variant_id' })
-  productVariant!: ProductVariant;
+  @ManyToOne(() => Product)
+  @JoinColumn({ name: 'product_id' })
+  product!: Product;
+
+  /** Giá bán từng tài khoản (decimal string). Chỉ bán khi > 0. */
+  @Column({ type: 'numeric', precision: 19, scale: 4 })
+  price!: string;
 
   @Column({ name: 'order_item_id', type: 'uuid', nullable: true })
   orderItemId?: string | null;
@@ -29,15 +35,42 @@ export class InventoryItem extends AuditableEntity {
   @Column({ name: 'encryption_key_version', type: 'int', default: 1 })
   encryptionKeyVersion!: number;
 
+  @Column({ name: 'preview_images', type: 'text', array: true })
+  previewImages!: string[];
+
+  @Column({ name: 'public_metadata', type: 'jsonb' })
+  publicMetadata!: {
+    followerCount: number;
+    videoCount: number;
+    niche: string;
+    engagementRate?: number;
+    verifiedBadge?: boolean;
+    lastActiveDate?: string;
+    averageViews?: number;
+    averageLikes?: number;
+    region?: string;
+    language?: string;
+  };
+
   @Column({ type: 'jsonb', nullable: true })
   metadata?: Record<string, unknown> | null;
 
+  /** Giá vốn từng nick (decimal string). Chỉ trả trong API admin. */
+  @Column({
+    name: 'cost_price',
+    type: 'numeric',
+    precision: 19,
+    scale: 4,
+    nullable: true,
+  })
+  costPrice?: string | null;
+
   @Column({
     type: 'enum',
-    enum: InventoryStatus,
-    default: InventoryStatus.AVAILABLE,
+    enum: InventoryItemStatus,
+    default: InventoryItemStatus.AVAILABLE,
   })
-  status!: InventoryStatus;
+  status!: InventoryItemStatus;
 
   @Column({ name: 'reserved_until', type: 'timestamptz', nullable: true })
   reservedUntil?: Date | null;

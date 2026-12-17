@@ -3,11 +3,13 @@ import {
   ArrayUnique,
   IsArray,
   IsEnum,
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
   MaxLength,
+  Min,
 } from 'class-validator';
 import { ProductStatus } from '../enums/product-status.enum';
 
@@ -50,6 +52,17 @@ export class CreateProductDto {
   @IsOptional()
   @IsUUID()
   primaryCategoryId?: string | null;
+
+  @ApiPropertyOptional({
+    example: 7,
+    nullable: true,
+    description:
+      'Số ngày bảo hành mọi tài khoản trong Kho; null = không bảo hành',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  warrantyDurationDays?: number | null;
 
   @ApiPropertyOptional({ enum: ProductStatus, default: ProductStatus.DRAFT })
   @IsOptional()
@@ -100,6 +113,17 @@ export class UpdateProductDto {
   @IsOptional()
   @IsUUID()
   primaryCategoryId?: string | null;
+
+  @ApiPropertyOptional({
+    example: 7,
+    nullable: true,
+    description:
+      'Số ngày bảo hành mọi tài khoản trong Kho; null = không bảo hành',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  warrantyDurationDays?: number | null;
 
   @ApiPropertyOptional({ enum: ProductStatus })
   @IsOptional()

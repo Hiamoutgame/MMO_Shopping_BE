@@ -13,6 +13,7 @@ import { Account } from '../../identity/entities/account.entity';
 import { OrderStatus } from '../enums/order-status.enum';
 import { OrderType } from '../enums/order-type.enum';
 import { PaymentStatus } from '../enums/payment-status.enum';
+import { PaymentMethod } from '../enums/payment-method.enum';
 import { OrderItem } from './order-item.entity';
 import { Voucher } from './voucher.entity';
 
@@ -103,6 +104,65 @@ export class Order extends AuditableEntity {
   @CreateDateColumn({ name: 'placed_at', type: 'timestamptz' })
   placedAt!: Date;
 
+  @Column({
+    name: 'payment_method',
+    type: 'varchar',
+    length: 50,
+    nullable: true,
+  })
+  paymentMethod?: PaymentMethod | null;
+
+  @Column({
+    name: 'expires_at',
+    type: 'timestamptz',
+    nullable: true,
+  })
+  expiresAt?: Date | null;
+
+  @Column({
+    name: 'payment_code',
+    type: 'varchar',
+    length: 50,
+    nullable: true,
+  })
+  paymentCode?: string | null;
+
+  @Column({
+    name: 'delivered_at',
+    type: 'timestamptz',
+    nullable: true,
+  })
+  deliveredAt?: Date | null;
+
+  @Column({
+    name: 'paid_at',
+    type: 'timestamptz',
+    nullable: true,
+  })
+  paidAt?: Date | null;
+
+  @Column({
+    name: 'email',
+    type: 'varchar',
+    length: 255,
+    nullable: true,
+  })
+  email?: string | null;
+
+  @Column({ name: 'partner_api_key_id', type: 'uuid', nullable: true })
+  partnerApiKeyId?: string | null;
+
+  @Column({
+    name: 'partner_reference',
+    type: 'varchar',
+    length: 120,
+    nullable: true,
+  })
+  partnerReference?: string | null;
+
   @OneToMany(() => OrderItem, (item) => item.order)
   items!: OrderItem[];
+
+  @OneToMany(() => OrderItem, (item) => item.order)
+  orderItems!: OrderItem[];
 }

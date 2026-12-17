@@ -1,0 +1,23 @@
+# CI only: adds a throwaway PostgreSQL so the image can boot and migrate
+# without touching the shared Neon database. Used by .github/workflows/ci.yml.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: mmo
+      POSTGRES_PASSWORD: mmo
+      POSTGRES_DB: mmo_ci
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mmo -d mmo_ci"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    environment:
+      DATABASE_URL: postgresql://mmo:mmo@db:5432/mmo_ci
+      DATABASE_URL_UNPOOLED: postgresql://mmo:mmo@db:5432/mmo_ci
+      DB_SSL: "false"
+    depends_on:
+      db:
+        condition: service_healthy

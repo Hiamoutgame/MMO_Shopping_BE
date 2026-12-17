@@ -1,0 +1,253 @@
+# API V1 Design
+
+Thư mục này lưu đặc tả thiết kế API V1 cho MMO Shopping. Backend đã có controller NestJS; cần đối chiếu source và test để biết hợp đồng nào được thực thi. Mục lục không phải bản liệt kê đầy đủ mọi module mở rộng đang được nạp.
+
+> **Đọc trước — 23/10/2026:** [API shop một chủ](single-owner-shop.md) giải thích admin là chủ shop có quyền quản lý kho, API seller cũ cần ngừng và các khác biệt code/docs. Thiết kế đích chỉ có `USER`/`ADMIN`; xem [nghiệp vụ](../business/single-owner-shop.md), [plan](../plan/single-owner-shop.md), [rule](../rule/business.md). Đợt này sửa docs, chưa thay hành vi API.
+
+> **Cập nhật 17/12/2026 (spec 008):** bỏ biến thể sản phẩm. Các endpoint `/admin/products/{id}/variants`, `/admin/variants/{id}` và `PATCH /cart/items/{id}` bị xóa khỏi mục lục; thêm `GET /listings` và `GET /listings/{inventoryItemId}`. Xem [bản ghi thay đổi](../changes/remove-product-variant-2026-12-17.md). Triển khai code đang thực hiện.
+
+## Nguồn tham chiếu
+
+- [User stories](../database/userStory.md)
+- [Entities](../database/entities.md)
+- [Schema rules](../rule/schema.md)
+- [Helper rules](../rule/helper.md)
+- [Backend structure](../structure/BE.md)
+- [API conventions](conventions.md)
+
+## Quy ước nhanh
+
+- Base URL: `/api/v1`.
+- Auth: JWT Bearer cho User/Admin; callback dùng signature/timestamp/idempotency, không dùng JWT.
+- Envelope: `success`, `data`, `message`, `errorCode`.
+- Pagination: `items`, `total`, `page`, `pageSize`, `totalPages`.
+- UUID là string, datetime ISO 8601, money là decimal string, currency mặc định `VND`.
+- Không trả hash mật khẩu, hash refresh token, encrypted inventory payload, tool credentials hoặc delivery payload ngoài quyền sở hữu.
+
+## Mục lục endpoint
+
+### identity
+
+| Method   | URL                           | File                                                                | Mô tả                             | User stories           |
+| :------- | :---------------------------- | :------------------------------------------------------------------ | :-------------------------------- | :--------------------- |
+| `POST`   | `/api/v1/auth/register`       | [POST_register.md](identity/POST_register.md)                       | Đăng ký tài khoản                 | `US-USR-01`            |
+| `POST`   | `/api/v1/auth/login`          | [POST_login.md](identity/POST_login.md)                             | Đăng nhập                         | `US-USR-02`            |
+| `POST`   | `/api/v1/auth/refresh`        | [POST_refresh.md](identity/POST_refresh.md)                         | Làm mới access token              | `US-USR-03`            |
+| `POST`   | `/api/v1/auth/logout`         | [POST_logout.md](identity/POST_logout.md)                           | Đăng xuất session hiện tại        | `US-USR-04, US-ADM-12` |
+| `POST`   | `/api/v1/auth/logout-all`     | [POST_logout_all.md](identity/POST_logout_all.md)                   | Đăng xuất mọi thiết bị            | `US-USR-04, US-ADM-12` |
+| `GET`    | `/api/v1/auth/me`             | [GET_me.md](identity/GET_me.md)                                     | Lấy thông tin người dùng hiện tại | `US-USR-02`            |
+| `GET`    | `/api/v1/admin/accounts`      | [GET_admin_accounts.md](identity/GET_admin_accounts.md)             | Admin liệt kê account             | `US-ADM-03`            |
+| `POST`   | `/api/v1/admin/accounts`      | [POST_admin_accounts.md](identity/POST_admin_accounts.md)           | Admin tạo account                 | `US-ADM-03`            |
+| `GET`    | `/api/v1/admin/accounts/{id}` | [GET_admin_accounts_id.md](identity/GET_admin_accounts_id.md)       | Admin xem account                 | `US-ADM-03`            |
+| `PATCH`  | `/api/v1/admin/accounts/{id}` | [PATCH_admin_accounts_id.md](identity/PATCH_admin_accounts_id.md)   | Admin cập nhật account            | `US-ADM-03`            |
+| `DELETE` | `/api/v1/admin/accounts/{id}` | [DELETE_admin_accounts_id.md](identity/DELETE_admin_accounts_id.md) | Admin xóa mềm account             | `US-ADM-03`            |
+| `GET`    | `/api/v1/admin/roles`         | [GET_admin_roles.md](identity/GET_admin_roles.md)                   | Admin liệt kê role                | `US-ADM-03`            |
+
+### catalog
+
+| Method   | URL                                    | File                                                                             | Mô tả                     | User stories           |
+| :------- | :------------------------------------- | :------------------------------------------------------------------------------- | :------------------------ | :--------------------- |
+| `GET`    | `/api/v1/categories`                   | [GET_categories.md](catalog/GET_categories.md)                                   | Danh sách 2 category cố định (hardcoded) | `US-USR-05, US-USR-07` |
+| `GET`    | `/api/v1/products`                     | [GET_products.md](catalog/GET_products.md)                                       | Danh sách sản phẩm public | `US-USR-05, US-USR-07` |
+| `GET`    | `/api/v1/products/{id}`                | [GET_products_id.md](catalog/GET_products_id.md)                                 | Chi tiết sản phẩm public  | `US-USR-06`            |
+| `GET`    | `/api/v1/listings`                     | [GET_listings.md](../../specs/008-remove-product-variant/contracts/GET_listings.md) | Lưới tài khoản TikTok đang bán (spec 008) | `US-USR-05, US-USR-06` |
+| `GET`    | `/api/v1/listings/{inventoryItemId}`   | [GET_listings_id.md](../../specs/008-remove-product-variant/contracts/GET_listings_id.md) | Chi tiết một tài khoản đang bán (spec 008) | `US-USR-06` |
+| `GET`    | `/api/v1/admin/categories`             | [GET_admin_categories.md](catalog/GET_admin_categories.md)                       | Admin xem 2 category cố định | `US-ADM-01`            |
+| `POST`   | `/api/v1/admin/categories`             | [POST_admin_categories.md](catalog/POST_admin_categories.md)                     | *(Retired 15/12/2026 — `BIZ-UI-01`)* | `US-ADM-01`            |
+| `GET`    | `/api/v1/admin/categories/{id}`        | [GET_admin_categories_id.md](catalog/GET_admin_categories_id.md)                 | Admin xem category        | `US-ADM-01`            |
+| `PATCH`  | `/api/v1/admin/categories/{id}`        | [PATCH_admin_categories_id.md](catalog/PATCH_admin_categories_id.md)             | *(Retired 15/12/2026 — `BIZ-UI-01`)* | `US-ADM-01`            |
+| `DELETE` | `/api/v1/admin/categories/{id}`        | [DELETE_admin_categories_id.md](catalog/DELETE_admin_categories_id.md)           | *(Retired 15/12/2026 — `BIZ-UI-01`)* | `US-ADM-01`            |
+| `GET`    | `/api/v1/admin/products`               | [GET_admin_products.md](catalog/GET_admin_products.md)                           | Admin liệt kê product     | `US-ADM-01`            |
+| `POST`   | `/api/v1/admin/products`               | [POST_admin_products.md](catalog/POST_admin_products.md)                         | Admin tạo product         | `US-ADM-01`            |
+| `GET`    | `/api/v1/admin/products/{id}`          | [GET_admin_products_id.md](catalog/GET_admin_products_id.md)                     | Admin xem product         | `US-ADM-01`            |
+| `PATCH`  | `/api/v1/admin/products/{id}`          | [PATCH_admin_products_id.md](catalog/PATCH_admin_products_id.md)                 | Admin cập nhật product    | `US-ADM-01`            |
+| `DELETE` | `/api/v1/admin/products/{id}`          | [DELETE_admin_products_id.md](catalog/DELETE_admin_products_id.md)               | Admin xóa product         | `US-ADM-01`            |
+
+### inventory
+
+| Method  | URL                                  | File                                                                             | Mô tả                    | User stories |
+| :------ | :----------------------------------- | :------------------------------------------------------------------------------- | :----------------------- | :----------- |
+| `GET`   | `/api/v1/admin/inventory-items`      | [GET_admin_inventory_items.md](inventory/GET_admin_inventory_items.md)           | Admin liệt kê inventory  | `US-ADM-02`  |
+| `POST`  | `/api/v1/admin/inventory-items`      | [POST_admin_inventory_items.md](inventory/POST_admin_inventory_items.md)         | Admin tạo inventory      | `US-ADM-02`  |
+| `GET`   | `/api/v1/admin/inventory-items/{id}` | [GET_admin_inventory_items_id.md](inventory/GET_admin_inventory_items_id.md)     | Admin xem inventory      | `US-ADM-02`  |
+| `PATCH` | `/api/v1/admin/inventory-items/{id}` | [PATCH_admin_inventory_items_id.md](inventory/PATCH_admin_inventory_items_id.md) | Admin cập nhật inventory | `US-ADM-02`  |
+
+### shopping
+
+| Method   | URL                             | File                                                                      | Mô tả               | User stories |
+| :------- | :------------------------------ | :------------------------------------------------------------------------ | :------------------ | :----------- |
+| `GET`    | `/api/v1/cart`                  | [GET_cart.md](shopping/GET_cart.md)                                       | Xem giỏ hàng        | `US-USR-10`  |
+| `POST`   | `/api/v1/cart/items`            | [POST_cart_items.md](shopping/POST_cart_items.md)                         | Thêm item vào cart  | `US-USR-10`  |
+| `DELETE` | `/api/v1/cart/items/{id}`       | [DELETE_cart_items_id.md](shopping/DELETE_cart_items_id.md)               | Xóa cart item       | `US-USR-10`  |
+| `GET`    | `/api/v1/favorites`             | [GET_favorites.md](shopping/GET_favorites.md)                             | Danh sách yêu thích | `US-USR-08`  |
+| `POST`   | `/api/v1/favorites`             | [POST_favorites.md](shopping/POST_favorites.md)                           | Thêm favorite       | `US-USR-08`  |
+| `DELETE` | `/api/v1/favorites/{productId}` | [DELETE_favorites_product_id.md](shopping/DELETE_favorites_product_id.md) | Xóa favorite        | `US-USR-08`  |
+| `POST`   | `/api/v1/product-views`         | [POST_product_views.md](shopping/POST_product_views.md)                   | Ghi nhận lượt xem   | `US-USR-09`  |
+
+### commerce
+
+| Method   | URL                                | File                                                                        | Mô tả                           | User stories           |
+| :------- | :--------------------------------- | :-------------------------------------------------------------------------- | :------------------------------ | :--------------------- |
+| `POST`   | `/api/v1/vouchers/validate`        | [POST_vouchers_validate.md](commerce/POST_vouchers_validate.md)             | Validate voucher                | `US-USR-13`            |
+| `POST`   | `/api/v1/checkout`                 | [POST_checkout.md](commerce/POST_checkout.md)                               | Checkout cart                   | `US-USR-12, US-USR-13` |
+| `GET`    | `/api/v1/orders`                   | [GET_orders.md](commerce/GET_orders.md)                                     | Lịch sử order của user          | `US-USR-14`            |
+| `GET`    | `/api/v1/orders/{id}`              | [GET_orders_id.md](commerce/GET_orders_id.md)                               | Chi tiết order của user         | `US-USR-15`            |
+| `GET`    | `/api/v1/admin/orders`             | [GET_admin_orders.md](commerce/GET_admin_orders.md)                         | Admin liệt kê order             | `US-ADM-04`            |
+| `GET`    | `/api/v1/admin/orders/{id}`        | [GET_admin_orders_id.md](commerce/GET_admin_orders_id.md)                   | Admin xem order                 | `US-ADM-04`            |
+| `PATCH`  | `/api/v1/admin/orders/{id}/status` | [PATCH_admin_orders_id_status.md](commerce/PATCH_admin_orders_id_status.md) | Admin cập nhật trạng thái order | `US-ADM-04`            |
+| `POST`   | `/api/v1/admin/orders/{id}/refund` | [POST_admin_orders_id_refund.md](commerce/POST_admin_orders_id_refund.md)   | Admin hoàn tiền order           | `US-ADM-04, US-ADM-05` |
+| `GET`    | `/api/v1/admin/vouchers`           | [GET_admin_vouchers.md](commerce/GET_admin_vouchers.md)                     | Admin liệt kê voucher           | `US-USR-13`            |
+| `POST`   | `/api/v1/admin/vouchers`           | [POST_admin_vouchers.md](commerce/POST_admin_vouchers.md)                   | Admin tạo voucher               | `US-USR-13`            |
+| `GET`    | `/api/v1/admin/vouchers/{id}`      | [GET_admin_vouchers_id.md](commerce/GET_admin_vouchers_id.md)               | Admin xem voucher               | `US-USR-13`            |
+| `PATCH`  | `/api/v1/admin/vouchers/{id}`      | [PATCH_admin_vouchers_id.md](commerce/PATCH_admin_vouchers_id.md)           | Admin cập nhật voucher          | `US-USR-13`            |
+| `DELETE` | `/api/v1/admin/vouchers/{id}`      | [DELETE_admin_vouchers_id.md](commerce/DELETE_admin_vouchers_id.md)         | Admin xóa voucher               | `US-USR-13`            |
+
+### finance
+
+| Method | URL                                              | File                                                                                 | Mô tả                             | User stories           |
+| :----- | :----------------------------------------------- | :----------------------------------------------------------------------------------- | :-------------------------------- | :--------------------- |
+| `GET`  | `/api/v1/wallet`                                 | [GET_wallet.md](finance/GET_wallet.md)                                               | Xem ví                            | `US-USR-11, US-USR-14` |
+| `POST` | `/api/v1/deposits`                               | [POST_deposits.md](finance/POST_deposits.md)                                         | Tạo giao dịch nạp tiền            | `US-USR-11`            |
+| `POST` | `/api/v1/callbacks/payment-providers/{provider}` | [POST_callbacks_payment_provider.md](finance/POST_callbacks_payment_provider.md)     | Payment provider callback         | `US-USR-11`            |
+| `GET`  | `/api/v1/wallet-transactions`                    | [GET_wallet_transactions.md](finance/GET_wallet_transactions.md)                     | Lịch sử giao dịch ví              | `US-USR-14`            |
+| `GET`  | `/api/v1/admin/payment-transactions`             | [GET_admin_payment_transactions.md](finance/GET_admin_payment_transactions.md)       | Admin liệt kê payment transaction | `US-ADM-05`            |
+| `GET`  | `/api/v1/admin/payment-transactions/{id}`        | [GET_admin_payment_transactions_id.md](finance/GET_admin_payment_transactions_id.md) | Admin xem payment transaction     | `US-ADM-05`            |
+| `GET`  | `/api/v1/admin/wallet-ledgers`                   | [GET_admin_wallet_ledgers.md](finance/GET_admin_wallet_ledgers.md)                   | Admin liệt kê wallet ledger       | `US-ADM-05`            |
+
+### integration *(Legacy — chuyển sang Partner API Integration ở spec 007, `BIZ-UI-08`)*
+
+| Method   | URL                                                           | File                                                                                                                               | Mô tả                        | User stories |
+| :------- | :------------------------------------------------------------ | :--------------------------------------------------------------------------------------------------------------------------------- | :--------------------------- | :----------- |
+| `GET`    | `/api/v1/admin/integration-endpoints`                         | [GET_admin_integration_endpoints.md](integration/GET_admin_integration_endpoints.md)                                               | Admin liệt kê tool endpoint  | `US-ADM-07`  |
+| `POST`   | `/api/v1/admin/integration-endpoints`                         | [POST_admin_integration_endpoints.md](integration/POST_admin_integration_endpoints.md)                                             | Admin tạo tool endpoint      | `US-ADM-07`  |
+| `GET`    | `/api/v1/admin/integration-endpoints/{id}`                    | [GET_admin_integration_endpoints_id.md](integration/GET_admin_integration_endpoints_id.md)                                         | Admin xem tool endpoint      | `US-ADM-07`  |
+| `PATCH`  | `/api/v1/admin/integration-endpoints/{id}`                    | [PATCH_admin_integration_endpoints_id.md](integration/PATCH_admin_integration_endpoints_id.md)                                     | Admin cập nhật tool endpoint | `US-ADM-07`  |
+| `DELETE` | `/api/v1/admin/integration-endpoints/{id}`                    | [DELETE_admin_integration_endpoints_id.md](integration/DELETE_admin_integration_endpoints_id.md)                                   | Admin xóa tool endpoint      | `US-ADM-07`  |
+| `POST`   | `/api/v1/admin/integration-endpoints/{id}/test`               | [POST_admin_integration_endpoints_id_test.md](integration/POST_admin_integration_endpoints_id_test.md)                             | Admin test tool endpoint     | `US-ADM-07`  |
+| `POST`   | `/api/v1/admin/integration-endpoints/{id}/rotate-credentials` | [POST_admin_integration_endpoints_id_rotate_credentials.md](integration/POST_admin_integration_endpoints_id_rotate_credentials.md) | Admin rotate credentials     | `US-ADM-07`  |
+
+### support
+
+| Method  | URL                                  | File                                                                           | Mô tả                            | User stories |
+| :------ | :----------------------------------- | :----------------------------------------------------------------------------- | :------------------------------- | :----------- |
+| `POST`  | `/api/v1/tickets`                    | [POST_tickets.md](support/POST_tickets.md)                                     | User tạo ticket                  | `US-USR-18`  |
+| `GET`   | `/api/v1/tickets`                    | [GET_tickets.md](support/GET_tickets.md)                                       | User liệt kê ticket              | `US-USR-18`  |
+| `GET`   | `/api/v1/tickets/{id}`               | [GET_tickets_id.md](support/GET_tickets_id.md)                                 | User xem ticket                  | `US-USR-18`  |
+| `GET`   | `/api/v1/tickets/{id}/messages`      | [GET_tickets_id_messages.md](support/GET_tickets_id_messages.md)               | User poll messages               | `US-USR-18`  |
+| `POST`  | `/api/v1/tickets/{id}/messages`      | [POST_tickets_id_messages.md](support/POST_tickets_id_messages.md)             | User gửi message                 | `US-USR-18`  |
+| `GET`   | `/api/v1/admin/tickets`              | [GET_admin_tickets.md](support/GET_admin_tickets.md)                           | Admin liệt kê ticket             | `US-ADM-08`  |
+| `GET`   | `/api/v1/admin/tickets/{id}`         | [GET_admin_tickets_id.md](support/GET_admin_tickets_id.md)                     | Admin xem ticket                 | `US-ADM-08`  |
+| `POST`  | `/api/v1/admin/tickets/{id}/reply`   | [POST_admin_tickets_id_reply.md](support/POST_admin_tickets_id_reply.md)       | Admin trả lời ticket             | `US-ADM-08`  |
+| `PATCH` | `/api/v1/admin/tickets/{id}/status`  | [PATCH_admin_tickets_id_status.md](support/PATCH_admin_tickets_id_status.md)   | Admin cập nhật trạng thái ticket | `US-ADM-08`  |
+| `POST`  | `/api/v1/warranty-claims`            | [POST_warranty_claims.md](support/POST_warranty_claims.md)                     | User tạo warranty claim          | `US-USR-19`  |
+| `GET`   | `/api/v1/warranty-claims`            | [GET_warranty_claims.md](support/GET_warranty_claims.md)                       | User liệt kê warranty claim      | `US-USR-19`  |
+| `GET`   | `/api/v1/warranty-claims/{id}`       | [GET_warranty_claims_id.md](support/GET_warranty_claims_id.md)                 | User xem warranty claim          | `US-USR-19`  |
+| `GET`   | `/api/v1/admin/warranty-claims`      | [GET_admin_warranty_claims.md](support/GET_admin_warranty_claims.md)           | Admin liệt kê warranty claim     | `US-ADM-09`  |
+| `GET`   | `/api/v1/admin/warranty-claims/{id}` | [GET_admin_warranty_claims_id.md](support/GET_admin_warranty_claims_id.md)     | Admin xem warranty claim         | `US-ADM-09`  |
+| `PATCH` | `/api/v1/admin/warranty-claims/{id}` | [PATCH_admin_warranty_claims_id.md](support/PATCH_admin_warranty_claims_id.md) | Admin xử lý warranty claim       | `US-ADM-09`  |
+
+### system
+
+| Method | URL                                | File                                                                      | Mô tả                    | User stories                                            |
+| :----- | :--------------------------------- | :------------------------------------------------------------------------ | :----------------------- | :------------------------------------------------------ |
+| `GET`  | `/api/v1/admin/dashboard/overview` | [GET_admin_dashboard_overview.md](system/GET_admin_dashboard_overview.md) | Admin dashboard overview | `US-ADM-11`                                             |
+| `GET`  | `/api/v1/admin/reports/summary`    | [GET_admin_reports_summary.md](system/GET_admin_reports_summary.md)       | Admin summary report     | `US-ADM-10`                                             |
+| `GET`  | `/api/v1/admin/audit-logs`         | [GET_admin_audit_logs.md](system/GET_admin_audit_logs.md)                 | Admin audit log list     | `US-ADM-03, US-ADM-04, US-ADM-05, US-ADM-07, US-ADM-09` |
+
+### buff-tuong-tac (Buff tương tác)
+
+Module `BuffTuongTacModule`. API quản lý gói giữ prefix `/api/v1/campaigns`. Khách chọn gói rồi gửi link và số lượt hoặc danh sách câu bình luận.
+
+Backend lưu giá khi tạo yêu cầu `PENDING`. Worker gửi đơn sang nhà cung cấp. Bước đặt buff chưa trừ ví.
+
+| Method   | URL                                          | Quyền         | Mô tả                                                                 |
+| :------- | :------------------------------------------- | :------------ | :-------------------------------------------------------------------- |
+| `GET`    | `/api/v1/campaigns`                          | Public        | Danh sách campaign                                                    |
+| `GET`    | `/api/v1/campaigns/active`                   | Public        | Gói đã cấu hình dịch vụ và đang mở                    |
+| `GET`    | `/api/v1/campaigns/{id}`                     | Public        | Chi tiết campaign                                                     |
+| `GET`    | `/api/v1/campaigns/by-slug/{slug}`           | Public        | Chi tiết campaign theo slug                                           |
+| `GET`    | `/api/v1/campaigns/{id}/progress`            | Public        | `participantCount`, `totalQuantity` của các yêu cầu chưa hủy          |
+| `GET`    | `/api/v1/campaigns/requests/me`              | User (JWT)    | 50 yêu cầu gần nhất của chính mình                                    |
+| `POST`   | `/api/v1/campaigns/requests/{requestId}/cancel` | User (JWT) | Hủy yêu cầu của mình khi còn `PENDING`                                |
+| `POST`   | `/api/v1/campaigns`                          | Admin         | Tạo campaign, trạng thái ban đầu `DRAFT`                              |
+| `PATCH`  | `/api/v1/campaigns/{id}`                     | Admin         | Sửa tên, mô tả, ảnh, cấu hình dịch vụ, giới hạn số lượt, thời gian, rewards             |
+| `POST`   | `/api/v1/campaigns/{id}/activate`            | Admin         | `DRAFT`/`UPCOMING`/`PAUSED` → `ACTIVE` (hoặc `UPCOMING` nếu chưa tới giờ) |
+| `POST`   | `/api/v1/campaigns/{id}/pause`               | Admin         | `UPCOMING`/`ACTIVE` → `PAUSED`                                        |
+| `POST`   | `/api/v1/campaigns/{id}/end`                 | Admin         | `UPCOMING`/`ACTIVE`/`PAUSED` → `ENDED`                                |
+| `POST`   | `/api/v1/campaigns/{id}/close`               | Admin         | Mọi trạng thái trừ `CLOSED` → `CLOSED`                                |
+| `DELETE` | `/api/v1/campaigns/{id}`                     | Admin         | Xóa mềm campaign                                                      |
+| `GET`    | `/api/v1/campaigns/{id}/participants`        | Admin         | Danh sách yêu cầu (account chỉ có `id`, `email`, `name`)              |
+| `PATCH`  | `/api/v1/campaigns/requests/{requestId}/status` | Admin      | Đổi trạng thái yêu cầu theo luồng xử lý, body `{ status, note?, externalOrderId? }` khi đối soát     |
+
+Mỗi gói cho phép một yêu cầu đang mở trên cùng link. Khách chỉ hủy được khi yêu cầu còn `PENDING`. Nếu lần gửi sang nhà cung cấp chưa có kết quả rõ ràng, admin đối soát ở `CHECKING` và gắn mã đơn ngoài khi chuyển sang `PROCESSING`.
+
+Tạo yêu cầu bằng `POST /api/v1/buff-tuong-tac/campaigns/:campaignId/requests`. Xem [body và API theo dõi](../../specs/004-single-owner-shop/contracts/api/API_UPDATES_SUMMARY.md#1-buff-tương-tác).
+
+### cashback façade (Hoàn Phí 247)
+
+Đây là integration bổ sung, không thay đổi user-story V1 gốc. Mọi endpoint nghiệp vụ bên dưới dùng JWT MMO và backend giữ token provider đã mã hóa theo từng account.
+
+| Method | URL | Mô tả |
+| :-- | :-- | :-- |
+| `GET` | `/api/v1/cashback/config` | Cấu hình nghiệp vụ công khai, cache 5 phút |
+| `GET/POST/DELETE` | `/api/v1/cashback/connection/*` | Liên kết, challenge và ngắt tài khoản provider |
+| `POST` | `/api/v1/cashback/link` | Tạo affiliate link hoàn phí |
+| `GET` | `/api/v1/cashback/account` | Tổng quan account/ví provider |
+| `GET` | `/api/v1/cashback/orders[/:id]` | Danh sách và chi tiết đơn hoàn phí |
+| `GET/POST` | `/api/v1/cashback/withdrawals` | Danh sách và tạo yêu cầu rút |
+| `POST` | `/api/v1/cashback/withdrawals/otp` | Gửi OTP rút tiền |
+| `GET/POST/DELETE` | `/api/v1/cashback/payment-accounts/*` | Sổ tài khoản nhận tiền |
+| `GET` | `/api/v1/cashback/referrals` | Referral F1/F2 và hoa hồng |
+| `GET` | `/api/v1/cashback/balance-logs` | Biến động số dư |
+
+Provider error được chuẩn hóa về envelope V1. Riêng provider `401` trả `409 CASHBACK_REAUTH_REQUIRED`, không dùng `401` để tránh kích hoạt refresh JWT MMO.
+
+### admin-panel (Planned 005)
+
+Planned (005): chưa triển khai. Đặc tả: [spec 005](../../specs/005-admin-panel/spec.md). Hợp đồng chi tiết: [api-admin-panel](../../specs/005-admin-panel/contracts/api-admin-panel.md). Mọi route admin nằm dưới `/api/v1/admin/...` và qua guard `ADMIN` (guest `401`, `USER` `403`). Tiền là decimal string, ghi tiền cần `Idempotency-Key`.
+
+| Method | URL | Mô tả | Story |
+| :-- | :-- | :-- | :-- |
+| `GET` | `/api/v1/admin/dashboard/overview` | Mở rộng: thêm `cost`, `profit`, `costMissing` theo 4 mốc (hiện đã có endpoint) | US1 |
+| `POST` | `/api/v1/admin/accounts/:id/balance-adjustments` | Cộng/trừ số dư kèm `reason`, `Idempotency-Key` | US2 |
+| `GET` | `/api/v1/admin/activity-logs` | Nhật ký hoạt động khách, lọc `accountId`, `action`, `ip`, `from`, `to` | US3 |
+| `GET/PUT` | `/api/v1/admin/settings/{group}` | Cài đặt hệ thống theo nhóm; secret chỉ ghi | US4 |
+| `GET` | `/api/v1/admin/accounts` | Mở rộng: `walletBalance`, `totalDeposited`, `status`, `lastActiveAt`, lọc `status`, từ khoá | US5 |
+| `POST` | `/api/v1/admin/accounts/:id/revoke-sessions` | Thu hồi mọi phiên của tài khoản | US5 |
+| `POST` | `/api/v1/deposits/manual` | Khách gửi yêu cầu nạp thủ công | US6 |
+| `GET` | `/api/v1/deposits/config` | Mở rộng: phản ánh phương thức bật/tắt và hướng dẫn (hiện đã có endpoint) | US6 |
+| `GET` | `/api/v1/admin/manual-deposits` | Danh sách yêu cầu nạp thủ công | US6 |
+| `POST` | `/api/v1/admin/manual-deposits/:id/approve` | Duyệt, cộng ví, idempotent | US6 |
+| `POST` | `/api/v1/admin/manual-deposits/:id/reject` | Từ chối, bắt buộc `reason` | US6 |
+| `GET/POST/DELETE` | `/api/v1/admin/blocked-ips` | Thêm, liệt kê, gỡ IP (đơn và hàng loạt) | US7 |
+| `GET/POST/PATCH/DELETE` | `/api/v1/admin/deposit-promotions` | CRUD mốc khuyến mãi nạp | US8 |
+| `POST` | `/api/v1/admin/inventory-items/bulk-delete` | Xoá mềm hàng loạt item `AVAILABLE` (tối đa 500) | US9 |
+| `POST` | `/api/v1/admin/inventory-items/bulk-move` | Chuyển item `AVAILABLE` sang Kho khác | US9 |
+| `GET` | `/api/v1/admin/inventory-items/export?format=txt\|csv` | Xuất kho, che payload mặc định, `includePayload=true` có audit | US9 |
+| `GET` | `/api/v1/admin/products/export` | Xuất CSV sản phẩm, không chứa payload | US9 |
+| `GET` | `/api/v1/admin/reports/top-products` | Top bán chạy theo `period`, `limit` | US10 |
+| `GET` | `/api/v1/admin/jobs` | Trạng thái job nền | US10 |
+| `GET/POST/PATCH/DELETE` | `/api/v1/admin/blog-posts`, `/api/v1/admin/blog-categories` | CRUD blog; endpoint đọc công khai chốt ở hợp đồng | US11 |
+| `GET/POST/PATCH` | `/api/v1/admin/affiliate/...` | Cấu hình, theo dõi, duyệt/từ chối rút; endpoint phía khách chốt ở hợp đồng | US12 |
+| `GET/POST/PATCH/DELETE` | `/api/v1/admin/email-campaigns` | CRUD chiến dịch; `POST .../start` gửi bất đồng bộ | US13 |
+| `GET/POST/PATCH/DELETE` | Currency, Language, `settings/branding` | Cấu hình hiển thị; đường dẫn chốt ở hợp đồng | US14 |
+
+## Ma trận truy vết user story
+
+| User story  | Endpoint đáp ứng                                                                                                                                    |
+| :---------- | :-------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `US-USR-01` | identity/POST_register.md                                                                                                                           |
+| `US-USR-02` | identity/POST_login.md, identity/GET_me.md                                                                                                          |
+| `US-USR-03` | identity/POST_refresh.md                                                                                                                            |
+| `US-USR-04` | identity/POST_logout.md, identity/POST_logout_all.md                                                                                                |
+| `US-USR-05` | catalog/GET_products.md, catalog/GET_categories.md                                                                                                  |
+| `US-USR-06` | catalog/GET_products_id.md                                                                                                                          |
+| `US-USR-07` | catalog/GET_products.md                                                                                                                             |
+| `US-USR-08` | shopping/GET_favorites.md, shopping/POST_favorites.md, shopping/DELETE_favorites_product_id.md                                                      |
+| `US-USR-09` | shopping/POST_product_views.md                                                                                                                      |
+| `US-USR-10` | shopping/GET_cart.md, shopping/POST_cart_items.md, shopping/DELETE_cart_items_id.md                                |
+| `US-USR-11` | finance/GET_wallet.md, finance/POST_deposits.md, finance/POST_callbacks_payment_provider.md                                                         |
+| `US-USR-12` | commerce/POST_checkout.md                                                                                                                           |
+| `US-USR-13` | commerce/POST_vouchers_validate.md, commerce/POST_checkout.md, commerce/GET_admin_vouchers.md                                                       |
+| `US-USR-14` | commerce/GET_orders.md, finance/GET_wallet_transactions.md                                                                                          |
+| `US-USR-15` | commerce/GET_orders_id.md                                                                                                                           |

@@ -1,18 +1,31 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository } from 'typeorm';
+import { EntityManager, In, Repository } from 'typeorm';
 import { CryptoService } from '../../../common/crypto/crypto.service';
+import {
+  ImageStorageService,
+  type UploadedImageFile,
+} from '../../../common/services/image-storage.service';
+import { formatMoney, money } from '../../../common/utils/money';
+import { ProductStatus } from '../../catalog/enums/product-status.enum';
 import { CatalogQueryService } from '../../catalog/services/catalog-query.service';
 import { AuditService } from '../../system/services/audit.service';
-import { CreateInventoryItemDto } from '../dto/create-inventory-item.dto';
+import {
+  CreateInventoryItemDto,
+  MAX_PREVIEW_IMAGES,
+} from '../dto/create-inventory-item.dto';
 import { QueryInventoryItemsDto } from '../dto/query-inventory-items.dto';
 import { UpdateInventoryItemDto } from '../dto/update-inventory-item.dto';
 import { InventoryItem } from '../entities/inventory-item.entity';
-import { InventoryStatus } from '../enums/inventory-status.enum';
+import { InventoryItemStatus } from '../enums/inventory-item-status.enum';
+import { toInventoryAdminResponse } from '../utils/inventory-response';
+import { assertTikTokProductSlug } from '../utils/tiktok-product';
 
 @Injectable()
 export class InventoryService {
@@ -22,6 +35,8 @@ export class InventoryService {
     private readonly cryptoService: CryptoService,
     private readonly catalogQueryService: CatalogQueryService,
     private readonly auditService: AuditService,
+    @Optional()
+    private readonly imageStorageService?: ImageStorageService,
   ) {}
 
   async findAll(query: QueryInventoryItemsDto) {
@@ -29,7 +44,11 @@ export class InventoryService {
     const pageSize = query.pageSize || 20;
     const qb = this.inventoryRepository
       .createQueryBuilder('item')
-      .leftJoinAndSelect('item.productVariant', 'variant')
+      .leftJoinAndSelect('item.product', 'product')
+      // BIZ-UI-03: kho chỉ quản lý Sản phẩm TikTok, ẩn sản phẩm nội bộ buff-*.
+      .where('(product.slug IS NULL OR product.slug NOT LIKE :buffPrefix)', {
+        buffPrefix: 'buff-%',
+      })
       .orderBy('item.createdAt', 'DESC')
       .skip((page - 1) * pageSize)
       .take(pageSize);
@@ -37,9 +56,9 @@ export class InventoryService {
     if (query.status) {
       qb.andWhere('item.status = :status', { status: query.status });
     }
-    if (query.productVariantId) {
-      qb.andWhere('item.productVariantId = :productVariantId', {
-        productVariantId: query.productVariantId,
+    if (query.productId) {
+      qb.andWhere('item.productId = :productId', {
+        productId: query.productId,
       });
     }
 
@@ -56,7 +75,7 @@ export class InventoryService {
   async findOne(id: string) {
     const item = await this.inventoryRepository.findOne({
       where: { id },
-      relations: { productVariant: true },
+      relations: { product: true },
     });
     if (!item) {
       throw this.notFound();
@@ -69,14 +88,24 @@ export class InventoryService {
     adminAccountId: string,
     ipAddress?: string,
   ) {
-    await this.catalogQueryService.getActiveVariant(dto.productVariantId);
+    const product = await this.catalogQueryService.getActiveTikTokProduct(
+      dto.productId,
+    );
+    assertTikTokProductSlug(product.slug);
     const item = await this.inventoryRepository.save(
       this.inventoryRepository.create({
-        productVariantId: dto.productVariantId,
+        productId: dto.productId,
+        price: formatMoney(dto.price),
         encryptedPayload: this.cryptoService.encryptJson(dto.payload),
         encryptionKeyVersion: 1,
+        previewImages: dto.previewImages ?? [],
+        publicMetadata: dto.publicMetadata,
         metadata: dto.metadata || null,
-        status: InventoryStatus.AVAILABLE,
+        costPrice:
+          dto.costPrice === undefined || dto.costPrice === null
+            ? null
+            : formatMoney(dto.costPrice),
+        status: InventoryItemStatus.AVAILABLE,
       }),
     );
     await this.auditService.log({
@@ -84,9 +113,10 @@ export class InventoryService {
       action: 'INVENTORY_CREATE',
       targetType: 'InventoryItem',
       targetId: item.id,
-      metadata: { productVariantId: dto.productVariantId },
+      metadata: { productId: dto.productId, price: formatMoney(dto.price) },
       ipAddress,
     });
+    item.product = product;
     return { inventoryItem: this.toAdminResponse(item) };
   }
 
@@ -96,18 +126,63 @@ export class InventoryService {
     adminAccountId: string,
     ipAddress?: string,
   ) {
-    const item = await this.inventoryRepository.findOne({ where: { id } });
+    const item = await this.inventoryRepository.findOne({
+      where: { id },
+      relations: { product: true },
+    });
     if (!item) {
       throw this.notFound();
     }
 
-    if (dto.productVariantId) {
-      await this.catalogQueryService.getActiveVariant(dto.productVariantId);
-      item.productVariantId = dto.productVariantId;
+    const productChanged =
+      dto.productId !== undefined && dto.productId !== item.productId;
+    const priceChanged =
+      dto.price !== undefined && !money(dto.price).eq(money(item.price));
+    const imagesChanged = dto.previewImages !== undefined;
+    if (
+      (productChanged || priceChanged || imagesChanged) &&
+      item.status !== InventoryItemStatus.AVAILABLE &&
+      item.status !== InventoryItemStatus.VOID
+    ) {
+      throw new ConflictException({
+        success: false,
+        data: null,
+        message:
+          'Không thể đổi Kho, giá hoặc ảnh của tài khoản đang giữ hoặc đã bán.',
+        errorCode: 'CONFLICT',
+      });
+    }
+    if (productChanged) {
+      const product = await this.catalogQueryService.getActiveTikTokProduct(
+        dto.productId as string,
+      );
+      assertTikTokProductSlug(product.slug);
+      item.productId = product.id;
+      item.product = product;
+    }
+    if (priceChanged) {
+      item.price = formatMoney(dto.price as string);
+    }
+    if (dto.previewImages !== undefined) {
+      item.previewImages = dto.previewImages;
+    }
+    if (dto.costPrice !== undefined) {
+      item.costPrice =
+        dto.costPrice === null ? null : formatMoney(dto.costPrice);
     }
     if (dto.payload) {
       item.encryptedPayload = this.cryptoService.encryptJson(dto.payload);
       item.encryptionKeyVersion = 1;
+    }
+    if (dto.publicMetadata) {
+      // Field class của DTO luôn tồn tại với giá trị undefined, không được đè giá trị cũ.
+      const changes = Object.entries(dto.publicMetadata).filter(
+        ([, value]) => value !== undefined,
+      );
+      item.publicMetadata = {
+        ...item.publicMetadata,
+        ...Object.fromEntries(changes),
+      };
     }
     if (dto.metadata !== undefined) {
       item.metadata = dto.metadata;
@@ -116,7 +191,7 @@ export class InventoryService {
       this.assertTransition(item.status, dto.status);
       item.status = dto.status;
       item.soldAt =
-        dto.status === InventoryStatus.SOLD ? new Date() : item.soldAt;
+        dto.status === InventoryItemStatus.SOLD ? new Date() : item.soldAt;
     }
 
     const saved = await this.inventoryRepository.save(item);
@@ -127,42 +202,149 @@ export class InventoryService {
       targetId: saved.id,
       metadata: {
         status: saved.status,
-        productVariantId: saved.productVariantId,
+        productId: saved.productId,
+        price: saved.price,
       },
       ipAddress,
     });
     return { inventoryItem: this.toAdminResponse(saved) };
   }
 
-  async reserveForOrderItem(
-    manager: EntityManager,
-    productVariantId: string,
-    orderItemId: string,
-  ): Promise<InventoryItem> {
-    const item = await manager
-      .getRepository(InventoryItem)
-      .createQueryBuilder('item')
-      .setLock('pessimistic_write')
-      .where('item.product_variant_id = :productVariantId', {
-        productVariantId,
-      })
-      .andWhere('item.status = :status', { status: InventoryStatus.AVAILABLE })
-      .orderBy('item.createdAt', 'ASC')
-      .getOne();
-
+  async addPreviewImages(
+    id: string,
+    files: UploadedImageFile[],
+    adminAccountId: string,
+    ipAddress?: string,
+  ) {
+    const item = await this.inventoryRepository.findOne({ where: { id } });
     if (!item) {
+      throw this.notFound();
+    }
+    if (
+      item.status !== InventoryItemStatus.AVAILABLE &&
+      item.status !== InventoryItemStatus.VOID
+    ) {
+      throw new ConflictException({
+        success: false,
+        data: null,
+        message: 'Không thể thêm ảnh cho tài khoản đang giữ hoặc đã bán.',
+        errorCode: 'CONFLICT',
+      });
+    }
+    if (!this.imageStorageService) {
+      throw new Error('ImageStorageService is not configured');
+    }
+
+    const existing = item.previewImages ?? [];
+    if (existing.length + files.length > MAX_PREVIEW_IMAGES) {
       throw new BadRequestException({
         success: false,
         data: null,
-        message: 'Inventory is not available.',
-        errorCode: 'INVENTORY_NOT_AVAILABLE',
+        message: `Mỗi tài khoản chỉ lưu tối đa ${MAX_PREVIEW_IMAGES} ảnh.`,
+        errorCode: 'VALIDATION_ERROR',
       });
     }
 
-    item.status = InventoryStatus.RESERVED;
+    const uploadedUrls = await this.imageStorageService.uploadImages(
+      files,
+      `inventory-items/${item.id}`,
+    );
+    item.previewImages = [...new Set([...existing, ...uploadedUrls])];
+    const saved = await this.inventoryRepository.save(item);
+
+    await this.auditService.log({
+      adminAccountId,
+      action: 'INVENTORY_IMAGES_UPLOAD',
+      targetType: 'InventoryItem',
+      targetId: saved.id,
+      metadata: {
+        addedCount: uploadedUrls.length,
+        totalCount: saved.previewImages.length,
+      },
+      ipAddress,
+    });
+
+    return {
+      inventoryItemId: saved.id,
+      previewImages: saved.previewImages,
+    };
+  }
+
+  /**
+   * Khóa (FOR UPDATE, theo thứ tự id) các tài khoản khách đã chọn và kiểm tra
+   * điều kiện "đang bán": AVAILABLE, price > 0, Kho ACTIVE chưa xóa, không phải
+   * Kho buff-*. Thiếu bất kỳ tài khoản nào -> INVENTORY_NOT_AVAILABLE (không
+   * có nhánh chọn tài khoản khác). Trả về tài khoản kèm Kho, theo thứ tự id.
+   */
+  async lockSellableItems(
+    manager: EntityManager,
+    inventoryItemIds: string[],
+  ): Promise<InventoryItem[]> {
+    const ids = [...new Set(inventoryItemIds)].sort();
+    if (ids.length === 0) {
+      throw this.inventoryNotAvailable();
+    }
+
+    const locked: Array<{ id: string }> = await manager.query(
+      `SELECT i."id"
+         FROM "inventory_items" i
+         JOIN "products" p ON p."id" = i."product_id"
+        WHERE i."id" = ANY($1::uuid[])
+          AND i."status" = $2
+          AND i."price" > 0
+          AND cardinality(i."preview_images") >= 1
+          AND p."status" = $3
+          AND p."deleted_at" IS NULL
+          AND p."slug" NOT LIKE 'buff-%'
+        ORDER BY i."id"
+        FOR UPDATE OF i`,
+      [ids, InventoryItemStatus.AVAILABLE, ProductStatus.ACTIVE],
+    );
+    if (locked.length !== ids.length) {
+      throw this.inventoryNotAvailable();
+    }
+
+    const items = await manager.find(InventoryItem, {
+      where: { id: In(ids) },
+      relations: { product: true },
+      order: { id: 'ASC' },
+    });
+    if (items.length !== ids.length) {
+      throw this.inventoryNotAvailable();
+    }
+    return items;
+  }
+
+  /**
+   * Gán tài khoản đã khóa (lockSellableItems) cho dòng đơn. Ví/Partner -> SOLD
+   * (+ soldAt); QR -> RESERVED (+ reservedUntil, mặc định 10 phút).
+   */
+  async assignToOrderItem(
+    manager: EntityManager,
+    item: InventoryItem,
+    orderItemId: string,
+    status: InventoryItemStatus.RESERVED | InventoryItemStatus.SOLD,
+    reservedUntil?: Date,
+  ): Promise<InventoryItem> {
     item.orderItemId = orderItemId;
-    item.reservedUntil = new Date(Date.now() + 10 * 60 * 1000);
+    item.status = status;
+    if (status === InventoryItemStatus.SOLD) {
+      item.soldAt = new Date();
+      item.reservedUntil = null;
+    } else {
+      item.reservedUntil =
+        reservedUntil || new Date(Date.now() + 10 * 60 * 1000);
+    }
     return manager.save(InventoryItem, item);
+  }
+
+  private inventoryNotAvailable() {
+    return new BadRequestException({
+      success: false,
+      data: null,
+      message: 'Inventory is not available.',
+      errorCode: 'INVENTORY_NOT_AVAILABLE',
+    });
   }
 
   async sellReserved(
@@ -176,7 +358,7 @@ export class InventoryService {
     });
     if (
       !item ||
-      item.status !== InventoryStatus.RESERVED ||
+      item.status !== InventoryItemStatus.RESERVED ||
       item.orderItemId !== orderItemId
     ) {
       throw new BadRequestException({
@@ -187,25 +369,74 @@ export class InventoryService {
       });
     }
 
-    item.status = InventoryStatus.SOLD;
+    item.status = InventoryItemStatus.SOLD;
     item.soldAt = new Date();
     item.reservedUntil = null;
     return manager.save(InventoryItem, item);
   }
 
-  decryptDeliveryPayload(item: InventoryItem): unknown {
-    return this.cryptoService.decryptJson(item.encryptedPayload);
+  /**
+   * Trả mọi đơn vị RESERVED gắn với các dòng đơn về AVAILABLE. Khóa theo id
+   * tăng dần (cùng thứ tự với luồng thanh toán). Lỗi được ném ra để caller
+   * rollback; trả về số đơn vị đã giải phóng.
+   */
+  async releaseReservedForOrderItems(
+    manager: EntityManager,
+    orderItemIds: string[],
+  ): Promise<number> {
+    if (orderItemIds.length === 0) {
+      return 0;
+    }
+    const units = await manager.find(InventoryItem, {
+      where: { orderItemId: In(orderItemIds) },
+      order: { id: 'ASC' },
+      lock: { mode: 'pessimistic_write' },
+    });
+    const reserved = units.filter(
+      (unit) => unit.status === InventoryItemStatus.RESERVED,
+    );
+    if (reserved.length > 0) {
+      await manager.update(
+        InventoryItem,
+        { id: In(reserved.map((unit) => unit.id)) },
+        {
+          status: InventoryItemStatus.AVAILABLE,
+          orderItemId: null,
+          reservedUntil: null,
+        },
+      );
+    }
+    return reserved.length;
   }
 
-  private assertTransition(from: InventoryStatus, to: InventoryStatus) {
-    const allowed: Record<InventoryStatus, InventoryStatus[]> = {
-      [InventoryStatus.AVAILABLE]: [
-        InventoryStatus.RESERVED,
-        InventoryStatus.VOID,
+  decryptDeliveryPayload(item: InventoryItem): unknown;
+  decryptDeliveryPayload(itemId: string): Promise<unknown>;
+  decryptDeliveryPayload(itemOrId: InventoryItem | string): unknown {
+    if (typeof itemOrId === 'string') {
+      return this.inventoryRepository
+        .findOne({ where: { id: itemOrId } })
+        .then((item) => {
+          if (!item) {
+            throw new NotFoundException(`Inventory item ${itemOrId} not found`);
+          }
+          return this.cryptoService.decryptJson(item.encryptedPayload);
+        });
+    }
+    return this.cryptoService.decryptJson(itemOrId.encryptedPayload);
+  }
+
+  private assertTransition(from: InventoryItemStatus, to: InventoryItemStatus) {
+    const allowed: Record<InventoryItemStatus, InventoryItemStatus[]> = {
+      [InventoryItemStatus.AVAILABLE]: [
+        InventoryItemStatus.RESERVED,
+        InventoryItemStatus.VOID,
       ],
-      [InventoryStatus.RESERVED]: [InventoryStatus.SOLD, InventoryStatus.VOID],
-      [InventoryStatus.SOLD]: [],
-      [InventoryStatus.VOID]: [],
+      [InventoryItemStatus.RESERVED]: [
+        InventoryItemStatus.SOLD,
+        InventoryItemStatus.VOID,
+      ],
+      [InventoryItemStatus.SOLD]: [],
+      [InventoryItemStatus.VOID]: [],
     };
     if (!allowed[from].includes(to)) {
       throw new BadRequestException({
@@ -227,17 +458,6 @@ export class InventoryService {
   }
 
   private toAdminResponse(item: InventoryItem) {
-    return {
-      id: item.id,
-      productVariantId: item.productVariantId,
-      orderItemId: item.orderItemId,
-      status: item.status,
-      reservedUntil: item.reservedUntil,
-      soldAt: item.soldAt,
-      metadata: item.metadata || null,
-      encryptionKeyVersion: item.encryptionKeyVersion,
-      createdAt: item.createdAt,
-      updatedAt: item.updatedAt,
-    };
+    return toInventoryAdminResponse(item);
   }
 }

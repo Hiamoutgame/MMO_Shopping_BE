@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { SupportCodeRequest } from '../automation/entities/support-code-request.entity';
+import { CryptoService } from '../../common/crypto/crypto.service';
+import { ImageStorageService } from '../../common/services/image-storage.service';
 import { Order } from '../commerce/entities/order.entity';
 import { InventoryItem } from '../inventory/entities/inventory-item.entity';
 import { Account } from '../identity/entities/account.entity';
@@ -14,6 +15,7 @@ import { SystemSetting } from './entities/system-setting.entity';
 import { AuditService } from './services/audit.service';
 import { IdempotencyService } from './services/idempotency.service';
 import { OutboxService } from './services/outbox.service';
+import { SettingsService } from './services/settings.service';
 import { SystemQueryService } from './services/system-query.service';
 
 @Module({
@@ -28,7 +30,6 @@ import { SystemQueryService } from './services/system-query.service';
       Account,
       InventoryItem,
       ProductView,
-      SupportCodeRequest,
     ]),
     // Cung cấp JwtService (qua JwtModule) và repo AuthSession (qua TypeOrmModule)
     // cho JwtAuthGuard dùng trong AdminSystemController.
@@ -39,8 +40,18 @@ import { SystemQueryService } from './services/system-query.service';
     AuditService,
     IdempotencyService,
     OutboxService,
+    SettingsService,
     SystemQueryService,
+    CryptoService,
+    ImageStorageService,
   ],
-  exports: [TypeOrmModule, AuditService, IdempotencyService, OutboxService],
+  exports: [
+    TypeOrmModule,
+    AuditService,
+    IdempotencyService,
+    OutboxService,
+    SettingsService,
+    ImageStorageService,
+  ],
 })
 export class SystemModule {}

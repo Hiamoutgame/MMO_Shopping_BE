@@ -14,6 +14,7 @@ import type { Request } from 'express';
 import type { ActiveUserData } from '../../../common/decorators/current-user.decorator';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
+import { SWAGGER_TAGS } from '../../../common/swagger/swagger-tags';
 import { createApiResponse } from '../../../common/utils/api-response';
 import { LoginDto } from '../dto/login.dto';
 import { LogoutDto } from '../dto/logout.dto';
@@ -21,8 +22,8 @@ import { RefreshDto } from '../dto/refresh.dto';
 import { RegisterDto } from '../dto/register.dto';
 import { AuthService } from '../services/auth.service';
 
-@ApiTags('auth')
-@Controller('api/v1/auth')
+@ApiTags(SWAGGER_TAGS.AUTH)
+@Controller('v1/auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
@@ -66,8 +67,18 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Đăng xuất session hiện tại' })
-  async logout(@Body() dto: LogoutDto, @CurrentUser() user: ActiveUserData) {
-    const result = await this.authService.logout(dto, user?.sessionId);
+  async logout(
+    @Body() dto: LogoutDto,
+    @CurrentUser() user: ActiveUserData,
+    @Ip() ip: string,
+    @Req() req: Request,
+  ) {
+    const userAgent = req.headers['user-agent'];
+    const result = await this.authService.logout(dto, user?.sessionId, {
+      accountId: user?.subject,
+      ip,
+      userAgent,
+    });
     return createApiResponse(result);
   }
 

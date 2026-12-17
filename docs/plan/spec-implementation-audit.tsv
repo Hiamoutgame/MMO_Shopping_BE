@@ -1,0 +1,8 @@
+ts	phase	decision	why	evidence	result
+2026-12-09T15:20:06Z	start	Bắt đầu kiểm kê working tree hiện hành	Backend có các thay đổi đang làm dở và chưa commit	docs/plan/spec-implementation-roadmap.md	8 nhóm spec và Direct Payment
+2026-12-09T15:20:06Z	inventory	Đối chiếu backend, frontend và test hiện có	Checkbox và báo cáo cũ có thể lệch source	docs/plan/spec-implementation-roadmap.md#1-danh-sách-use-case-và-phần-còn-thiếu	Có bằng chứng ở mức source, chưa nghiệm thu toàn spec
+2026-12-09T15:20:06Z	ordering	Đặt nền DB/quyền và checkout ví trước B2B	007 cần cùng kho, ví và quy tắc idempotency	docs/plan/spec-implementation-roadmap.md#2-task-theo-thứ-tự-triển-khai	10 session có đầu ra
+2026-12-09T15:20:06Z	gaps	Tách Direct Payment và Buff/tool thành các phần việc riêng	Webhook, worker và hệ thống ngoài có điểm lỗi và dữ liệu riêng	src/modules/finance/services/direct-payment-handler.service.ts, src/modules/automation/services/automation.service.ts	Email giao hàng còn stub, outbox thiếu consumer theo tìm kiếm source
+2026-12-09T15:20:06Z	baseline	Chạy typecheck BE và Jest ngoài integration	Xác minh baseline cục bộ mà không reset DB	docs/plan/spec-implementation-roadmap.md#baseline-đã-chạy-trong-đợt-kiểm-kê	Typecheck pass, 41 suite và 225 test pass
+2026-12-09T15:20:06Z	baseline	Chạy checker toàn bộ specs	Ghi rõ lỗi có sẵn trước triển khai tiếp	scripts/check-specs-links.mjs	4 lỗi liên kết 004/006
+2026-12-09T15:22:55Z	review	Bổ sung blocker guard mất đường guest, giới hạn OTP/polling và ca cô lập cashback	Review độc lập thấy phiên bản đầu thiếu assert và blocker HTTP	src/modules/commerce/controllers/commerce.controller.ts, docs/plan/spec-implementation-roadmap.md#5-luồng-test-nghiệm-thu	Đã cập nhật session 3/4 và flow F3/F4

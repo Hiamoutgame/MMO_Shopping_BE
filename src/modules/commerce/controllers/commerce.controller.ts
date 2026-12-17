@@ -15,9 +15,15 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../../../common/guards/optional-jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
+import { SWAGGER_TAGS } from '../../../common/swagger/swagger-tags';
 import { createApiResponse } from '../../../common/utils/api-response';
-import { CheckoutDto, ValidateVoucherDto } from '../dto/checkout.dto';
+import {
+  CheckoutDto,
+  CheckoutDirectDto,
+  ValidateVoucherDto,
+} from '../dto/checkout.dto';
 import {
   QueryOrdersDto,
   RefundOrderDto,
@@ -26,8 +32,8 @@ import {
 import { CreateVoucherDto, UpdateVoucherDto } from '../dto/voucher.dto';
 import { CommerceService } from '../services/commerce.service';
 
-@ApiTags('commerce')
-@Controller('api/v1')
+@ApiTags(SWAGGER_TAGS.COMMERCE)
+@Controller('v1')
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
 export class CommerceController {
@@ -56,6 +62,19 @@ export class CommerceController {
     );
   }
 
+  @Post('checkout/direct')
+  @UseGuards(OptionalJwtAuthGuard, RolesGuard)
+  @ApiOperation({ summary: 'Checkout direct payment (guest or logged-in)' })
+  async checkoutDirect(
+    @CurrentUser('subject') accountId: string | null,
+    @Body() dto: CheckoutDirectDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    return createApiResponse(
+      await this.commerceService.checkoutDirect(accountId, dto, idempotencyKey),
+    );
+  }
+
   @Get('orders')
   @ApiOperation({ summary: 'List current account orders' })
   async listOrders(
@@ -77,10 +96,27 @@ export class CommerceController {
       await this.commerceService.getOrder(accountId, id),
     );
   }
+
+  @Get('orders/:orderId/payment-status')
+  @UseGuards(OptionalJwtAuthGuard)
+  @ApiOperation({ summary: 'Get payment status (by owner or payment code)' })
+  async getPaymentStatus(
+    @Param('orderId') orderId: string,
+    @CurrentUser('subject') accountId: string | null,
+    @Query('paymentCode') paymentCode?: string,
+  ) {
+    return createApiResponse(
+      await this.commerceService.getPaymentStatus(
+        orderId,
+        accountId,
+        paymentCode,
+      ),
+    );
+  }
 }
 
-@ApiTags('admin')
-@Controller('api/v1/admin')
+@ApiTags(SWAGGER_TAGS.ADMIN_COMMERCE)
+@Controller('v1/admin')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('ADMIN')
 @ApiBearerAuth()
@@ -118,7 +154,9 @@ export class AdminCommerceController {
   }
 
   @Post('orders/:id/refund')
-  @ApiOperation({ summary: 'Admin refund order' })
+  @ApiOperation({
+    summary: 'Admin record a refund already sent by bank transfer',
+  })
   async refundOrder(
     @Param('id') id: string,
     @Body() dto: RefundOrderDto,

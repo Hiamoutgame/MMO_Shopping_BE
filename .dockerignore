@@ -1,0 +1,44 @@
+# ---- version control / CI ---------------------------------------------------
+.git
+.github
+.gitignore
+
+# ---- dependencies & build artifacts ----------------------------------------
+node_modules
+dist
+build
+coverage
+*.tsbuildinfo
+uploads
+
+# ---- environment files & secrets (never bake these into an image) ----------
+.env
+.env.*
+
+# ---- tests, e2e tooling & reports ------------------------------------------
+tests
+test-results
+playwright-report*
+blob-report
+playwright*.config.ts
+src/**/*.spec.ts
+
+# ---- docs, specs & agent/editor folders -------------------------------------
+*.md
+docs
+specs
+deploy
+.specify
+.claude
+.agents
+.cursor
+.memory
+.vscode
+.idea
+Dockerfile*
+docker-compose*.yml
+.dockerignore
+
+# ---- logs -------------------------------------------------------------------
+*.log
+npm-debug.log*

@@ -2,7 +2,7 @@ import { subtractMoney } from '../../common/utils/money';
 
 /**
  * Điền đủ mọi enum status với giá trị 0 nếu chưa có dữ liệu.
- * Pure — dùng cho breakdown theo status của order/inventory/support-code.
+ * Pure — dùng cho breakdown theo status của order/inventory.
  */
 export function zeroFill(
   values: readonly string[],

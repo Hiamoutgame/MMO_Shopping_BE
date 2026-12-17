@@ -1,0 +1,61 @@
+# MMO Shopping backend: app + Redis. DB is Neon, images go to Cloudinary.
+# Local:  docker compose up -d --build
+# VPS:    docker compose pull && docker compose up -d   (IMAGE/TAG set in .env)
+# Guide:  docs/deploy/docker-vps.md
+#
+# Every host/port below comes from .env. The 127.0.0.1 defaults are loopback
+# ("this machine", same on every host), so the ports are not reachable from the
+# Internet and nginx on the same VPS proxies to them. Set APP_BIND_IP=0.0.0.0
+# only if something on another machine must reach the app directly.
+
+services:
+  app:
+    image: ${IMAGE:-mmo-shopping-be}:${TAG:-local}
+    build: .
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: ${PORT:-4000}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    ports:
+      - "${APP_BIND_IP:-127.0.0.1}:${APP_PORT:-4000}:${PORT:-4000}"
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  redis:
+    image: redis:7-alpine
+    command:
+      - redis-server
+      - --requirepass
+      - ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - ${REDIS_MAXMEMORY:-128mb}
+      - --maxmemory-policy
+      - noeviction
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    # Lets `npm run redis:up` + `npm run start:dev` use it outside Docker.
+    ports:
+      - "${REDIS_BIND_IP:-127.0.0.1}:${REDIS_HOST_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  redis-data:

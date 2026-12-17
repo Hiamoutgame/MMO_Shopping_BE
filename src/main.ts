@@ -1,66 +1,107 @@
-import { ValidationPipe } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { ValidationPipe } from '@nestjs/common';
+import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
+import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module';
-import { ApiExceptionFilter } from './common/filters/api-exception.filter';
-
-interface SwaggerConfig {
-  enabled: boolean;
-  path: string;
-  title: string;
-  description: string;
-  version: string;
-}
+import { resolveCorsOrigin } from './common/utils/cors-origin';
+import { getLocalUploadsRoot } from './common/services/image-storage.service';
+import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
+import { SWAGGER_TAG_DEFINITIONS } from './common/swagger/swagger-tags';
+import {
+  ApiEnvelopeBaseDto,
+  ApiErrorResponseDto,
+  PaginatedMetaDto,
+} from './common/swagger/api-envelope.decorator';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { rawBody: true });
-  const configService = app.get(ConfigService);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
+  // Sau Nginx: tin X-Forwarded-For để audit log ghi IP thật của client.
+  if (process.env.TRUST_PROXY) {
+    app.set(
+      'trust proxy',
+      process.env.TRUST_PROXY === 'true' ? true : process.env.TRUST_PROXY,
+    );
+  }
+
+  // Global prefix
+  app.setGlobalPrefix('api');
+
+  app.useStaticAssets(getLocalUploadsRoot(), { prefix: '/api/uploads/' });
+
+  app.disable('x-powered-by');
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
+
+  app.enableCors({ origin: resolveCorsOrigin(process.env) });
+
+  // Global validation pipe
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
-      transform: true,
       forbidNonWhitelisted: true,
+      transform: true,
+      transformOptions: {
+        enableImplicitConversion: true,
+      },
     }),
   );
-  app.useGlobalFilters(app.get(ApiExceptionFilter));
 
-  const swaggerConfig = configService.getOrThrow<SwaggerConfig>('app.swagger');
-  if (swaggerConfig.enabled) {
-    const config = new DocumentBuilder()
-      .setTitle(swaggerConfig.title)
-      .setDescription(swaggerConfig.description)
-      .setVersion(swaggerConfig.version)
+  // Global exception filter
+  app.useGlobalFilters(new AllExceptionsFilter());
+
+  // Global logging interceptor
+  app.useGlobalInterceptors(new LoggingInterceptor());
+
+  // Swagger documentation
+  if (process.env.SWAGGER_ENABLED === 'true') {
+    const builder = new DocumentBuilder()
+      .setTitle(process.env.SWAGGER_TITLE || 'MMO Shopping API')
+      .setDescription(
+        process.env.SWAGGER_DESCRIPTION ||
+          'MMO Shopping Backend API (TikTok Accounts & Buff Tuong Tac)',
+      )
+      .setVersion(process.env.SWAGGER_VERSION || '1.0.0')
       .addBearerAuth()
-      .addTag('auth')
-      .addTag('catalog')
-      .addTag('shopping')
-      .addTag('commerce')
-      .addTag('finance')
-      .addTag('automation')
-      .addTag('support')
-      .addTag('cashback')
-      .addTag('admin')
-      .build();
+      .addApiKey(
+        { type: 'apiKey', name: 'X-API-Key', in: 'header' },
+        'partner-api-key',
+      );
 
-    const documentFactory = () => SwaggerModule.createDocument(app, config);
-    SwaggerModule.setup(swaggerConfig.path, app, documentFactory, {
+    for (const tag of SWAGGER_TAG_DEFINITIONS) {
+      builder.addTag(tag.name, tag.description);
+    }
+
+    const config = builder.build();
+
+    const document = SwaggerModule.createDocument(app, config, {
+      extraModels: [ApiEnvelopeBaseDto, ApiErrorResponseDto, PaginatedMetaDto],
+    });
+    SwaggerModule.setup(process.env.SWAGGER_PATH || 'api/docs', app, document, {
       swaggerOptions: {
         persistAuthorization: true,
+        tagsSorter: 'alpha',
+        operationsSorter: 'alpha',
       },
     });
+
+    console.log(
+      `📚 Swagger documentation: http://localhost:${process.env.PORT || 3000}/${process.env.SWAGGER_PATH || 'api/docs'}`,
+    );
   }
 
-  const port = configService.get<number>('app.port') ?? 3000;
+  const port = process.env.PORT || 3000;
   await app.listen(port);
-  console.log(`Server is running on ${port}`);
-  if (swaggerConfig.enabled) {
-    console.log(`Swagger docs are available at /${swaggerConfig.path}`);
-  }
+
+  console.log(`🚀 Application is running on: http://localhost:${port}/api`);
+  console.log(`🌍 Environment: ${process.env.NODE_ENV || 'development'}`);
 }
 
-bootstrap().catch((error) => {
-  console.error('Error starting the server:', error);
-  process.exit(1);
-});
+void bootstrap();

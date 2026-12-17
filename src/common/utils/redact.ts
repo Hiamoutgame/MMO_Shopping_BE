@@ -9,6 +9,13 @@ const SENSITIVE_KEYS = [
   'secret',
   'signature',
   'credentials',
+  'apiKey',
+  'x-api-key',
+  'keyHash',
+  'plainKey',
+  'rawKey',
+  'botToken',
+  'smtp',
 ];
 
 export function redactSecrets(value: unknown): unknown {

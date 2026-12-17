@@ -197,13 +197,11 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
       { email, paymentMethod: PaymentMethod.SEPAY_DIRECT },
       randomUUID(),
     )) as {
-      data: {
-        orderId: string;
-        paymentCode: string;
-        totalAmount: string;
-      };
+      orderId: string;
+      paymentCode: string;
+      totalAmount: string;
     };
-    return { ...res.data, email };
+    return { ...res, email };
   }
 
   async function directCheckout(

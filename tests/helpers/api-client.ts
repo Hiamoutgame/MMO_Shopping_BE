@@ -75,7 +75,10 @@ export class ApiClient {
 /** Success envelope used by the documented API contract. */
 export function expectEnvelope(result: ApiResult, status: number | number[]) {
   const allowed = Array.isArray(status) ? status : [status];
-  expect(allowed, `unexpected status ${result.status}`).toContain(
+  expect(
+    allowed,
+    `unexpected status ${result.status}: ${JSON.stringify(result.body).slice(0, 500)}`,
+  ).toContain(
     result.status,
   );
   expect(result.body).toMatchObject({ success: true, errorCode: null });

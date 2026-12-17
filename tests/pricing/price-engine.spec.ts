@@ -332,7 +332,10 @@ test.describe('F. Price engine - input validation and access control', () => {
       accountId: randomId(),
       quantity: 1,
     });
-    expect.soft([400, 403, 404], 'unknown account').toContain(noAccount.status);
+    // accountId in the body is ignored: identity comes from the token, so the
+    // caller simply gets their own customer price.
+    expect.soft(noAccount.status, 'unknown account').toBe(201);
+    expect.soft(unwrap(noAccount.body).finalPrice).toBe('100000.0000');
   });
 
   test('BUG-009: quantity must be a positive integer', async ({

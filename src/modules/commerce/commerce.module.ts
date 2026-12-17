@@ -10,6 +10,7 @@ import { SystemModule } from '../system/system.module';
 import {
   AdminCommerceController,
   CommerceController,
+  CommerceDirectPaymentController,
 } from './controllers/commerce.controller';
 import { ProductReviewController } from './controllers/product-review.controller';
 import { OrderItem } from './entities/order-item.entity';
@@ -43,6 +44,7 @@ import { OrderDeliveryWorker } from './workers/order-delivery.worker';
   ],
   controllers: [
     CommerceController,
+    CommerceDirectPaymentController,
     AdminCommerceController,
     ProductReviewController,
   ],

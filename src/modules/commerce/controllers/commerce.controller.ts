@@ -62,19 +62,6 @@ export class CommerceController {
     );
   }
 
-  @Post('checkout/direct')
-  @UseGuards(OptionalJwtAuthGuard, RolesGuard)
-  @ApiOperation({ summary: 'Checkout direct payment (guest or logged-in)' })
-  async checkoutDirect(
-    @CurrentUser('subject') accountId: string | null,
-    @Body() dto: CheckoutDirectDto,
-    @Headers('idempotency-key') idempotencyKey?: string,
-  ) {
-    return createApiResponse(
-      await this.commerceService.checkoutDirect(accountId, dto, idempotencyKey),
-    );
-  }
-
   @Get('orders')
   @ApiOperation({ summary: 'List current account orders' })
   async listOrders(
@@ -94,6 +81,30 @@ export class CommerceController {
   ) {
     return createApiResponse(
       await this.commerceService.getOrder(accountId, id),
+    );
+  }
+}
+
+/**
+ * QR (SePay Direct) routes that guests may call too. They live outside
+ * CommerceController because its class-level JwtAuthGuard would reject a
+ * guest before OptionalJwtAuthGuard runs.
+ */
+@ApiTags(SWAGGER_TAGS.COMMERCE)
+@Controller('v1')
+export class CommerceDirectPaymentController {
+  constructor(private readonly commerceService: CommerceService) {}
+
+  @Post('checkout/direct')
+  @UseGuards(OptionalJwtAuthGuard, RolesGuard)
+  @ApiOperation({ summary: 'Checkout direct payment (guest or logged-in)' })
+  async checkoutDirect(
+    @CurrentUser('subject') accountId: string | null,
+    @Body() dto: CheckoutDirectDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    return createApiResponse(
+      await this.commerceService.checkoutDirect(accountId, dto, idempotencyKey),
     );
   }
 

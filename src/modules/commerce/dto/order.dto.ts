@@ -52,8 +52,11 @@ export class UpdateOrderStatusDto {
 }
 
 export class RefundOrderDto {
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ example: '50000.0000' })
   @IsOptional()
+  // Money is a decimal string; keep the raw JSON value so implicit conversion
+  // does not turn a number into a valid-looking string.
+  @Transform(({ obj }: { obj: Record<string, unknown> }) => obj.amount)
   @IsNumberString()
   amount?: string;
 

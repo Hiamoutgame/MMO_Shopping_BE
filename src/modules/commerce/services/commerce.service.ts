@@ -210,15 +210,19 @@ export class CommerceService {
         );
       }
 
-      await this.financeService.debit(manager, {
-        accountId,
-        amount: totalAmount,
-        currency: 'VND',
-        purpose: 'ORDER_PAYMENT',
-        idempotencyKey: `checkout:${order.id}`,
-        orderId: order.id,
-        description: `Order ${order.orderNumber}`,
-      });
+      // A 100% voucher leaves nothing to pay: the ledger only records real
+      // money movements (CHECK amount > 0), so a zero total writes no DEBIT.
+      if (money(totalAmount).gt(0)) {
+        await this.financeService.debit(manager, {
+          accountId,
+          amount: totalAmount,
+          currency: 'VND',
+          purpose: 'ORDER_PAYMENT',
+          idempotencyKey: `checkout:${order.id}`,
+          orderId: order.id,
+          description: `Order ${order.orderNumber}`,
+        });
+      }
       await this.shoppingService.removePurchasedItems(
         manager,
         accountId,
@@ -396,23 +400,21 @@ export class CommerceService {
       );
       const pollUrl = `/api/v1/orders/${order.id}/payment-status`;
 
+      // Controller wraps this in the API envelope: return the payload only.
       const response = {
-        success: true,
-        data: {
-          orderId: order.id,
-          orderNumber: order.orderNumber,
-          totalAmount,
-          currency: 'VND',
-          paymentCode,
-          expiresAt: expiresAt.toISOString(),
-          qrUrl: paymentInstructions.qrImageUrl,
-          pollUrl,
-          bankAccount: {
-            bankCode: paymentInstructions.bankCode,
-            accountNumber: paymentInstructions.accountNumber,
-            accountHolder: paymentInstructions.accountHolder,
-            transferContent: paymentInstructions.transferContent,
-          },
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        totalAmount,
+        currency: 'VND',
+        paymentCode,
+        expiresAt: expiresAt.toISOString(),
+        qrUrl: paymentInstructions.qrImageUrl,
+        pollUrl,
+        bankAccount: {
+          bankCode: paymentInstructions.bankCode,
+          accountNumber: paymentInstructions.accountNumber,
+          accountHolder: paymentInstructions.accountHolder,
+          transferContent: paymentInstructions.transferContent,
         },
       };
 
@@ -569,7 +571,9 @@ export class CommerceService {
     }
 
     return this.dataSource.transaction(async (manager) => {
-      const requestHash = this.idempotencyService.hash(dto);
+      // The order id is part of the request: reusing a key for another order
+      // is a conflict, not a replay of the first order's refund (BUG-013).
+      const requestHash = this.idempotencyService.hash({ orderId: id, ...dto });
       const idempotency = await this.idempotencyService.begin(
         manager,
         'refund',

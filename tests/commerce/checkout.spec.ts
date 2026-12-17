@@ -10,12 +10,13 @@ import {
   createSellableProduct,
   idempotencyKey,
   inventoryStatuses,
+  uniq,
   walletBalance,
 } from '../helpers/test-data';
 import {
   createDeposit,
   fundWallet,
-  sendPaymentCallback,
+  sendSepayWebhook,
 } from '../helpers/wallet';
 
 async function orderCount(accountId: string): Promise<number> {
@@ -537,7 +538,8 @@ test.describe('D. Money and wallet', () => {
       price: '100000',
       stock: 2,
     });
-    await fundWallet(anon, userA.api, '199999.9999');
+    // Deposits are whole VND (DEP-01): 199999 is 1đ short of 2 x 100000.
+    await fundWallet(anon, userA.api, '199999');
     await addAllToCart(userA.api, item.inventoryItemIds);
 
     const result = await checkout(userA.api);
@@ -549,7 +551,7 @@ test.describe('D. Money and wallet', () => {
     });
     const cart = await cartItems(userA.api);
     expect(cart).toHaveLength(2);
-    expect(await walletBalance(userA.api)).toBe('199999.9999');
+    expect(await walletBalance(userA.api)).toBe('199999.0000');
     const ledger = expectEnvelope(
       await userA.api.get('v1/wallet-transactions'),
       200,
@@ -628,7 +630,8 @@ test.describe('D. Money and wallet', () => {
       price: '0.1',
       stock: 1,
     });
-    await fundWallet(anon, userA.api, '100');
+    // Minimum deposit is 10000đ (DEP-01).
+    await fundWallet(anon, userA.api, '10000');
     await addAllToCart(userA.api, first.inventoryItemIds);
     await addAllToCart(userA.api, second.inventoryItemIds);
 
@@ -637,10 +640,10 @@ test.describe('D. Money and wallet', () => {
     expect(order.subtotal).toBe('2.2000');
     expect(order.totalAmount).toBe('2.2000');
     expect(order.items).toHaveLength(4);
-    expect(await walletBalance(userA.api)).toBe('97.8000');
+    expect(await walletBalance(userA.api)).toBe('9997.8000');
   });
 
-  test('deposit: callback credits once, replays are idempotent, bad signatures are rejected', async ({
+  test('deposit: SePay webhook credits once, redeliveries are idempotent, bad keys are rejected', async ({
     anon,
     userA,
   }) => {
@@ -648,80 +651,70 @@ test.describe('D. Money and wallet', () => {
     expect(payment.status).toBe('PENDING');
     expect(await walletBalance(userA.api)).toBe('0.0000');
 
-    const body = {
-      merchantReference: payment.merchantReference,
-      providerTransactionId: idempotencyKey('ptx'),
-      amount: payment.amount,
-      currency: 'VND',
-      status: 'SUCCEEDED',
+    const event = {
+      id: uniq('sepay'),
+      code: payment.paymentCode,
+      transferAmount: 50000,
     };
 
-    const forged = await sendPaymentCallback(anon, body, {
-      signature: 'deadbeef',
-    });
+    const forged = await sendSepayWebhook(anon, event, 'wrong-key');
     expect(forged.status).toBe(401);
-    const unsigned = await anon.post(
-      'v1/callbacks/payment-providers/BANK_TRANSFER',
-      body,
-    );
+    const unsigned = await anon.post('v1/payments/sepay/webhook', event);
     expect(unsigned.status).toBe(401);
-    const stale = await sendPaymentCallback(anon, body, {
-      timestamp: String(Date.now() - 60 * 60 * 1000),
-    });
-    expect(stale.status).toBe(401);
     expect(await walletBalance(userA.api)).toBe('0.0000');
 
-    const wrongAmount = await sendPaymentCallback(anon, {
-      ...body,
-      providerTransactionId: idempotencyKey('ptx'),
-      amount: '5000000',
-    });
-    expect(wrongAmount.status).toBe(409);
-    expect(await walletBalance(userA.api)).toBe('0.0000');
-
-    expectEnvelope(await sendPaymentCallback(anon, body), 201);
+    const first = await sendSepayWebhook(anon, event);
+    expect(first.status).toBe(200);
+    expect(first.body).toMatchObject({ status: 'PROCESSED', duplicate: false });
     expect(await walletBalance(userA.api)).toBe('50000.0000');
 
-    // Provider retry of the same transaction.
-    expectEnvelope(await sendPaymentCallback(anon, body), 201);
+    // SePay redelivers the same transaction id.
+    const replay = await sendSepayWebhook(anon, event);
+    expect(replay.body).toMatchObject({ status: 'PROCESSED', duplicate: true });
     expect(await walletBalance(userA.api)).toBe('50000.0000');
 
-    // A second provider transaction id for the same deposit must not credit again.
-    await sendPaymentCallback(anon, {
-      ...body,
-      providerTransactionId: idempotencyKey('ptx'),
-    });
+    // A second bank transfer with the same code is not auto-credited (DEP-07).
+    const second = await sendSepayWebhook(anon, { ...event, id: uniq('sepay') });
+    expect(second.body).toMatchObject({ status: 'NEEDS_REVIEW' });
     expect(await walletBalance(userA.api)).toBe('50000.0000');
   });
 
-  test('BUG-011: a late FAILED callback must not flip an already credited deposit', async ({
+  test('deposit: the amount actually received is credited, not the requested one (DEP-05)', async ({
+    anon,
+    userA,
+  }) => {
+    const payment = await createDeposit(userA.api, '50000');
+    const result = await sendSepayWebhook(anon, {
+      id: uniq('sepay'),
+      code: payment.paymentCode,
+      transferAmount: 60000,
+    });
+    expect(result.body).toMatchObject({ status: 'PROCESSED' });
+    expect(await walletBalance(userA.api)).toBe('60000.0000');
+  });
+
+  test('BUG-011: a later outgoing transfer with the same code must not flip an already credited deposit', async ({
     anon,
     userA,
   }) => {
     const payment = await createDeposit(userA.api, '70000');
-    const base = {
-      merchantReference: payment.merchantReference,
-      amount: payment.amount,
-      currency: 'VND',
-    };
-    expectEnvelope(
-      await sendPaymentCallback(anon, {
-        ...base,
-        providerTransactionId: idempotencyKey('ptx'),
-        status: 'SUCCEEDED',
-      }),
-      201,
-    );
+    const credited = await sendSepayWebhook(anon, {
+      id: uniq('sepay'),
+      code: payment.paymentCode,
+      transferAmount: 70000,
+    });
+    expect(credited.body).toMatchObject({ status: 'PROCESSED' });
     expect(await walletBalance(userA.api)).toBe('70000.0000');
 
-    const late = await sendPaymentCallback(anon, {
-      ...base,
-      providerTransactionId: idempotencyKey('ptx'),
-      status: 'FAILED',
+    const outgoing = await sendSepayWebhook(anon, {
+      id: uniq('sepay'),
+      code: payment.paymentCode,
+      transferAmount: 70000,
+      transferType: 'out',
     });
-    expect.soft([400, 409], 'late callback is rejected').toContain(late.status);
+    expect(outgoing.status).toBe(200);
+    expect(outgoing.body.status).not.toBe('PROCESSED');
 
-    // Money was credited, so the payment must still read SUCCEEDED.
     const [row] = await dbQuery<{ status: string }>(
       'SELECT status FROM payment_transactions WHERE id = $1',
       [payment.id],

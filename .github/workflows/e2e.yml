@@ -28,6 +28,15 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
       CI: 'true'
       NODE_ENV: test
@@ -47,8 +56,32 @@ jobs:
       INVENTORY_ENCRYPTION_KEY: ci-only-inventory-key
       PAYMENT_CALLBACK_SECRET: ci-only-payment-secret
       INTEGRATION_ENCRYPTION_KEY: ci-only-integration-key
-      HOANPHI_API_BASE_URL: https://hoanphi247.vn/api/v1/openapi
-      HOANPHI_TIMEOUT_MS: '10000'
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: '6379'
+      REDIS_PASSWORD: ''
+      REDIS_DB: '0'
+      # Same sandbox as scripts/staging/env.mjs: the webhook key lets tests fund
+      # wallets through the real SePay handler; provider URLs point at an
+      # unroutable port so nothing leaves the runner.
+      SEPAY_WEBHOOK_API_KEY: ci-only-sepay-webhook-key
+      SEPAY_API_TOKEN: ''
+      SEPAY_API_BASE_URL: http://127.0.0.1:9
+      SEPAY_QR_BASE_URL: https://qr.sepay.vn/img
+      SEPAY_BANK_CODE: TESTBANK
+      SEPAY_ACCOUNT_NUMBER: '0000000000'
+      SEPAY_ACCOUNT_HOLDER: CI TEST
+      SEPAY_PAYMENT_PREFIX: CI
+      SEPAY_AUTO_SYNC_INTERVAL_MS: '0'
+      DEPOSIT_MIN_AMOUNT: '10000'
+      DEPOSIT_MAX_AMOUNT: '100000000'
+      DEPOSIT_EXPIRES_MINUTES: '30'
+      DEPOSIT_MAX_PENDING: '10'
+      DIRECT_PAYMENT_ENABLED: 'true'
+      DIRECT_PAYMENT_TIMEOUT_MINUTES: '15'
+      HOANPHI_API_BASE_URL: http://127.0.0.1:9
+      HOANPHI_TIMEOUT_MS: '5000'
+      TANG_TUONG_TAC_API_URL: http://127.0.0.1:9
+      TANG_TUONG_TAC_API_KEY: ''
       SWAGGER_ENABLED: 'true'
       SWAGGER_PATH: api/docs
       SWAGGER_TITLE: MMO Shopping API

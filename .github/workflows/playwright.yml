@@ -1,10 +1,11 @@
 name: Playwright Tests
 
+# Every push is already checked by the local pre-push hook (.githooks/pre-push).
+# Here e2e guards what reaches main: PRs into main, and cd.yml before deploy.
 on:
-  push:
-    branches: [main, master]
   pull_request:
     branches: [main, master]
+  workflow_dispatch:
 
 permissions:
   contents: read

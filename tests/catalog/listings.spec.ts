@@ -170,9 +170,11 @@ test.describe('Public listings grid', () => {
     }
 
     // Uploading a preview image makes the draft account appear on the public grid.
-    const png1x1 = Buffer.from([
-      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
-    ]);
+    // A complete, decodable 1x1 PNG: Cloudinary rejects a bare signature.
+    const png1x1 = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      'base64',
+    );
     const uploadRes = await admin.api.post(
       `v1/admin/inventory-items/${noImage.ids[0]}/images`,
       undefined,

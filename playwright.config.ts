@@ -24,7 +24,6 @@ export default defineConfig({
     trace: 'off',
     extraHTTPHeaders: {
       Accept: 'application/json',
-      'Content-Type': 'application/json',
     },
   },
   projects: [

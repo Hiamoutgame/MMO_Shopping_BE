@@ -258,7 +258,9 @@ test.describe('D. Refunds', () => {
     const reopen = await admin.api.patch(`v1/admin/orders/${order.id}/status`, {
       status: 'COMPLETED',
     });
-    expect.soft(reopen.status, 'REFUNDED -> COMPLETED').toBe(400);
+    // Contract PATCH_admin_orders_id_status.md: a disallowed transition is a CONFLICT.
+    expect.soft(reopen.status, 'REFUNDED -> COMPLETED').toBe(409);
+    expect.soft(reopen.body.errorCode).toBe('ORDER_STATUS_TRANSITION_NOT_ALLOWED');
 
     const [row] = await dbQuery<{ status: string; payment_status: string }>(
       'SELECT status, payment_status FROM orders WHERE id = $1',
@@ -276,9 +278,10 @@ test.describe('D. Refunds', () => {
     const result = await admin.api.patch(`v1/admin/orders/${order.id}/status`, {
       status: 'REFUNDED',
     });
+    // Refund statuses only come from the /refund workflow (BIZ-16): CONFLICT.
     expect
       .soft(result.status, 'COMPLETED -> REFUNDED via status API')
-      .toBe(400);
+      .toBe(409);
 
     const [row] = await dbQuery<{
       status: string;

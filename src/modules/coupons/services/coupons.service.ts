@@ -10,6 +10,7 @@ import { Repository, DataSource } from 'typeorm';
 import { CouponUsage } from '../entities/coupon-usage.entity';
 import { CouponProduct } from '../entities/coupon-product.entity';
 import { Voucher } from '../../commerce/entities/voucher.entity';
+import { VoucherRedemption } from '../../commerce/entities/voucher-redemption.entity';
 import { Account } from '../../identity/entities/account.entity';
 import { Order } from '../../commerce/entities/order.entity';
 import Decimal from 'decimal.js';
@@ -39,6 +40,8 @@ export class CouponsService {
     private couponProductRepo: Repository<CouponProduct>,
     @InjectRepository(Voucher)
     private voucherRepo: Repository<Voucher>,
+    @InjectRepository(VoucherRedemption)
+    private redemptionRepo: Repository<VoucherRedemption>,
     @InjectRepository(Account)
     private accountRepo: Repository<Account>,
     @InjectRepository(Order)
@@ -85,12 +88,14 @@ export class CouponsService {
       return { valid: false, reason: 'Coupon has expired' };
     }
 
-    if (voucher.usageLimit && voucher.usedCount >= voucher.usageLimit) {
+    // usageLimit is NOT NULL; 0 means no uses left, as in checkout.
+    if (voucher.usedCount >= voucher.usageLimit) {
       return { valid: false, reason: 'Coupon usage limit reached' };
     }
 
     if (voucher.perAccountLimit) {
-      const userUsageCount = await this.usageRepo.count({
+      // Same source as checkout (CommerceService.applyVoucher): redemptions.
+      const userUsageCount = await this.redemptionRepo.count({
         where: {
           voucherId: voucher.id,
           accountId,
@@ -159,7 +164,7 @@ export class CouponsService {
         );
       }
 
-      if (voucher.usageLimit && voucher.usedCount >= voucher.usageLimit) {
+      if (voucher.usedCount >= voucher.usageLimit) {
         throw new BadRequestException('Voucher usage limit reached');
       }
 

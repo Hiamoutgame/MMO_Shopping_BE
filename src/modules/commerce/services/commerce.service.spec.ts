@@ -782,9 +782,9 @@ describe('CommerceService - Direct Payment', () => {
           email: 'a@b.c',
         },
         'key-2',
-      )) as { data: { totalAmount: string; expiresAt: string } };
+      )) as { totalAmount: string; expiresAt: string };
 
-      expect(res.data.totalAmount).toBe('90000.0000');
+      expect(res.totalAmount).toBe('90000.0000');
       expect(mockInventoryService.lockSellableItems).toHaveBeenCalledWith(
         mockEntityManager,
         ['acc-B'],
@@ -793,7 +793,7 @@ describe('CommerceService - Direct Payment', () => {
         .calls[0] as unknown[];
       expect((call[1] as { id: string }).id).toBe('acc-B');
       expect(call[3]).toBe('RESERVED');
-      expect((call[4] as Date).toISOString()).toBe(res.data.expiresAt);
+      expect((call[4] as Date).toISOString()).toBe(res.expiresAt);
     });
   });
 });

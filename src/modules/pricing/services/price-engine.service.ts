@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import Decimal from 'decimal.js';
@@ -32,6 +32,11 @@ export interface PriceCalculationResult {
   breakdown: PriceBreakdownItem[];
   priceFloor?: string;
   floorEnforced: boolean;
+}
+
+/** `part / whole` as a percentage; 0 when there is no price to discount. */
+function percentOf(part: Decimal, whole: Decimal): Decimal {
+  return whole.isZero() ? new Decimal(0) : part.div(whole).times(100);
 }
 
 @Injectable()
@@ -74,7 +79,12 @@ export class PriceEngineService {
     });
 
     if (!product) {
-      throw new Error('Product not found');
+      throw new NotFoundException({
+        success: false,
+        data: null,
+        message: 'Product not found.',
+        errorCode: 'NOT_FOUND',
+      });
     }
 
     // Step 2: Get Account and Role
@@ -84,7 +94,12 @@ export class PriceEngineService {
     });
 
     if (!account || !account.role) {
-      throw new Error('Account or role not found');
+      throw new NotFoundException({
+        success: false,
+        data: null,
+        message: 'Account not found.',
+        errorCode: 'NOT_FOUND',
+      });
     }
 
     // Administrative permission does not grant a separate customer price.
@@ -110,7 +125,7 @@ export class PriceEngineService {
     if (rolePriceTier) {
       const tierPrice = new Decimal(rolePriceTier.unitPrice);
       const discount = currentPrice.minus(tierPrice);
-      const discountPct = discount.div(currentPrice).times(100);
+      const discountPct = percentOf(discount, currentPrice);
 
       breakdown.push({
         step: `2. ${roleCode} Price`,
@@ -135,7 +150,7 @@ export class PriceEngineService {
       const tierPrice = new Decimal(quantityTier.unitPrice);
       if (tierPrice.lessThan(currentPrice)) {
         const discount = currentPrice.minus(tierPrice);
-        const discountPct = discount.div(currentPrice).times(100);
+        const discountPct = percentOf(discount, currentPrice);
 
         breakdown.push({
           step: '3. Quantity Discount',
@@ -182,7 +197,7 @@ export class PriceEngineService {
     // Calculate totals
     const basePrice = new Decimal(product.basePrice || 0);
     const totalDiscount = basePrice.minus(currentPrice);
-    const discountPercentage = totalDiscount.div(basePrice).times(100);
+    const discountPercentage = percentOf(totalDiscount, basePrice);
 
     return {
       basePrice: basePrice.toFixed(4),
@@ -246,9 +261,11 @@ export class PriceEngineService {
     } else if (coupon.discountType === DiscountType.FIXED_AMOUNT) {
       discount = new Decimal(coupon.discountValue || 0);
     }
+    // A coupon can take the price to zero, never below it.
+    discount = Decimal.min(discount, currentPrice);
 
     const newPrice = currentPrice.minus(discount);
-    const discountPct = discount.div(currentPrice).times(100);
+    const discountPct = percentOf(discount, currentPrice);
 
     breakdown.push({
       step: '7. Coupon Discount',
@@ -290,7 +307,8 @@ export class PriceEngineService {
 
     // Check usage limit (will be checked in checkout)
     // This is just a preliminary check
-    if (coupon.usageLimit && coupon.usedCount >= coupon.usageLimit) {
+    // usageLimit is NOT NULL; 0 means no uses left, exactly as checkout.
+    if (coupon.usedCount >= coupon.usageLimit) {
       return false;
     }
 

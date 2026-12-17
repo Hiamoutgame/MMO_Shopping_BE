@@ -239,6 +239,8 @@ export class ShoppingService {
     return (
       item.status === InventoryItemStatus.AVAILABLE &&
       Number(item.price) > 0 &&
+      Array.isArray(item.previewImages) &&
+      item.previewImages.length > 0 &&
       !!product &&
       product.status === ProductStatus.ACTIVE &&
       !product.deletedAt &&

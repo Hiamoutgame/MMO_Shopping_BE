@@ -148,7 +148,7 @@ export class CatalogService {
       .andWhere(
         `product.id IN (
           SELECT inv.product_id FROM inventory_items inv
-          WHERE inv.status = :invStatus AND inv.price > 0
+          WHERE inv.status = :invStatus AND inv.price > 0 AND cardinality(inv.preview_images) >= 1
             ${priceFilters.join(' ')}
         )`,
         { invStatus: 'AVAILABLE', ...priceParams },

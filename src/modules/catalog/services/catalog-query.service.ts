@@ -72,6 +72,7 @@ export class CatalogQueryService {
         status: InventoryItemStatus.AVAILABLE,
       })
       .andWhere('item.price > 0')
+      .andWhere('cardinality(item.preview_images) >= 1')
       .andWhere('product.status = :productStatus', {
         productStatus: ProductStatus.ACTIVE,
       })

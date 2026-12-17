@@ -12,9 +12,23 @@ import {
   Patch,
   Post,
   Query,
+  UploadedFiles,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { FileFieldsInterceptor } from '@nestjs/platform-express';
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
+import {
+  MAX_IMAGE_SIZE_BYTES,
+  MAX_INVENTORY_IMAGE_FILES,
+  type UploadedImageFile,
+} from '../../../common/services/image-storage.service';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
@@ -93,14 +107,66 @@ export class AdminInventoryController {
 
   @Get(':id')
   @ApiOperation({ summary: 'Admin get inventory item' })
-  async findOne(@Param('id') id: string) {
+  async findOne(@Param('id', ParseUUIDPipe) id: string) {
     return createApiResponse(await this.inventoryService.findOne(id));
+  }
+
+  @Post(':id/images')
+  @HttpCode(HttpStatus.CREATED)
+  @UseInterceptors(
+    FileFieldsInterceptor(
+      [
+        { name: 'files', maxCount: MAX_INVENTORY_IMAGE_FILES },
+        { name: 'files[]', maxCount: MAX_INVENTORY_IMAGE_FILES },
+      ],
+      {
+        limits: {
+          fileSize: MAX_IMAGE_SIZE_BYTES,
+          files: MAX_INVENTORY_IMAGE_FILES,
+        },
+      },
+    ),
+  )
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        files: {
+          type: 'array',
+          items: { type: 'string', format: 'binary' },
+        },
+      },
+    },
+  })
+  @ApiOperation({ summary: 'Admin upload preview images for inventory item' })
+  async uploadImages(
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFiles()
+    uploaded:
+      | { files?: UploadedImageFile[]; 'files[]'?: UploadedImageFile[] }
+      | undefined,
+    @CurrentUser('subject') adminAccountId: string,
+    @Ip() ipAddress: string,
+  ) {
+    const files = [
+      ...(uploaded?.files ?? []),
+      ...(uploaded?.['files[]'] ?? []),
+    ];
+    return createApiResponse(
+      await this.inventoryService.addPreviewImages(
+        id,
+        files,
+        adminAccountId,
+        ipAddress,
+      ),
+    );
   }
 
   @Patch(':id')
   @ApiOperation({ summary: 'Admin update inventory item' })
   async update(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateInventoryItemDto,
     @CurrentUser('subject') adminAccountId: string,
     @Ip() ipAddress: string,

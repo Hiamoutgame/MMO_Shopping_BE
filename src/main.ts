@@ -5,6 +5,7 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module';
 import { resolveCorsOrigin } from './common/utils/cors-origin';
+import { getLocalUploadsRoot } from './common/services/image-storage.service';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { SWAGGER_TAG_DEFINITIONS } from './common/swagger/swagger-tags';
@@ -27,6 +28,8 @@ async function bootstrap() {
 
   // Global prefix
   app.setGlobalPrefix('api');
+
+  app.useStaticAssets(getLocalUploadsRoot(), { prefix: '/api/uploads/' });
 
   app.disable('x-powered-by');
   app.use((_req: Request, res: Response, next: NextFunction) => {

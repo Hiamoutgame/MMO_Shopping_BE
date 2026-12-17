@@ -41,6 +41,9 @@ async function createItem(
       username: `k0a_${key.toLowerCase()}`,
       password: `staging-only-${key}`,
     },
+    previewImages: [
+      `https://cdn.example.com/k0a/account-${key.toLowerCase()}.webp`,
+    ],
     publicMetadata: { followerCount, videoCount: 40, niche },
     ...(costPrice === null ? {} : { costPrice }),
   });

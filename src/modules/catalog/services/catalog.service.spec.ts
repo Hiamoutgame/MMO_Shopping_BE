@@ -285,6 +285,7 @@ describe('CatalogService', () => {
         sql.includes('inventory_items'),
       ) as [string, Record<string, string>];
       expect(call[0]).toContain('inv.price > 0');
+      expect(call[0]).toContain('cardinality(inv.preview_images) >= 1');
       expect(call[0]).toContain('inv.price >= :minPrice');
       expect(call[0]).toContain('inv.price <= :maxPrice');
       expect(call[1]).toMatchObject({

@@ -111,6 +111,7 @@ describe('ShoppingService', () => {
       id: 'acc-1',
       status: InventoryItemStatus.AVAILABLE,
       price: '150000.0000',
+      previewImages: ['https://cdn.example.com/preview-1.webp'],
       product: {
         id: 'prod-1',
         slug: 'tiktok-us',
@@ -168,6 +169,7 @@ describe('ShoppingService', () => {
       ['not AVAILABLE', sellable({ status: InventoryItemStatus.SOLD })],
       ['RESERVED', sellable({ status: InventoryItemStatus.RESERVED })],
       ['price 0', sellable({ price: '0.0000' })],
+      ['no previewImages', sellable({ previewImages: [] })],
       [
         'product inactive',
         sellable({

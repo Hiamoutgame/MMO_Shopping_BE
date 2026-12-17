@@ -56,6 +56,9 @@ describe('ListingService', () => {
       status: 'AVAILABLE',
     });
     expect(qb.andWhere).toHaveBeenCalledWith('item.price > 0');
+    expect(qb.andWhere).toHaveBeenCalledWith(
+      'cardinality(item.preview_images) >= 1',
+    );
     expect(qb.andWhere).toHaveBeenCalledWith('product.deletedAt IS NULL');
     expect(qb.andWhere).toHaveBeenCalledWith(
       'product.slug NOT LIKE :buffPrefix',

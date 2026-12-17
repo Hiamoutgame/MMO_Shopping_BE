@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CryptoService } from '../../common/crypto/crypto.service';
+import { ImageStorageService } from '../../common/services/image-storage.service';
 import { Order } from '../commerce/entities/order.entity';
 import { InventoryItem } from '../inventory/entities/inventory-item.entity';
 import { Account } from '../identity/entities/account.entity';
@@ -42,6 +43,7 @@ import { SystemQueryService } from './services/system-query.service';
     SettingsService,
     SystemQueryService,
     CryptoService,
+    ImageStorageService,
   ],
   exports: [
     TypeOrmModule,
@@ -49,6 +51,7 @@ import { SystemQueryService } from './services/system-query.service';
     IdempotencyService,
     OutboxService,
     SettingsService,
+    ImageStorageService,
   ],
 })
 export class SystemModule {}

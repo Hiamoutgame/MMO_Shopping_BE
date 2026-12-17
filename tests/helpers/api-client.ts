@@ -7,6 +7,7 @@ export interface ApiResult<T = any> {
 
 export interface CallOptions {
   data?: unknown;
+  multipart?: Record<string, unknown>;
   headers?: Record<string, string>;
   params?: Record<string, string | number | boolean>;
 }
@@ -34,6 +35,7 @@ export class ApiClient {
     const response = await this.ctx.fetch(path.replace(/^\/+/, ''), {
       method,
       data: options.data as any,
+      multipart: options.multipart as any,
       params: options.params,
       headers: {
         ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),

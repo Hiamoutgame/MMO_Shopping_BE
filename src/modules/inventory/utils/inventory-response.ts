@@ -20,6 +20,7 @@ export function toInventoryAdminResponse(item: InventoryItem) {
     status: item.status,
     reservedUntil: item.reservedUntil,
     soldAt: item.soldAt,
+    previewImages: item.previewImages ?? [],
     publicMetadata: item.publicMetadata,
     metadata: item.metadata || null,
     costPrice: item.costPrice ?? null,

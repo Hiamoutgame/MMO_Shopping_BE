@@ -102,6 +102,7 @@ export class InventoryImportService {
           price: row.price as string,
           encryptedPayload: this.cryptoService.encryptJson(row.payload),
           encryptionKeyVersion: 1,
+          previewImages: [],
           publicMetadata: row.publicMetadata,
           metadata: null,
           costPrice: row.costPrice,

@@ -110,6 +110,10 @@ test.describe('Public listings grid', () => {
     const free = await createInventory(admin.api, product.id, 1, {
       price: '0',
     });
+    const noImage = await createInventory(admin.api, product.id, 1, {
+      price: '100000',
+      previewImages: [],
+    });
 
     // SOLD: wallet checkout.
     await fundWallet(anon, userA.api, '100000');
@@ -154,10 +158,42 @@ test.describe('Public listings grid', () => {
     );
     expect(ids(grid.items)).toEqual([visible]);
     expect(grid.total).toBe(1);
-    for (const hidden of [toReserve, toSell, toVoid, free.ids[0]]) {
+    for (const hidden of [
+      toReserve,
+      toSell,
+      toVoid,
+      free.ids[0],
+      noImage.ids[0],
+    ]) {
       expect(ids(grid.items)).not.toContain(hidden);
       expect((await anon.get(`v1/listings/${hidden}`)).status).toBe(404);
     }
+
+    // Uploading a preview image makes the draft account appear on the public grid.
+    const png1x1 = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+    ]);
+    const uploadRes = await admin.api.post(
+      `v1/admin/inventory-items/${noImage.ids[0]}/images`,
+      undefined,
+      {
+        multipart: {
+          files: {
+            name: 'profile.png',
+            mimeType: 'image/png',
+            buffer: png1x1,
+          },
+        },
+      },
+    );
+    const uploaded = expectEnvelope(uploadRes, 201);
+    expect(uploaded.inventoryItemId).toBe(noImage.ids[0]);
+    expect(uploaded.previewImages).toHaveLength(1);
+    const afterUpload = expectEnvelope(
+      await anon.get(`v1/listings/${noImage.ids[0]}`),
+      200,
+    );
+    expect(afterUpload.listing.previewImages).toEqual(uploaded.previewImages);
 
     // The Buff Kho exposes nothing, neither on the list nor by id.
     const buffGrid = expectEnvelope(

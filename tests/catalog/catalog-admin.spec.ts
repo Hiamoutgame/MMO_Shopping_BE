@@ -40,13 +40,14 @@ test.describe('C. Catalog - admin creates sellable products', () => {
     );
     expect(variantRoute.status).toBe(404);
 
-    // 2. inventory item with its own price
+    // 2. inventory item with its own price and preview image
     const payload = { code: uniq('secret') };
     const inventoryResult = await admin.api.post('v1/admin/inventory-items', {
       productId: product.id,
       price: '125000.5',
       costPrice: '60000',
       payload,
+      previewImages: ['https://cdn.example.com/preview-1.webp'],
       publicMetadata: PUBLIC_METADATA,
     });
     const inventory = expectEnvelope(inventoryResult, 201).inventoryItem;
@@ -55,6 +56,7 @@ test.describe('C. Catalog - admin creates sellable products', () => {
       price: '125000.5000',
       status: 'AVAILABLE',
       orderItemId: null,
+      previewImages: ['https://cdn.example.com/preview-1.webp'],
     });
     expect(inventory).not.toHaveProperty('productVariantId');
     expectNoSensitiveFields(inventoryResult.body);

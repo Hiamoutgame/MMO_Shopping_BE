@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { DataSource, Like, Not, Repository } from 'typeorm';
 import { CryptoService } from '../../../common/crypto/crypto.service';
+import { ImageStorageService } from '../../../common/services/image-storage.service';
 import { Product } from '../../catalog/entities/product.entity';
 import { CatalogQueryService } from '../../catalog/services/catalog-query.service';
 import { CostTier } from '../../purchase/entities/cost-tier.entity';
@@ -80,12 +81,16 @@ describe('Inventory module (T127-T130)', () => {
       const auditService = {
         log: jest.fn().mockResolvedValue(undefined),
       };
+      const imageStorageService = {
+        uploadImages: jest.fn(),
+      };
 
       const service = new InventoryService(
         repo as unknown as Repository<InventoryItem>,
         cryptoService as unknown as CryptoService,
         catalogQueryService as unknown as CatalogQueryService,
         auditService as unknown as AuditService,
+        imageStorageService as unknown as ImageStorageService,
       );
 
       return {
@@ -95,6 +100,7 @@ describe('Inventory module (T127-T130)', () => {
         cryptoService,
         catalogQueryService,
         auditService,
+        imageStorageService,
       };
     };
 
@@ -256,6 +262,57 @@ describe('Inventory module (T127-T130)', () => {
       }
       expect(catalogQueryService.getActiveTikTokProduct).not.toHaveBeenCalled();
       expect(repo.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('addPreviewImages appends uploaded URLs for AVAILABLE item and blocks SOLD/RESERVED with 409', async () => {
+      const { service, repo, auditService, imageStorageService } =
+        createInventoryService();
+      repo.findOne.mockResolvedValueOnce({
+        id: 'inv-1',
+        status: InventoryItemStatus.AVAILABLE,
+        previewImages: ['https://cdn/old.webp'],
+      });
+      imageStorageService.uploadImages.mockResolvedValueOnce([
+        'https://cdn/new-1.webp',
+        'https://cdn/new-2.webp',
+      ]);
+
+      const res = await service.addPreviewImages(
+        'inv-1',
+        [
+          {
+            originalname: 'a.webp',
+            size: 100,
+            buffer: Buffer.from('RIFF\x24\x00\x00\x00WEBP', 'binary'),
+          },
+        ],
+        'admin-1',
+        '127.0.0.1',
+      );
+
+      expect(res).toEqual({
+        inventoryItemId: 'inv-1',
+        previewImages: [
+          'https://cdn/old.webp',
+          'https://cdn/new-1.webp',
+          'https://cdn/new-2.webp',
+        ],
+      });
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'INVENTORY_IMAGES_UPLOAD',
+          targetId: 'inv-1',
+        }),
+      );
+
+      repo.findOne.mockResolvedValueOnce({
+        id: 'inv-2',
+        status: InventoryItemStatus.SOLD,
+        previewImages: [],
+      });
+      await expect(
+        service.addPreviewImages('inv-2', [], 'admin-1'),
+      ).rejects.toBeInstanceOf(ConflictException);
     });
   });
 

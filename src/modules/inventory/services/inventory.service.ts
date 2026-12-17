@@ -3,15 +3,23 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, Repository } from 'typeorm';
 import { CryptoService } from '../../../common/crypto/crypto.service';
+import {
+  ImageStorageService,
+  type UploadedImageFile,
+} from '../../../common/services/image-storage.service';
 import { formatMoney, money } from '../../../common/utils/money';
 import { ProductStatus } from '../../catalog/enums/product-status.enum';
 import { CatalogQueryService } from '../../catalog/services/catalog-query.service';
 import { AuditService } from '../../system/services/audit.service';
-import { CreateInventoryItemDto } from '../dto/create-inventory-item.dto';
+import {
+  CreateInventoryItemDto,
+  MAX_PREVIEW_IMAGES,
+} from '../dto/create-inventory-item.dto';
 import { QueryInventoryItemsDto } from '../dto/query-inventory-items.dto';
 import { UpdateInventoryItemDto } from '../dto/update-inventory-item.dto';
 import { InventoryItem } from '../entities/inventory-item.entity';
@@ -27,6 +35,8 @@ export class InventoryService {
     private readonly cryptoService: CryptoService,
     private readonly catalogQueryService: CatalogQueryService,
     private readonly auditService: AuditService,
+    @Optional()
+    private readonly imageStorageService?: ImageStorageService,
   ) {}
 
   async findAll(query: QueryInventoryItemsDto) {
@@ -88,6 +98,7 @@ export class InventoryService {
         price: formatMoney(dto.price),
         encryptedPayload: this.cryptoService.encryptJson(dto.payload),
         encryptionKeyVersion: 1,
+        previewImages: dto.previewImages ?? [],
         publicMetadata: dto.publicMetadata,
         metadata: dto.metadata || null,
         costPrice:
@@ -127,8 +138,9 @@ export class InventoryService {
       dto.productId !== undefined && dto.productId !== item.productId;
     const priceChanged =
       dto.price !== undefined && !money(dto.price).eq(money(item.price));
+    const imagesChanged = dto.previewImages !== undefined;
     if (
-      (productChanged || priceChanged) &&
+      (productChanged || priceChanged || imagesChanged) &&
       item.status !== InventoryItemStatus.AVAILABLE &&
       item.status !== InventoryItemStatus.VOID
     ) {
@@ -136,7 +148,7 @@ export class InventoryService {
         success: false,
         data: null,
         message:
-          'Không thể đổi Kho hoặc giá của tài khoản đang giữ hoặc đã bán.',
+          'Không thể đổi Kho, giá hoặc ảnh của tài khoản đang giữ hoặc đã bán.',
         errorCode: 'CONFLICT',
       });
     }
@@ -150,6 +162,9 @@ export class InventoryService {
     }
     if (priceChanged) {
       item.price = formatMoney(dto.price as string);
+    }
+    if (dto.previewImages !== undefined) {
+      item.previewImages = dto.previewImages;
     }
     if (dto.costPrice !== undefined) {
       item.costPrice =
@@ -195,6 +210,66 @@ export class InventoryService {
     return { inventoryItem: this.toAdminResponse(saved) };
   }
 
+  async addPreviewImages(
+    id: string,
+    files: UploadedImageFile[],
+    adminAccountId: string,
+    ipAddress?: string,
+  ) {
+    const item = await this.inventoryRepository.findOne({ where: { id } });
+    if (!item) {
+      throw this.notFound();
+    }
+    if (
+      item.status !== InventoryItemStatus.AVAILABLE &&
+      item.status !== InventoryItemStatus.VOID
+    ) {
+      throw new ConflictException({
+        success: false,
+        data: null,
+        message: 'Không thể thêm ảnh cho tài khoản đang giữ hoặc đã bán.',
+        errorCode: 'CONFLICT',
+      });
+    }
+    if (!this.imageStorageService) {
+      throw new Error('ImageStorageService is not configured');
+    }
+
+    const existing = item.previewImages ?? [];
+    if (existing.length + files.length > MAX_PREVIEW_IMAGES) {
+      throw new BadRequestException({
+        success: false,
+        data: null,
+        message: `Mỗi tài khoản chỉ lưu tối đa ${MAX_PREVIEW_IMAGES} ảnh.`,
+        errorCode: 'VALIDATION_ERROR',
+      });
+    }
+
+    const uploadedUrls = await this.imageStorageService.uploadImages(
+      files,
+      `inventory-items/${item.id}`,
+    );
+    item.previewImages = [...new Set([...existing, ...uploadedUrls])];
+    const saved = await this.inventoryRepository.save(item);
+
+    await this.auditService.log({
+      adminAccountId,
+      action: 'INVENTORY_IMAGES_UPLOAD',
+      targetType: 'InventoryItem',
+      targetId: saved.id,
+      metadata: {
+        addedCount: uploadedUrls.length,
+        totalCount: saved.previewImages.length,
+      },
+      ipAddress,
+    });
+
+    return {
+      inventoryItemId: saved.id,
+      previewImages: saved.previewImages,
+    };
+  }
+
   /**
    * Khóa (FOR UPDATE, theo thứ tự id) các tài khoản khách đã chọn và kiểm tra
    * điều kiện "đang bán": AVAILABLE, price > 0, Kho ACTIVE chưa xóa, không phải
@@ -217,6 +292,7 @@ export class InventoryService {
         WHERE i."id" = ANY($1::uuid[])
           AND i."status" = $2
           AND i."price" > 0
+          AND cardinality(i."preview_images") >= 1
           AND p."status" = $3
           AND p."deleted_at" IS NULL
           AND p."slug" NOT LIKE 'buff-%'

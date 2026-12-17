@@ -10,9 +10,23 @@ import {
   Patch,
   Post,
   Query,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
+import {
+  ImageStorageService,
+  MAX_IMAGE_SIZE_BYTES,
+  type UploadedImageFile,
+} from '../../../common/services/image-storage.service';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
@@ -30,7 +44,32 @@ import { CatalogService } from '../services/catalog.service';
 @Roles('ADMIN')
 @ApiBearerAuth()
 export class AdminCatalogController {
-  constructor(private readonly catalogService: CatalogService) {}
+  constructor(
+    private readonly catalogService: CatalogService,
+    private readonly imageStorageService: ImageStorageService,
+  ) {}
+
+  @Post('product-images')
+  @HttpCode(HttpStatus.CREATED)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: MAX_IMAGE_SIZE_BYTES },
+    }),
+  )
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        file: { type: 'string', format: 'binary' },
+      },
+    },
+  })
+  @ApiOperation({ summary: 'Admin upload ảnh cho Kho (Product)' })
+  async uploadProductImage(@UploadedFile() file?: UploadedImageFile) {
+    const url = await this.imageStorageService.uploadImage(file, 'products');
+    return createApiResponse({ url });
+  }
 
   // ---- Categories ----
 

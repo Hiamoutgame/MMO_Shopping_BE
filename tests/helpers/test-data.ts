@@ -72,16 +72,24 @@ export async function createInventory(
   admin: ApiClient,
   productId: string,
   count: number,
-  options: { price?: string; costPrice?: string | null } = {},
+  options: {
+    price?: string;
+    costPrice?: string | null;
+    previewImages?: string[];
+  } = {},
 ): Promise<{ ids: string[]; payloads: Record<string, unknown>[] }> {
   const ids: string[] = [];
   const payloads: Record<string, unknown>[] = [];
+  const previewImages = options.previewImages ?? [
+    'https://cdn.example.com/preview-default.webp',
+  ];
   for (let index = 0; index < count; index += 1) {
     const payload = { code: uniq(`code${index}`) };
     const result = await admin.post('v1/admin/inventory-items', {
       productId,
       price: options.price ?? '100000',
       payload,
+      previewImages,
       publicMetadata: PUBLIC_METADATA,
       ...(options.costPrice == null ? {} : { costPrice: options.costPrice }),
     });

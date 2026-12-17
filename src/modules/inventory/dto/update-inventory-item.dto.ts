@@ -1,14 +1,22 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
   IsEnum,
   IsObject,
   IsOptional,
+  IsString,
   IsUUID,
   Matches,
   ValidateNested,
 } from 'class-validator';
-import { COST_PRICE_REGEX } from './create-inventory-item.dto';
+import {
+  COST_PRICE_REGEX,
+  MAX_PREVIEW_IMAGES,
+  PREVIEW_IMAGE_URL_REGEX,
+} from './create-inventory-item.dto';
 import { UpdatePublicMetadataDto } from './public-metadata.dto';
 import { InventoryItemStatus } from '../enums/inventory-item-status.enum';
 
@@ -55,6 +63,21 @@ export class UpdateInventoryItemDto {
   @IsOptional()
   @IsEnum(InventoryItemStatus)
   status?: InventoryItemStatus;
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Thay thế danh sách ảnh xem trước (giữ nguyên thứ tự)',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @ArrayMaxSize(MAX_PREVIEW_IMAGES)
+  @IsString({ each: true })
+  @Matches(PREVIEW_IMAGE_URL_REGEX, {
+    each: true,
+    message: 'Each preview image must be a valid HTTP(S) or /api/uploads URL',
+  })
+  previewImages?: string[];
 
   @ApiPropertyOptional({ type: Object })
   @IsOptional()

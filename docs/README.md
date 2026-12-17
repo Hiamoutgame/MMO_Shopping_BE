@@ -8,6 +8,7 @@ Bắt đầu từ [bối cảnh nghiệp vụ và yêu cầu khách hàng](busin
 
 - [Kiểm kê Spec Kit và kế hoạch triển khai theo session](plan/spec-implementation-roadmap.md) ghi use case còn thiếu, nội dung bàn giao, file cần đọc và luồng nghiệm thu.
 
+- [Chạy backend bằng Docker (local, Docker Hub, VPS Ubuntu, nginx)](deploy/docker-vps.md).
 - [User stories giai đoạn trước](database/userStory.md) và [thiết kế dữ liệu](database/entities.md).
 - [Mục lục API](api/README) và [quy ước API](api/conventions.md).
 - [Cấu trúc backend](structure/BE.md), [cấu trúc frontend](structure/FE.md), [quy tắc schema](rule/schema.md) và [quy ước frontend](rule/conventions.md).

@@ -1,94 +1,61 @@
-# Backend and Redis with an external PostgreSQL database.
-# Run docker compose up -d --build from the directory containing .env.
-name: mmo-shopping
+# MMO Shopping backend: app + Redis. DB is Neon, images go to Cloudinary.
+# Local:  docker compose up -d --build
+# VPS:    docker compose pull && docker compose up -d   (IMAGE/TAG set in .env)
+# Guide:  docs/deploy/docker-vps.md
+#
+# Every host/port below comes from .env. The 127.0.0.1 defaults are loopback
+# ("this machine", same on every host), so the ports are not reachable from the
+# Internet and nginx on the same VPS proxies to them. Set APP_BIND_IP=0.0.0.0
+# only if something on another machine must reach the app directly.
 
 services:
-  redis:
-    image: redis:7-alpine
-    restart: unless-stopped
-    environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
-    command:
-      - sh
-      - -ec
-      - |
-        if [ -n "$$REDIS_PASSWORD" ]; then
-          exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"
-        fi
-        exec redis-server --appendonly yes
-    volumes:
-      - redis-data:/data
-    ports:
-      - '127.0.0.1:${REDIS_PORT:-6379}:6379'
-    healthcheck:
-      test:
-        - CMD-SHELL
-        - |
-          if [ -n "$$REDIS_PASSWORD" ]; then export REDISCLI_AUTH="$$REDIS_PASSWORD"; fi
-          redis-cli ping | grep -qx PONG
-      interval: 10s
-      timeout: 5s
-      retries: 10
-
   app:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: ${APP_IMAGE:-mmo-shopping-be:local}
-    restart: unless-stopped
+    image: ${IMAGE:-mmo-shopping-be}:${TAG:-local}
+    build: .
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: ${PORT:-4000}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    ports:
+      - "${APP_BIND_IP:-127.0.0.1}:${APP_PORT:-4000}:${PORT:-4000}"
     depends_on:
       redis:
         condition: service_healthy
+    restart: unless-stopped
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  redis:
+    image: redis:7-alpine
+    command:
+      - redis-server
+      - --requirepass
+      - ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - ${REDIS_MAXMEMORY:-128mb}
+      - --maxmemory-policy
+      - noeviction
     environment:
-      NODE_ENV: production
-      PORT: ${PORT:-3000}
-      REDIS_HOST: redis
-      REDIS_PORT: '6379'
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
-      REDIS_DB: ${REDIS_DB:-0}
-      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env for external PostgreSQL}
-      DATABASE_URL_UNPOOLED: ${DATABASE_URL_UNPOOLED:-${DATABASE_URL}}
-      DB_SSL: ${DB_SSL:-true}
-      # --- application secrets (override via .env on the host) ---
-      CORS_ORIGIN: ${CORS_ORIGIN:-*}
-      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
-      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
-      REFRESH_TOKEN_EXPIRES_DAYS: ${REFRESH_TOKEN_EXPIRES_DAYS:-7}
-      INVENTORY_ENCRYPTION_KEY: ${INVENTORY_ENCRYPTION_KEY:?Set INVENTORY_ENCRYPTION_KEY in .env}
-      PAYMENT_CALLBACK_SECRET: ${PAYMENT_CALLBACK_SECRET:?Set PAYMENT_CALLBACK_SECRET in .env}
-      INTEGRATION_ENCRYPTION_KEY: ${INTEGRATION_ENCRYPTION_KEY:?Set INTEGRATION_ENCRYPTION_KEY in .env}
-      HOANPHI_API_BASE_URL: ${HOANPHI_API_BASE_URL:-https://hoanphi247.vn/api/v1/openapi}
-      HOANPHI_TIMEOUT_MS: ${HOANPHI_TIMEOUT_MS:-10000}
-      TANG_TUONG_TAC_API_URL: ${TANG_TUONG_TAC_API_URL:-${TANGTUONGTACVIET_URI:-https://tangtuongtacviet.com/api/v2}}
-      TANG_TUONG_TAC_API_KEY: ${TANG_TUONG_TAC_API_KEY:-${TANGTUONGTACVIET_API_KEY:-}}
-      # --- SePay deposits (bank transfer + webhook) ---
-      SEPAY_WEBHOOK_API_KEY: ${SEPAY_WEBHOOK_API_KEY:-}
-      SEPAY_API_TOKEN: ${SEPAY_API_TOKEN:-}
-      SEPAY_BANK_CODE: ${SEPAY_BANK_CODE:-}
-      SEPAY_ACCOUNT_NUMBER: ${SEPAY_ACCOUNT_NUMBER:-}
-      SEPAY_ACCOUNT_HOLDER: ${SEPAY_ACCOUNT_HOLDER:-}
-      SEPAY_PAYMENT_PREFIX: ${SEPAY_PAYMENT_PREFIX:-MMO}
-      SEPAY_AUTO_SYNC_INTERVAL_MS: ${SEPAY_AUTO_SYNC_INTERVAL_MS:-300000}
-      DEPOSIT_MIN_AMOUNT: ${DEPOSIT_MIN_AMOUNT:-10000}
-      DEPOSIT_MAX_AMOUNT: ${DEPOSIT_MAX_AMOUNT:-1000000000}
-      DEPOSIT_EXPIRES_MINUTES: ${DEPOSIT_EXPIRES_MINUTES:-30}
-      DIRECT_PAYMENT_ENABLED: ${DIRECT_PAYMENT_ENABLED:-true}
-      DIRECT_PAYMENT_TIMEOUT_MINUTES: ${DIRECT_PAYMENT_TIMEOUT_MINUTES:-15}
-      TRUST_PROXY: ${TRUST_PROXY:-}
-      # --- swagger ---
-      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-true}
-      SWAGGER_PATH: ${SWAGGER_PATH:-api/docs}
-      SWAGGER_TITLE: ${SWAGGER_TITLE:-MMO Shopping API}
-      SWAGGER_DESCRIPTION: ${SWAGGER_DESCRIPTION:-MMO Shopping Backend API}
-      SWAGGER_VERSION: ${SWAGGER_VERSION:-1.0.0}
-      # --- entrypoint behaviour ---
-      RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}
-      RUN_SEED_ADMIN: ${RUN_SEED_ADMIN:-false}
-      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
-      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
-      SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Admin}
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    # Lets `npm run redis:up` + `npm run start:dev` use it outside Docker.
     ports:
-      - '${APP_BIND:-127.0.0.1}:${APP_PORT:-${PORT:-3000}}:${PORT:-3000}'
+      - "${REDIS_BIND_IP:-127.0.0.1}:${REDIS_HOST_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    logging: *logging
 
 volumes:
   redis-data:

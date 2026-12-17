@@ -86,6 +86,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: [lint, test, build]
+    env:
+      COMPOSE_FILE: docker-compose.yml:.github/ci/docker-compose.ci.yml
+      TAG: ci
+      APP_PORT: '4000'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -100,19 +104,36 @@ jobs:
           tags: mmo-shopping-be:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - name: Validate Compose files
+      - name: Write CI-only .env
         run: |
-          docker compose config --quiet
-          docker compose -f docker-compose.dev.yml config --quiet
-      - name: Start stack with fresh PostgreSQL and run migrations
-        env:
-          APP_IMAGE: mmo-shopping-be:ci
+          cat > .env <<'ENV'
+          PORT=4000
+          REDIS_PASSWORD=ci-only-redis-password
+          CLOUDINARY_URL=cloudinary://ci-key:ci-secret@ci-cloud
+          JWT_SECRET=ci-only-jwt-secret
+          JWT_EXPIRES_IN=15m
+          REFRESH_TOKEN_EXPIRES_DAYS=7
+          INVENTORY_ENCRYPTION_KEY=ci-only-inventory-key
+          PAYMENT_CALLBACK_SECRET=ci-only-payment-secret
+          INTEGRATION_ENCRYPTION_KEY=ci-only-integration-key
+          HOANPHI_API_BASE_URL=https://hoanphi247.vn/api/v1/openapi
+          HOANPHI_TIMEOUT_MS=10000
+          SWAGGER_ENABLED=false
+          SWAGGER_PATH=api/docs
+          SWAGGER_TITLE=MMO Shopping API
+          SWAGGER_DESCRIPTION=MMO Shopping Backend API
+          SWAGGER_VERSION=1.0.0
+          ENV
+      - name: Validate Compose file
+        run: docker compose config --quiet
+      - name: Run migrations on a throwaway PostgreSQL
+        run: docker compose run --rm app node ./node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js
+      - name: Start stack
         run: docker compose up -d --no-build --wait --wait-timeout 180
-      - name: Smoke test production API and migration dependencies
+      - name: Smoke test production image
         run: |
-          curl --fail --retry 5 --retry-connrefused http://localhost:3000/api
-          curl --fail http://localhost:3000/api/v1/products
-          docker compose exec -T app npm run typeorm:migration:show:prod
+          curl --fail --retry 5 --retry-connrefused "http://127.0.0.1:${APP_PORT}/api"
+          curl --fail "http://127.0.0.1:${APP_PORT}/api/v1/listings"
           docker compose exec -T app node -e "if (process.getuid() === 0) process.exit(1)"
       - name: Container logs
         if: failure()

@@ -8,6 +8,7 @@ import {
   ValidateIf,
   validateSync,
 } from 'class-validator';
+import { resolveCloudinaryCredentials } from '../common/utils/cloudinary-config';
 
 export enum Environment {
   Development = 'development',
@@ -107,6 +108,17 @@ export function validate(config: Record<string, unknown>) {
 
   if (errors.length > 0) {
     throw new Error(errors.toString());
+  }
+
+  // Production containers have no persistent disk for uploads, so images must
+  // go to Cloudinary; without it ImageStorageService would write to /app/uploads.
+  if (
+    validatedConfig.NODE_ENV === Environment.Production &&
+    !resolveCloudinaryCredentials(config)
+  ) {
+    throw new Error(
+      'Cloudinary is required in production: set CLOUDINARY_URL=cloudinary://<api_key>:<api_secret>@<cloud_name> (or CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET).',
+    );
   }
 
   return validatedConfig;

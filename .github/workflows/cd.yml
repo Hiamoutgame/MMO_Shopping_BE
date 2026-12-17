@@ -23,136 +23,128 @@ jobs:
     name: Verify API flows
     uses: ./.github/workflows/e2e.yml
 
+  # Needs repository settings (Settings → Secrets and variables → Actions):
+  #   variable DOCKERHUB_IMAGE   e.g. youruser/mmo-shopping-be
+  #   secret   DOCKERHUB_USERNAME, DOCKERHUB_TOKEN (Docker Hub access token)
   publish:
-    name: Build & push image
+    name: Build & push image to Docker Hub
     needs: [verify, verify-e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    permissions:
-      contents: read
-      packages: write
     outputs:
-      image: ${{ steps.image.outputs.name }}
-      digest: ${{ steps.build.outputs.digest }}
+      image: ${{ vars.DOCKERHUB_IMAGE }}
+      tag: ${{ steps.tag.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
+      - name: Check Docker Hub configuration
+        env:
+          IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
+        run: |
+          if [ -z "$IMAGE" ]; then
+            echo '::error::Set the repository variable DOCKERHUB_IMAGE (e.g. youruser/mmo-shopping-be).'
+            exit 1
+          fi
+      - name: Release tag (short commit SHA, same as npm run docker:push)
+        id: tag
+        run: echo "tag=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v3
-      - name: Image name
-        id: image
-        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
       - uses: docker/login-action@v3
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Image metadata
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ steps.image.outputs.name }}
+          images: ${{ vars.DOCKERHUB_IMAGE }}
           tags: |
-            type=ref,event=branch
-            type=ref,event=tag
+            type=raw,value=${{ steps.tag.outputs.tag }}
             type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=sha,format=long
             type=raw,value=latest,enable={{is_default_branch}}
       - name: Build and push
         id: build
         uses: docker/build-push-action@v6
         with:
           context: .
+          platforms: linux/amd64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-          provenance: true
-          sbom: true
       - name: Published image summary
         env:
-          IMAGE: ${{ steps.image.outputs.name }}
-          DIGEST: ${{ steps.build.outputs.digest }}
-        run: printf '### Published image\n\n%s@%s\n' "$IMAGE" "$DIGEST" >> "$GITHUB_STEP_SUMMARY"
+          IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: printf '### Published image\n\n%s:%s\n' "$IMAGE" "$TAG" >> "$GITHUB_STEP_SUMMARY"
 
-  deploy-render:
-    name: Trigger Render deploy (optional)
-    needs: publish
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    environment: production
-    if: github.ref == 'refs/heads/main'
-    env:
-      RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
-    steps:
-      - name: Deploy verified commit
-        run: |
-          set -euo pipefail
-          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
-            echo '::notice::RENDER_DEPLOY_HOOK_URL is unset; skipping Render.'
-            exit 0
-          fi
-          separator='?'
-          if [[ "$RENDER_DEPLOY_HOOK_URL" == *\?* ]]; then separator='&'; fi
-          curl --fail --silent --show-error --output /dev/null \
-            --connect-timeout 10 --max-time 60 \
-            "${RENDER_DEPLOY_HOOK_URL}${separator}ref=${GITHUB_SHA}"
-          printf '### Render\n\nDeploy requested for commit %s. Check Render for completion.\n' \
-            "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
-
+  # Optional: set these secrets to deploy automatically; otherwise it is skipped.
+  #   Required: DEPLOY_HOST (VPS IP or domain), DEPLOY_USER, DEPLOY_SSH_KEY (private key)
+  #   Optional: DEPLOY_PORT (SSH port, default 22)
+  # The app lives in /root/mmo-be on the VPS. The VPS host key is trusted on
+  # first sight (ssh-keyscan), like answering "yes" in a terminal.
+  # The VPS must already have .env and `docker login`. Migrations are NOT run here:
+  # the Neon database is shared with local, run them by hand (docs/deploy/docker-vps.md).
   deploy-ssh:
     name: Deploy over SSH (optional)
     needs: publish
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     env:
       DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
       DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
       DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-      DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
-      IMAGE_REF: ${{ needs.publish.outputs.image }}@${{ needs.publish.outputs.digest }}
+      DEPLOY_PATH: /root/mmo-be
+      RELEASE_TAG: ${{ needs.publish.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
       - name: Check SSH configuration
         id: check
         run: |
           set -euo pipefail
-          if [ -z "$DEPLOY_HOST$DEPLOY_USER$DEPLOY_SSH_KEY$DEPLOY_PATH$DEPLOY_KNOWN_HOSTS" ]; then
+          if [ -z "$DEPLOY_HOST$DEPLOY_USER$DEPLOY_SSH_KEY" ]; then
             echo 'configured=false' >> "$GITHUB_OUTPUT"
             echo '::notice::SSH deployment is unset; skipping.'
             exit 0
           fi
-          for key in DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY DEPLOY_PATH DEPLOY_KNOWN_HOSTS; do
-            if [ -z "${!key}" ]; then echo "::error::Missing $key"; exit 1; fi
+          for key in DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY; do
+            if [ -z "${!key}" ]; then echo "::error::Missing secret $key"; exit 1; fi
           done
-          [[ "$DEPLOY_USER" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*$ ]]
-          [[ "$DEPLOY_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
-          [[ "$DEPLOY_PATH" =~ ^/[a-zA-Z0-9_./-]+$ ]]
+          [[ "$DEPLOY_USER" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*$ ]] || { echo '::error::DEPLOY_USER is not a valid user name'; exit 1; }
+          [[ "$DEPLOY_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]] || { echo '::error::DEPLOY_HOST must be an IP or domain'; exit 1; }
+          [[ "${DEPLOY_PORT:-22}" =~ ^[0-9]+$ ]] || { echo '::error::DEPLOY_PORT must be a number'; exit 1; }
           echo 'configured=true' >> "$GITHUB_OUTPUT"
-      - name: Deploy immutable image and wait for health
+      - name: Deploy the new tag and wait for health
         if: steps.check.outputs.configured == 'true'
         run: |
           set -euo pipefail
+          port="${DEPLOY_PORT:-22}"
           install -m 700 -d ~/.ssh
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_deploy
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          if ! ssh-keyscan -T 15 -p "$port" "$DEPLOY_HOST" > ~/.ssh/known_hosts 2>/dev/null || [ ! -s ~/.ssh/known_hosts ]; then
+            echo "::error::Cannot reach SSH on $DEPLOY_HOST:$port. Check DEPLOY_HOST, DEPLOY_PORT and the VPS firewall."
+            exit 1
+          fi
           chmod 600 ~/.ssh/id_deploy ~/.ssh/known_hosts
-          # The server already contains .env and a GHCR read-only login.
-          scp -i ~/.ssh/id_deploy -o StrictHostKeyChecking=yes \
+          ssh_opts=(-i ~/.ssh/id_deploy -o StrictHostKeyChecking=yes)
+          scp "${ssh_opts[@]}" -P "$port" \
             docker-compose.yml "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/docker-compose.yml"
-          printf -v remote_command 'bash -s -- %q %q' "$DEPLOY_PATH" "$IMAGE_REF"
-          ssh -i ~/.ssh/id_deploy -o StrictHostKeyChecking=yes \
-            "$DEPLOY_USER@$DEPLOY_HOST" "$remote_command" <<'REMOTE'
+          printf -v remote_command 'bash -s -- %q %q' "$DEPLOY_PATH" "$RELEASE_TAG"
+          ssh "${ssh_opts[@]}" -p "$port" "$DEPLOY_USER@$DEPLOY_HOST" "$remote_command" <<'REMOTE'
           set -euo pipefail
           cd "$1"
           test -f .env
-          export APP_IMAGE="$2"
-          docker compose pull app db
-          if ! docker compose up -d --no-build --wait --wait-timeout 180 app; then
-            docker compose logs --tail 100 app db
+          # Record the deployed tag in .env so a manual `docker compose up` keeps it
+          # and a rollback is just editing TAG back.
+          if grep -q '^TAG=' .env; then sed -i "s/^TAG=.*/TAG=$2/" .env; else echo "TAG=$2" >> .env; fi
+          docker compose pull app
+          if ! docker compose up -d --no-build --wait --wait-timeout 180; then
+            docker compose logs --tail 100 app redis
             exit 1
           fi
           docker compose ps
+          docker image prune -f
           REMOTE

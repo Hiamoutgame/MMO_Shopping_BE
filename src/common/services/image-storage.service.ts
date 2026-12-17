@@ -9,6 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import { createHash, randomUUID } from 'crypto';
 import { mkdir, writeFile } from 'fs/promises';
 import * as path from 'path';
+import { resolveCloudinaryCredentials } from '../utils/cloudinary-config';
 
 export const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
 export const MAX_INVENTORY_IMAGE_FILES = 10;
@@ -60,7 +61,7 @@ export function getLocalUploadsRoot(): string {
 
 /**
  * Xác thực và lưu trữ ảnh cho sản phẩm / tài khoản TikTok.
- * Dùng Cloudinary khi cấu hình đủ `CLOUDINARY_*`; ngược lại lưu đĩa cục bộ
+ * Dùng Cloudinary khi có `CLOUDINARY_URL` hoặc đủ `CLOUDINARY_*`; ngược lại lưu đĩa cục bộ
  * dưới `/uploads` và phục vụ tĩnh qua `/api/uploads/*`.
  */
 @Injectable()
@@ -105,18 +106,25 @@ export class ImageStorageService {
     const safeSubFolder = subFolder.replace(/[^a-zA-Z0-9/_-]/g, '');
     const buffer = (file as UploadedImageFile).buffer;
 
-    const cloudName = this.configService.get<string>('CLOUDINARY_CLOUD_NAME');
-    const apiKey = this.configService.get<string>('CLOUDINARY_API_KEY');
-    const apiSecret = this.configService.get<string>('CLOUDINARY_API_SECRET');
+    const cloudinary = resolveCloudinaryCredentials({
+      CLOUDINARY_URL: this.configService.get<string>('CLOUDINARY_URL'),
+      CLOUDINARY_CLOUD_NAME: this.configService.get<string>(
+        'CLOUDINARY_CLOUD_NAME',
+      ),
+      CLOUDINARY_API_KEY: this.configService.get<string>('CLOUDINARY_API_KEY'),
+      CLOUDINARY_API_SECRET: this.configService.get<string>(
+        'CLOUDINARY_API_SECRET',
+      ),
+    });
 
-    if (cloudName && apiKey && apiSecret) {
+    if (cloudinary) {
       return this.uploadToCloudinary(
         buffer,
         format,
         safeSubFolder,
-        cloudName,
-        apiKey,
-        apiSecret,
+        cloudinary.cloudName,
+        cloudinary.apiKey,
+        cloudinary.apiSecret,
       );
     }
 

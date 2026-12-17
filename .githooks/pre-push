@@ -1,0 +1,73 @@
+#!/bin/sh
+# Blocks `git push` until the code passes locally (installed by `npm install`
+# through scripts/install-git-hooks.mjs).
+#
+#   always:            lint, unit tests, build
+#   Playwright e2e:    when pushing to main, or when the pushed commits touch
+#                      money/stock code (commerce, finance, inventory, shopping,
+#                      catalog, coupons, pricing), migrations or tests/.
+#                      Runs on the local staging DB (npm run test:staging),
+#                      never on the shared Neon database.
+#
+# Skip once in an emergency: git push --no-verify (CI still checks).
+set -e
+
+ZERO=0000000000000000000000000000000000000000
+RUN_E2E=0
+E2E_PATHS='^(src/modules/(commerce|finance|inventory|shopping|catalog|coupons|pricing)/|src/database/migrations/|tests/|playwright)'
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$local_sha" = "$ZERO" ] && continue # deleting a branch
+  case "$remote_ref" in
+    refs/heads/main|refs/heads/master) RUN_E2E=1 ;;
+  esac
+  if [ "$remote_sha" = "$ZERO" ]; then
+    base=$(git merge-base "$local_sha" origin/main 2>/dev/null || true)
+  else
+    base=$remote_sha
+  fi
+  if [ -z "$base" ]; then
+    RUN_E2E=1
+  elif git diff --name-only "$base" "$local_sha" | grep -Eq "$E2E_PATHS"; then
+    RUN_E2E=1
+  fi
+done
+
+step() {
+  printf '\n\033[1;36m[pre-push] %s\033[0m\n' "$1"
+}
+
+fail() {
+  printf '\n\033[1;31m[pre-push] %s\033[0m\n' "$1"
+  printf 'Fix it and push again (emergency only: git push --no-verify).\n'
+  exit 1
+}
+
+step 'Lint'
+npm run lint --silent || fail 'Lint failed.'
+
+step 'Unit tests (jest)'
+npx jest --silent || fail 'Unit tests failed.'
+
+step 'Build'
+npm run build --silent || fail 'Build failed.'
+
+if [ "$RUN_E2E" = 1 ]; then
+  step 'Playwright e2e on local staging'
+  npm run staging:check --silent || fail 'Staging env missing: run npm run staging:init (see docs/plan/k0a-bao-cao-test.md).'
+  node -e "
+    const net = require('net');
+    const ports = [5434, 6380];
+    let left = ports.length, bad = [];
+    for (const port of ports) {
+      const s = net.connect({ host: '127.0.0.1', port }, () => { s.end(); if (!--left) done(); });
+      s.on('error', () => { bad.push(port); if (!--left) done(); });
+    }
+    function done() { if (bad.length) { console.error('Not listening: ' + bad.join(', ')); process.exit(1); } }
+  " || fail 'Staging containers are down: docker start mmo-staging-db mmo-staging-redis'
+  npm run test:staging --silent -- --reporter=dot || fail 'Playwright e2e failed (report: playwright-report-staging/).'
+else
+  step 'Playwright e2e skipped (no money/stock code in this push)'
+fi
+
+printf '\n\033[1;32m[pre-push] All checks passed.\033[0m\n'

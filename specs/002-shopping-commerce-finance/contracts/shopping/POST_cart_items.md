@@ -12,7 +12,7 @@
 
 ## Mô tả
 
-Thêm variant vào cart hoặc tăng quantity nếu đã tồn tại.
+Thêm một tài khoản (`InventoryItem`) đang bán vào giỏ. Thêm lại tài khoản đã có trong giỏ là idempotent: trả `200` với dòng hiện có, không tạo dòng mới. Thêm giỏ không giữ chỗ tài khoản. Hợp đồng theo spec 008 (FR-007, FR-008); việc triển khai đang thực hiện.
 
 ## Request
 
@@ -26,8 +26,7 @@ Thêm variant vào cart hoặc tăng quantity nếu đã tồn tại.
 
 ### Body
 
-- `variantId`: bắt buộc trừ khi có dấu `?`.
-- `quantity`: bắt buộc trừ khi có dấu `?`.
+- `inventoryItemId`: UUID bắt buộc, trỏ tới tài khoản đang bán (`AVAILABLE`, `price > 0`, Kho `ACTIVE`, là Kho TikTok). Không còn `variantId`, `quantity`.
 
 ### Headers
 
@@ -45,14 +44,15 @@ Thêm variant vào cart hoặc tăng quantity nếu đã tồn tại.
 
 ## Response
 
-### Success `201`
+### Success `201` (dòng mới) hoặc `200` (tài khoản đã có trong giỏ)
 
 ```json
 {
   "success": true,
   "data": {
     "cartItem": {
-      "id": "8f8f7a6e-62c7-4c2f-95bc-33d8312e7a7a"
+      "id": "8f8f7a6e-62c7-4c2f-95bc-33d8312e7a7a",
+      "inventoryItemId": "13b52889-31a9-45a8-92a4-42cde44138b2"
     }
   },
   "message": "OK",
@@ -73,6 +73,7 @@ Thêm variant vào cart hoặc tăng quantity nếu đã tồn tại.
 
 ### Error codes
 
+- `INVENTORY_NOT_AVAILABLE` (400): tài khoản không còn đang bán
 - `VALIDATION_ERROR`
 - `UNAUTHORIZED`
 - `FORBIDDEN`
@@ -83,14 +84,14 @@ Thêm variant vào cart hoặc tăng quantity nếu đã tồn tại.
 
 ## Ràng buộc nghiệp vụ
 
-- Cart item trỏ tới `ProductVariant`; `quantity` phải lớn hơn 0 và không trùng variant trong cùng cart.
+- Cart item trỏ tới `InventoryItem` (mỗi dòng giỏ là một tài khoản); không có `quantity`; không trùng tài khoản trong cùng giỏ (unique `(cartId, inventoryItemId)`). Cập nhật theo spec 008.
 - Favorite unique theo `(accountId, productId)`.
 - Product view có thể gắn với account hoặc anonymous `sessionId`.
 - Response phải dùng envelope chuẩn và chỉ trả dữ liệu thuộc quyền truy cập của caller.
 
 ## Idempotency
 
-Không yêu cầu idempotency key riêng; vẫn phải tránh tạo trùng bằng unique constraint/domain constraint nếu có.
+Không yêu cầu `Idempotency-Key`. Thêm trùng tài khoản được chặn bằng unique `(cartId, inventoryItemId)` và trả `200` với dòng hiện có.
 
 ## Transaction & concurrency
 

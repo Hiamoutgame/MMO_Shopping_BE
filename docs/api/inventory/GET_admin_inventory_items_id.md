@@ -82,6 +82,7 @@ Xem metadata inventory và trạng thái giao hàng; payload nhạy cảm đã r
 
 ## Ràng buộc nghiệp vụ
 
+- Response có `productId`, `price`, `product { id, name, slug }`, không còn `productVariantId` (spec 008).
 - `InventoryItem.encryptedPayload` không bao giờ xuất hiện trong list response; detail admin cũng chỉ trả metadata giao hàng đã được redaction.
 - Status transition phải hợp lệ: `AVAILABLE -> RESERVED -> SOLD`, `AVAILABLE/RESERVED -> VOID`; không chuyển `SOLD` về `AVAILABLE`.
 - Mỗi thay đổi inventory của admin phải ghi audit.

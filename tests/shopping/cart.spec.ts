@@ -1,128 +1,136 @@
 import { test, expect } from '../fixtures/auth.fixture';
-import { expectEnvelope } from '../helpers/api-client';
+import { expectEnvelope, expectErrorEnvelope } from '../helpers/api-client';
 import { dbQuery } from '../helpers/db';
 import {
   addToCart,
   cartItems,
+  createInventory,
   createProduct,
-  createSellableVariant,
-  createVariant,
+  createSellableProduct,
   randomId,
 } from '../helpers/test-data';
 
 test.describe('C. Shopping cart', () => {
-  test('user adds a variant, merges quantity, updates and removes it', async ({
+  test('user adds an account, re-adding is idempotent, and removes it', async ({
     admin,
     userA,
   }) => {
-    const item = await createSellableVariant(admin.api, { stock: 3 });
+    const item = await createSellableProduct(admin.api, {
+      stock: 2,
+      price: '120000',
+    });
+    const [first, second] = item.inventoryItemIds;
 
-    const cart = await addToCart(userA.api, item.variantId, 1);
+    const created = await userA.api.post('v1/cart/items', {
+      inventoryItemId: first,
+    });
+    const cart = expectEnvelope(created, 201).cart;
     expect(cart.accountId).toBe(userA.accountId);
     expect(cart.items).toHaveLength(1);
     expect(cart.items[0]).toMatchObject({
-      productVariantId: item.variantId,
-      quantity: 1,
-      availableQuantity: 3,
-      isAvailable: true,
+      inventoryItemId: first,
+      price: '120000.0000',
+      isPurchasable: true,
     });
-    expect(cart.items[0].variant.price).toBe('100000.0000');
+    expect(cart.items[0].product).toMatchObject({ id: item.productId });
+    expect(cart.items[0]).not.toHaveProperty('quantity');
+    expect(cart.items[0]).not.toHaveProperty('variant');
+    expect(JSON.stringify(cart)).not.toContain(String(item.payloads[0].code));
 
-    // Adding the same variant again merges into one line.
-    const merged = await addToCart(userA.api, item.variantId, 2);
-    expect(merged.items).toHaveLength(1);
-    expect(merged.items[0].quantity).toBe(3);
-
-    // Update quantity.
-    const lineId = merged.items[0].id;
-    const updated = await userA.api.patch(`v1/cart/items/${lineId}`, {
-      quantity: 2,
+    // Adding the same account again is a no-op: 200, still one line.
+    const again = await userA.api.post('v1/cart/items', {
+      inventoryItemId: first,
     });
-    expect(expectEnvelope(updated, 200).cart.items[0].quantity).toBe(2);
+    expect(expectEnvelope(again, 200).cart.items).toHaveLength(1);
 
-    // Quantity above stock is flagged as unavailable.
-    const tooMany = await userA.api.patch(`v1/cart/items/${lineId}`, {
-      quantity: 4,
-    });
-    expect(expectEnvelope(tooMany, 200).cart.items[0].isAvailable).toBe(false);
+    // A second account makes a second line.
+    const two = await addToCart(userA.api, second);
+    expect(two.items).toHaveLength(2);
 
-    // Database state mirrors the API.
-    const rows = await dbQuery<{ quantity: number }>(
-      `SELECT ci.quantity FROM cart_items ci
+    // Database state mirrors the API: one row per account, no quantity column.
+    const rows = await dbQuery<{ inventory_item_id: string }>(
+      `SELECT ci.inventory_item_id FROM cart_items ci
        JOIN carts c ON c.id = ci.cart_id WHERE c.account_id = $1`,
       [userA.accountId],
     );
-    expect(rows).toEqual([{ quantity: 4 }]);
+    expect(rows.map((row) => row.inventory_item_id).sort()).toEqual(
+      [first, second].sort(),
+    );
+
+    // PATCH /cart/items/:id no longer exists.
+    const lineId = two.items[0].id as string;
+    const patch = await userA.api.patch(`v1/cart/items/${lineId}`, {
+      quantity: 2,
+    });
+    expect(patch.status).toBe(404);
 
     const removed = await userA.api.delete(`v1/cart/items/${lineId}`);
     expect(expectEnvelope(removed, 200)).toEqual({ deleted: true });
-    expect(await cartItems(userA.api)).toEqual([]);
+    expect(await cartItems(userA.api)).toHaveLength(1);
   });
 
-  test('quantity must be a positive integer on add and update', async ({
+  test('the body must be exactly { inventoryItemId: uuid }', async ({
     admin,
     userA,
   }) => {
-    const item = await createSellableVariant(admin.api, { stock: 1 });
-    for (const quantity of [0, -1, -100, 1.5, '2x', null]) {
-      const result = await userA.api.post('v1/cart/items', {
-        productVariantId: item.variantId,
-        quantity,
-      });
-      expect.soft(result.status, `add quantity=${String(quantity)}`).toBe(400);
+    const item = await createSellableProduct(admin.api, { stock: 1 });
+    const bodies: unknown[] = [
+      {},
+      { inventoryItemId: 'not-a-uuid' },
+      { inventoryItemId: null },
+      { productVariantId: item.inventoryItemIds[0] },
+      { inventoryItemId: item.inventoryItemIds[0], quantity: 2 },
+    ];
+    for (const body of bodies) {
+      const result = await userA.api.post('v1/cart/items', body);
+      expect.soft(result.status, JSON.stringify(body)).toBe(400);
     }
     expect(await cartItems(userA.api)).toEqual([]);
-
-    const cart = await addToCart(userA.api, item.variantId, 1);
-    const lineId = cart.items[0].id;
-    for (const quantity of [0, -1, 1.5, null]) {
-      const result = await userA.api.patch(`v1/cart/items/${lineId}`, {
-        quantity,
-      });
-      expect.soft(result.status, `update quantity=${String(quantity)}`).toBe(400);
-    }
-    expect((await cartItems(userA.api))[0].quantity).toBe(1);
   });
 
-  test('unknown, inactive and draft variants cannot be added', async ({
+  test('unknown, unsellable and hidden accounts cannot be added', async ({
     admin,
     userA,
   }) => {
     const missing = await userA.api.post('v1/cart/items', {
-      productVariantId: randomId(),
-      quantity: 1,
+      inventoryItemId: randomId(),
     });
-    expect(missing.status).toBe(404);
+    expectErrorEnvelope(missing, 400, 'INVENTORY_NOT_AVAILABLE');
 
+    // Price 0 means "not for sale yet".
     const product = await createProduct(admin.api);
-    const inactive = await createVariant(admin.api, product.id, {
-      status: 'INACTIVE',
+    const free = await createInventory(admin.api, product.id, 1, {
+      price: '0',
     });
-    const inactiveResult = await userA.api.post('v1/cart/items', {
-      productVariantId: inactive.id,
-      quantity: 1,
+    const freeResult = await userA.api.post('v1/cart/items', {
+      inventoryItemId: free.ids[0],
     });
-    expect(inactiveResult.status).toBe(404);
+    expectErrorEnvelope(freeResult, 400, 'INVENTORY_NOT_AVAILABLE');
 
-    const draftProduct = await createProduct(admin.api, { status: 'DRAFT' });
-    const draftVariant = await createVariant(admin.api, draftProduct.id);
+    // Draft Kho.
+    const draft = await createSellableProduct(admin.api);
+    expectEnvelope(
+      await admin.api.patch(`v1/admin/products/${draft.productId}`, {
+        status: 'DRAFT',
+      }),
+      200,
+    );
     const draftResult = await userA.api.post('v1/cart/items', {
-      productVariantId: draftVariant.id,
-      quantity: 1,
+      inventoryItemId: draft.inventoryItemIds[0],
     });
-    expect(draftResult.status).toBe(404);
+    expectErrorEnvelope(draftResult, 400, 'INVENTORY_NOT_AVAILABLE');
 
     expect(await cartItems(userA.api)).toEqual([]);
   });
 
-  test('IDOR: a user cannot read, update or delete another user cart item', async ({
+  test('IDOR: a user cannot read or delete another user cart item', async ({
     admin,
     userA,
     userB,
   }) => {
-    const item = await createSellableVariant(admin.api, { stock: 2 });
-    const cartA = await addToCart(userA.api, item.variantId, 1);
-    const lineA = cartA.items[0].id;
+    const item = await createSellableProduct(admin.api, { stock: 2 });
+    const cartA = await addToCart(userA.api, item.inventoryItemIds[0]);
+    const lineA = cartA.items[0].id as string;
 
     // B never sees A's cart.
     const cartB = expectEnvelope(await userB.api.get('v1/cart'), 200).cart;
@@ -130,18 +138,16 @@ test.describe('C. Shopping cart', () => {
     expect(cartB.id).not.toBe(cartA.id);
     expect(cartB.items).toEqual([]);
 
-    const patch = await userB.api.patch(`v1/cart/items/${lineA}`, {
-      quantity: 99,
-    });
-    expect(patch.status).toBe(404);
-
     const remove = await userB.api.delete(`v1/cart/items/${lineA}`);
     expect(remove.status).toBe(404);
 
     // A's line is untouched.
     const after = await cartItems(userA.api);
     expect(after).toHaveLength(1);
-    expect(after[0]).toMatchObject({ id: lineA, quantity: 1 });
+    expect(after[0]).toMatchObject({
+      id: lineA,
+      inventoryItemId: item.inventoryItemIds[0],
+    });
   });
 
   test('IDOR: voucher validation and checkout reject a foreign cartId', async ({
@@ -149,9 +155,9 @@ test.describe('C. Shopping cart', () => {
     userA,
     userB,
   }) => {
-    const item = await createSellableVariant(admin.api, { stock: 2 });
-    const cartA = await addToCart(userA.api, item.variantId, 1);
-    await addToCart(userB.api, item.variantId, 1);
+    const item = await createSellableProduct(admin.api, { stock: 2 });
+    const cartA = await addToCart(userA.api, item.inventoryItemIds[0]);
+    await addToCart(userB.api, item.inventoryItemIds[1]);
 
     const validate = await userB.api.post('v1/vouchers/validate', {
       code: 'ANY',

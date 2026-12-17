@@ -19,11 +19,9 @@ import { randomId } from '../helpers/test-data';
  * | finance   | v1/admin/payment-*, ledger | JwtAuthGuard + ADMIN                 |
  * | cashback  | v1/cashback/*              | JwtAuthGuard (config is public)      |
  * | system    | v1/admin/dashboard, ...    | JwtAuthGuard + ADMIN                 |
- * | seasons   | v1/seasons                 | RolesGuard only on mutations         |
  * | buff-tuong-tac | v1/campaigns          | public reads; JWT join; ADMIN writes |
  * | pricing   | v1/pricing/calculate       | NONE                                 |
- * | packages  | v1/packages                | NONE                                 |
- * | sellers   | v1/sellers                 | NONE                                 |
+ * | sellers   | v1/sellers                 | retired (410), see admin-account-session1 |
  * | coupons   | v1/coupons                 | NONE                                 |
  * | purchase  | v1/purchase                | NONE                                 |
  * | analytics | v1/analytics               | NONE                                 |
@@ -55,10 +53,8 @@ const ADMIN_ENDPOINTS: string[] = [
 
 /** Internal/back-office data exposed by the newer modules. */
 const INTERNAL_READ_ENDPOINTS: string[] = [
-  'v1/sellers/profiles',
   'v1/analytics/profit-records',
   'v1/analytics/profit-summary',
-  'v1/analytics/test-campaigns',
   'v1/purchase/batches',
   'v1/purchase/cost-tiers',
   `v1/coupons/usage?voucherId=${randomId()}`,
@@ -69,52 +65,42 @@ const INTERNAL_READ_ENDPOINTS: string[] = [
  * Back-office mutations. Bodies reference random UUIDs so that even when the
  * endpoint is reachable nothing can be created or modified.
  */
-const INTERNAL_MUTATIONS: { method: 'POST' | 'PATCH' | 'DELETE'; path: string; body?: unknown }[] =
-  [
-    { method: 'POST', path: 'v1/campaigns', body: { productId: randomId() } },
-    { method: 'PATCH', path: `v1/campaigns/${randomId()}`, body: {} },
-    { method: 'DELETE', path: `v1/campaigns/${randomId()}` },
-    { method: 'POST', path: `v1/campaigns/${randomId()}/activate` },
-    {
-      method: 'POST',
-      path: 'v1/packages',
-      body: {
-        name: 'x',
-        slug: `e2e-${randomId()}`,
-        quantity: 1,
-        displayPrice: '1',
-        unitPrice: '1',
-        applicableRoles: ['USER'],
-        products: [{ productId: randomId(), quantity: 1 }],
-      },
+const INTERNAL_MUTATIONS: {
+  method: 'POST' | 'PATCH' | 'DELETE';
+  path: string;
+  body?: unknown;
+}[] = [
+  { method: 'POST', path: 'v1/campaigns', body: { productId: randomId() } },
+  { method: 'PATCH', path: `v1/campaigns/${randomId()}`, body: {} },
+  { method: 'DELETE', path: `v1/campaigns/${randomId()}` },
+  { method: 'POST', path: `v1/campaigns/${randomId()}/activate` },
+  {
+    method: 'POST',
+    path: 'v1/purchase/batches',
+    body: {
+      productId: randomId(),
+      batchNumber: 'x',
+      quantity: 1,
+      costPerUnit: '1',
     },
-    { method: 'DELETE', path: `v1/packages/${randomId()}` },
-    { method: 'POST', path: 'v1/sellers/profiles', body: { accountId: randomId() } },
-    {
-      method: 'POST',
-      path: `v1/sellers/profiles/${randomId()}/approve`,
-      body: { approvedBy: randomId() },
+  },
+  { method: 'DELETE', path: `v1/purchase/batches/${randomId()}` },
+  {
+    method: 'POST',
+    path: 'v1/coupons/usage',
+    body: {
+      voucherId: randomId(),
+      accountId: randomId(),
+      orderId: randomId(),
+      discountAmount: '1',
     },
-    { method: 'DELETE', path: `v1/sellers/profiles/${randomId()}` },
-    {
-      method: 'POST',
-      path: 'v1/purchase/batches',
-      body: { productId: randomId(), batchNumber: 'x', quantity: 1, costPerUnit: '1' },
-    },
-    { method: 'DELETE', path: `v1/purchase/batches/${randomId()}` },
-    {
-      method: 'POST',
-      path: 'v1/analytics/test-campaigns',
-      body: { productId: randomId(), name: 'x', testBudget: '1', testQuantity: 1, costPerUnit: '1' },
-    },
-    { method: 'DELETE', path: `v1/analytics/test-campaigns/${randomId()}` },
-    {
-      method: 'POST',
-      path: 'v1/coupons/usage',
-      body: { voucherId: randomId(), accountId: randomId(), orderId: randomId(), discountAmount: '1' },
-    },
-    { method: 'PATCH', path: `v1/coupons/${randomId()}/products`, body: { productIds: [] } },
-  ];
+  },
+  {
+    method: 'PATCH',
+    path: `v1/coupons/${randomId()}/products`,
+    body: { productIds: [] },
+  },
+];
 
 test.describe('B. RBAC - established modules', () => {
   test('anonymous is rejected with 401 on authenticated user APIs', async ({
@@ -124,7 +110,7 @@ test.describe('B. RBAC - established modules', () => {
       expect.soft((await anon.get(path)).status, `GET ${path}`).toBe(401);
     }
     const mutations: [string, unknown][] = [
-      ['v1/cart/items', { productVariantId: randomId(), quantity: 1 }],
+      ['v1/cart/items', { inventoryItemId: randomId() }],
       ['v1/checkout', {}],
       ['v1/deposits', { amount: '1000' }],
       ['v1/favorites', { productId: randomId() }],
@@ -133,7 +119,9 @@ test.describe('B. RBAC - established modules', () => {
       ['v1/auth/logout-all', {}],
     ];
     for (const [path, body] of mutations) {
-      expect.soft((await anon.post(path, body)).status, `POST ${path}`).toBe(401);
+      expect
+        .soft((await anon.post(path, body)).status, `POST ${path}`)
+        .toBe(401);
     }
   });
 
@@ -155,12 +143,6 @@ test.describe('B. RBAC - established modules', () => {
       { headers: { 'Idempotency-Key': randomId() } },
     );
     expect(refund.status).toBe(403);
-  });
-
-  test('SELLER is rejected with 403 on admin APIs', async ({ seller }) => {
-    for (const path of ADMIN_ENDPOINTS) {
-      expect.soft((await seller.api.get(path)).status, `GET ${path}`).toBe(403);
-    }
   });
 
   test('ADMIN can call admin APIs', async ({ admin }) => {
@@ -197,8 +179,7 @@ test.describe('B. RBAC - established modules', () => {
     userB,
   }) => {
     const cart = await userA.api.post('v1/cart/items', {
-      productVariantId: randomId(),
-      quantity: 1,
+      inventoryItemId: randomId(),
       accountId: userB.accountId,
     });
     expect(cart.status).toBe(400);
@@ -242,16 +223,6 @@ test.describe('B. RBAC - controllers without guards (BUG-002)', () => {
   test('USER cannot read back-office data', async ({ userA }) => {
     for (const path of INTERNAL_READ_ENDPOINTS) {
       expect.soft((await userA.api.get(path)).status, `GET ${path}`).toBe(403);
-    }
-  });
-
-  test('SELLER cannot read admin-only analytics and purchase data', async ({
-    seller,
-  }) => {
-    for (const path of INTERNAL_READ_ENDPOINTS.filter(
-      (item) => item.startsWith('v1/analytics') || item.startsWith('v1/purchase'),
-    )) {
-      expect.soft((await seller.api.get(path)).status, `GET ${path}`).toBe(403);
     }
   });
 

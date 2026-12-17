@@ -11,11 +11,11 @@ Mảng này chuẩn hoá hợp đồng API của hai module nền đã có trong
 - **identity**: đăng ký, đăng nhập, refresh/logout/logout-all/me với refresh token hash +
   rotate + phát hiện reuse; quản trị account và role cho `ADMIN` (role đích chỉ `USER`,
   `ADMIN`).
-- **catalog**: category, product, variant — API public cho khách (chỉ dữ liệu `ACTIVE`,
+- **catalog**: category, product (Kho; bỏ variant theo [spec 008](../008-remove-product-variant/spec.md), 17/12/2026) — API public cho khách (chỉ dữ liệu `ACTIVE`,
   chưa xoá mềm) và API admin cho chủ shop (CRUD + soft delete + `AdminAuditLog`).
 
-Kỹ thuật: tài liệu Markdown theo Spec Kit; 12 file hợp đồng identity và 16 file hợp đồng
-catalog được copy nguyên văn từ `docs/api/` sang `contracts/`, chỉ sửa link tương đối. Mảng
+Kỹ thuật: tài liệu Markdown theo Spec Kit; 12 file hợp đồng identity và 13 file hợp đồng
+catalog (đã xóa 3 file variant theo spec 008) được copy nguyên văn từ `docs/api/` sang `contracts/`, chỉ sửa link tương đối. Mảng
 không thêm hành vi runtime mới; các điểm chưa rõ được ghi `[NEEDS CLARIFICATION]` trong
 `spec.md`.
 
@@ -47,9 +47,9 @@ không thêm hành vi runtime mới; các điểm chưa rõ được ghi `[NEEDS
 `pageSize`; tiền là decimal string; role chỉ `USER`/`ADMIN`; quyền do backend thực thi;
 không trả hash/secret
 
-**Scale/Scope**: 28 endpoint (12 identity: 6 `/auth/*`, 6 `/admin/accounts|roles`; 16
-catalog: 3 public, 13 admin); 3 entity identity (`Account`, `Role`, `AuthSession`), 4
-entity catalog (`Category`, `Product`, `ProductCategory`, `ProductVariant`)
+**Scale/Scope**: 25 endpoint (12 identity: 6 `/auth/*`, 6 `/admin/accounts|roles`; 13
+catalog: 3 public, 10 admin); 3 entity identity (`Account`, `Role`, `AuthSession`), 3
+entity catalog (`Category`, `Product`, `ProductCategory`); `ProductVariant` bỏ theo spec 008
 
 ## Constitution Check
 
@@ -82,8 +82,8 @@ specs/001-identity-catalog/
     ├── identity/        # 12 file: POST_register, POST_login, POST_refresh, POST_logout,
     │                    #   POST_logout_all, GET_me, GET/POST_admin_accounts,
     │                    #   GET/PATCH/DELETE_admin_accounts_id, GET_admin_roles
-    └── catalog/         # 16 file: GET_categories, GET_products, GET_products_id,
-                         #   admin categories (5), admin products (5), variants (3)
+    └── catalog/         # 13 file: GET_categories, GET_products, GET_products_id,
+                         #   admin categories (5), admin products (5); 3 file variant đã xóa (spec 008)
 ```
 
 ### Source Code (repository root)
@@ -103,9 +103,9 @@ src/modules/
     ├── catalog.module.ts
     ├── controllers/     # catalog.controller.ts (v1, public),
     │                    #   admin-catalog.controller.ts (v1/admin)
-    ├── dto/             # category, product, variant, query-category, query-product
-    ├── entities/        # category, product, product-category, product-variant
-    ├── enums/           # category-status, product-status, variant-status, fulfillment-type
+    ├── dto/             # category, product, query-category, query-product
+    ├── entities/        # category, product, product-category
+    ├── enums/           # category-status, product-status
     └── services/        # catalog.service.ts, catalog-query.service.ts,
                          #   catalog.service.spec.ts
 ```
@@ -118,3 +118,8 @@ dùng `AuditService` của module `system` để ghi `AdminAuditLog`, nên mản
 ## Complexity Tracking
 
 Không có vi phạm nào. Constitution Check PASS toàn bộ nên bảng này để trống có chủ đích.
+
+## Cập nhật Chặng 1 (15/12/2026 — QĐ 2, `BIZ-UI-01`, `BIZ-UI-02`)
+
+- **Danh mục cố định (`BIZ-UI-01`)**: Hệ thống chỉ dùng đúng 2 danh mục cố định trong `categories` (`san-pham-tiktok` = **Sản phẩm TikTok**, `san-pham-buff-tuong-tac` = **Sản phẩm Buff tương tác**), được đảm bảo qua migration mới (`1796800000000`). Gỡ bỏ `POST/PATCH/DELETE /api/v1/admin/categories` khỏi `AdminCatalogController`; `GET /api/v1/categories` và `GET /api/v1/admin/categories` chỉ trả 2 danh mục cố định này.
+- **Lọc `/admin/catalog` (`BIZ-UI-02`)**: `CatalogService.listAdminProducts` lọc bỏ các sản phẩm nội bộ `slug LIKE 'buff-%'` để `/admin/catalog` chỉ quản lý Sản phẩm TikTok. Khi `createProduct` không truyền `categoryIds`, backend tự gắn danh mục `san-pham-tiktok`. Sản phẩm `INACTIVE` bị ẩn hoàn toàn ở mọi API public.

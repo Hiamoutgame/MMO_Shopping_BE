@@ -1,6 +1,6 @@
 import { Check, Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
 import { AuditableEntity } from '../../../common/base/auditable.entity';
-import { ProductVariant } from '../../catalog/entities/product-variant.entity';
+import { Product } from '../../catalog/entities/product.entity';
 import { Order } from './order.entity';
 
 @Entity('order_items')
@@ -8,6 +8,7 @@ import { Order } from './order.entity';
 @Check('chk_order_items_quantity', 'quantity > 0')
 @Check('chk_order_items_total_amount', 'total_amount = unit_price * quantity')
 @Index('idx_order_items_order_id', ['orderId'])
+@Index('idx_order_items_product_id', ['productId'])
 export class OrderItem extends AuditableEntity {
   @Column({ name: 'order_id', type: 'uuid' })
   orderId!: string;
@@ -16,21 +17,28 @@ export class OrderItem extends AuditableEntity {
   @JoinColumn({ name: 'order_id' })
   order!: Order;
 
-  @Column({ name: 'product_variant_id', type: 'uuid' })
-  productVariantId!: string;
+  @Column({ name: 'product_id', type: 'uuid' })
+  productId!: string;
 
-  @ManyToOne(() => ProductVariant)
-  @JoinColumn({ name: 'product_variant_id' })
-  productVariant!: ProductVariant;
+  @ManyToOne(() => Product)
+  @JoinColumn({ name: 'product_id' })
+  product!: Product;
 
   @Column({ name: 'product_name', type: 'varchar', length: 255 })
   productName!: string;
 
-  @Column({ name: 'variant_name', type: 'varchar', length: 255 })
-  variantName!: string;
+  /** Chỉ có ở đơn cũ (trước spec 008); đơn mới để null. */
+  @Column({
+    name: 'variant_name',
+    type: 'varchar',
+    length: 255,
+    nullable: true,
+  })
+  variantName?: string | null;
 
-  @Column({ type: 'varchar', length: 100 })
-  sku!: string;
+  /** Chỉ có ở đơn cũ (trước spec 008); đơn mới để null. */
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  sku?: string | null;
 
   @Column({ name: 'unit_price', type: 'numeric', precision: 19, scale: 4 })
   unitPrice!: string;

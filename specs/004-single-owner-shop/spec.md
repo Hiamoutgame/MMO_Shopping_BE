@@ -74,14 +74,14 @@ Nguồn: [REQ-01..03](contracts/business/single-owner-shop.md) (cập nhật 03/
 (REQ-01: hai dịch vụ là Bán tài khoản TikTok và Buff tương tác). Phải ưu tiên 
 hơn Buff vì khách hàng ghi rõ "tập trung bán các sản phẩm như acc tiktok".
 **Independent Test**: 
-1. Gọi `GET /v1/products/:productId/inventory-items` với productId hợp lệ
+1. Gọi `GET /v1/listings?productId=...` (thay `GET /v1/products/:productId/inventory-items`, spec 008) với productId hợp lệ
 2. Verify response trả list items với previewImages, publicMetadata, rating
 3. Admin upload ảnh qua `POST /v1/admin/inventory-items/:id/images`
 4. User mua account, sau đó POST review qua `/v1/reviews`
 5. Verify rating aggregate xuất hiện trên inventory item
 **Acceptance Scenarios**:
 1. **Given** product "Tài khoản TikTok 10K follower" có 20 inventory items AVAILABLE,
-   **When** khách gọi `GET /v1/products/:productId/inventory-items?page=1&pageSize=20`,
+   **When** khách gọi `GET /v1/listings?productId=...&page=1&pageSize=20` (thay `GET /v1/products/:productId/inventory-items`, spec 008),
    **Then** API trả 20 items, mỗi item có:
    - `previewImages: string[]` (ít nhất 1 ảnh)
    - `publicMetadata: { followerCount, videoCount, niche, engagementRate, ... }`
@@ -90,7 +90,7 @@ hơn Buff vì khách hàng ghi rõ "tập trung bán các sản phẩm như acc 
    (`FR-007 enhanced`, `FR-008 enhanced`, `FR-009`)
 2. **Given** admin tạo inventory item mới,
    **When** gọi `POST /v1/admin/inventory-items` với body gồm 
-   `productVariantId`, `payload` (credentials), `previewImages`, `publicMetadata`,
+   `productId`, `price`, `payload` (credentials), `previewImages`, `publicMetadata`,
    **Then** validation yêu cầu:
    - `previewImages` không rỗng, mỗi URL hợp lệ
    - `publicMetadata` có các field bắt buộc: followerCount (>= 0), 
@@ -114,7 +114,7 @@ hơn Buff vì khách hàng ghi rõ "tập trung bán các sản phẩm như acc 
    - Tạo ProductReview, cập nhật rating aggregate của InventoryItem
    (`FR-032`)
 5. **Given** inventory item có 3 reviews (5 sao, 4 sao, 5 sao),
-   **When** gọi `GET /v1/products/:id/inventory-items`,
+   **When** gọi `GET /v1/listings` hoặc `GET /v1/listings/:inventoryItemId` (thay `GET /v1/products/:id/inventory-items`, spec 008),
    **Then** item đó có `rating: { average: 4.7, count: 3 }`
    (`FR-033`)
 6. **Given** user chưa mua inventory item hoặc order chưa COMPLETED,
@@ -171,6 +171,11 @@ requests” cho `PATCH /v1/campaigns/requests/:requestId/status`) và test Price
    chỉ trả mã đã che (`BR-CS-13`, `FR-014`).
 6. **Given** báo giá, **When** khách gọi API báo giá, **Then** account lấy từ phiên;
    `accountId` client gửi bị bỏ qua; `sellerCode` bị validation từ chối (`FR-015`).
+7. **Given** dịch vụ có `rate = 0.0275` USD, tỷ giá 26.000, hoa hồng 50%, **When** admin tạo gói
+   từ dịch vụ đó, **Then** giá bán là 1.073 ₫ / 1.000 lượt; khách chưa đăng nhập thấy giá này
+   ở `GET /campaigns/active` (`BR-BT-21`, `BR-BT-25`, `FR-031`).
+8. **Given** admin đổi hoa hồng, **When** lưu, **Then** mọi gói được tính lại giá ngay; gói có
+   dịch vụ không còn bán thì giữ giá cũ và được liệt kê cho admin (`BR-BT-23`, `FR-031`).
 
 **Phần còn mở**: kiểm tra mã trong game, giao tools/worker, số lượt thành công, quyết toán
 tiền và xử lý lỗi/thành công một phần (`US-CS-NEXT-01..04`) — chưa triển khai.
@@ -226,7 +231,7 @@ với SePay chạy `deposit.integration.spec.ts` trên PostgreSQL thật (`TEST_
 
 1. **Given** Price Engine, **When** tính giá, **Then** không còn nhánh `sellerCode`, repository
    `SellerReferralCode` hay giảm giá theo role seller (`FR-019`).
-2. **Given** checkout, **When** gọi `POST /checkout`, **Then** giá tính từ variant ở backend;
+2. **Given** checkout, **When** gọi `POST /checkout`, **Then** giá tính từ giá từng tài khoản (`InventoryItem.price`) ở backend;
    không nhận giá cuối hay `sellerId/sellerCode` từ client; `Idempotency-Key` chống trừ tiền
    hai lần (`FR-020`).
 3. **Given** giao dịch ngân hàng SePay gửi lặp hoặc song song, **When** webhook/sync xử lý,
@@ -235,8 +240,7 @@ với SePay chạy `deposit.integration.spec.ts` trên PostgreSQL thật (`TEST_
 4. **Given** ví và ledger, **When** đối soát, **Then** số dư bằng tổng ledger, ledger append-only
    (`FR-022`).
 
-**Phần còn mở**: rà `PriceTier.roleCode`, `PriceRule.applicableRoles`, package, voucher có
-`SELLER`; so sánh snapshot giá Buff tương tác trước/sau; chưa kiểm chứng chuyển khoản tiền
+**Phần còn mở**: rà voucher có `SELLER`; so sánh snapshot giá Buff tương tác trước/sau; chưa kiểm chứng chuyển khoản tiền
 thật và FE trên trình duyệt thật (theo bản ghi SePay).
 
 ---
@@ -345,8 +349,10 @@ source) — đánh dấu **[Đã làm]**; chưa làm — **[Còn mở]**.
   niệm tách biệt.
 - **FR-017** **[Đã làm]**: Giữ cashback/Hoàn Phí 247 theo từng account, độc lập `SELLER`.
 - **FR-018** **[Đã làm]**: Voucher chỉ áp dụng `SELLER` không áp dụng cho khách.
-- **FR-019** **[Đã làm]**: Price Engine không còn mã/nhánh seller.
-- **FR-020** **[Đã làm / giữ nguyên]**: Checkout tính giá từ variant ở backend, idempotency.
+- **FR-019** **[Đã làm]**: Price Engine không còn mã/nhánh seller. Shop không dùng tier giá
+  (`PriceTier`, `PriceRule`): bán TikTok tính từ giá từng tài khoản, Buff sẽ tự tính giá ở K5
+  ([quyết định 16/12/2026](history/changes/price-tier-removed-2026-12-16.md)).
+- **FR-020** **[Đã làm / giữ nguyên]**: Checkout tính giá từ giá từng tài khoản ở backend, idempotency.
 - **FR-021..FR-022** **[Đã làm]**: Nạp ví SePay theo `DEP-01..09` và bất biến chống sai tiền.
   [SePay](contracts/business/sepay-deposit.md).
 - **FR-023** **[Còn mở]**: Bảo vệ admin hoạt động cuối cùng khi khoá/xoá/đổi role, kể cả đồng thời.
@@ -356,7 +362,11 @@ source) — đánh dấu **[Đã làm]**; chưa làm — **[Còn mở]**.
   riêng; kiểm kê DB chỉ đọc trước khi làm.
 - **FR-029** **[Còn mở]**: Dọn frontend: gỡ `sellersAPI`, kiểu seller; form/filter account chỉ
   `USER`/`ADMIN`; bỏ nhãn seller trong luồng shop.
-- **FR-030** **[Còn mở]**: Chốt chính sách tính tiền Buff tương tác và gọi tools.
+- **FR-031** **[Đã làm, chưa thử trên DB thật]**: Giá bán Buff tương tác = giá nhập nhà cung cấp ×
+  tỷ giá × (1 + % hoa hồng), admin cấu hình tỷ giá và hoa hồng, tự cập nhật mỗi giờ; API
+  công khai trả `pricePerThousand` (`BR-BT-21..25`).
+- **FR-030** **[Còn mở]**: Chốt chính sách tính tiền Buff tương tác và gọi tools. Đã chốt giá
+  (FR-031); còn trừ ví khi đặt và hoàn tiền khi lỗi.
   Luồng automation cũ (pay request bằng ví rồi gửi tools) đã gỡ ngày 2026-12-13; chính sách
   chỉ còn bám theo Buff tương tác, xem [mục 7](contracts/business/buff-tuong-tac.md).
 
@@ -366,9 +376,11 @@ source) — đánh dấu **[Đã làm]**; chưa làm — **[Còn mở]**.
   role hỗ trợ (`src/common/auth/account-role.ts`).
 - **SellerProfile / SellerReferralCode / ReferralClick**: `src/modules/sellers/entities/`; chỉ
   giữ lịch sử, không phục vụ API.
-- **BuffCampaign / BuffParticipant**: `src/modules/buff-tuong-tac/entities/`; participant là
-  “yêu cầu buff” với `unitPrice` chụp lại.
-- **Product / ProductVariant / InventoryItem**: nguồn của dịch vụ Bán tài khoản TikTok.
+- **BuffCampaign / BuffRequest**: `src/modules/buff-tuong-tac/entities/`; request là
+  “yêu cầu buff” với `unitPrice` chụp lại. Giá bán của gói nằm ở `basePrice` của sản phẩm ẩn
+  `buff-<slug>`.
+- **SystemSetting `settings.buff_pricing`**: `{ usdToVnd, commissionPercent }` dùng tính giá buff.
+- **Product (Kho) / InventoryItem**: nguồn của dịch vụ Bán tài khoản TikTok.
 - **PaymentTransaction / payment_webhook_events / WalletTransaction**: luồng nạp ví SePay.
 - **CashbackConnection**: kết nối Hoàn Phí 247 theo từng account.
 

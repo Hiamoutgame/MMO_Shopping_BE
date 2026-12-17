@@ -82,6 +82,7 @@ Xem order, payment, item đã mua và payload giao hàng theo quyền sở hữu
 
 ## Ràng buộc nghiệp vụ
 
+- Dòng đơn (`items[]`) có `productId` (Kho) và là một tài khoản mỗi dòng với đơn mới (`quantity = 1`). `variantName`, `sku` có thể `null` với đơn tạo sau spec 008; đơn cũ giữ nguyên giá trị đã chụp, `quantity` có thể lớn hơn 1.
 - Checkout lock wallet và inventory, snapshot giá/bảo hành, áp voucher qua `VoucherRedemption`, ghi ledger và chống bán trùng trong cùng transaction.
 - Voucher phải active, trong thời gian hiệu lực, đạt minimum amount, còn global limit và per-account limit.
 - Checkout/refund/status update của admin phải có audit; checkout/refund/retry cần `Idempotency-Key`.

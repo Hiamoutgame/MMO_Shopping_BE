@@ -1,15 +1,15 @@
-import { Column, Entity, Index, OneToMany } from 'typeorm';
+import { Check, Column, Entity, Index, OneToMany } from 'typeorm';
 import { SoftDeletableEntity } from '../../../common/base/soft-deletable.entity';
 import { ProductStatus } from '../enums/product-status.enum';
 import { ProductCategory } from './product-category.entity';
-import { ProductVariant } from './product-variant.entity';
 
 @Entity('products')
+@Check(
+  'chk_products_warranty_duration_days',
+  'warranty_duration_days IS NULL OR warranty_duration_days >= 0',
+)
 @Index('idx_products_status', ['status'])
 export class Product extends SoftDeletableEntity {
-  @OneToMany(() => ProductVariant, (variant) => variant.product)
-  variants!: ProductVariant[];
-
   @OneToMany(() => ProductCategory, (pc) => pc.product)
   productCategories!: ProductCategory[];
 
@@ -45,6 +45,10 @@ export class Product extends SoftDeletableEntity {
     nullable: true,
   })
   minimumSellingPrice?: string | null;
+
+  /** Số ngày bảo hành cho mọi tài khoản trong Kho. null = không bảo hành. */
+  @Column({ name: 'warranty_duration_days', type: 'int', nullable: true })
+  warrantyDurationDays?: number | null;
 
   @Column({ name: 'is_active', type: 'boolean', default: true })
   isActive!: boolean;

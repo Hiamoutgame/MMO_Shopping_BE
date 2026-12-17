@@ -49,7 +49,20 @@ Xem ticket và messages.
   "success": true,
   "data": {
     "ticket": {
-      "id": "8f8f7a6e-62c7-4c2f-95bc-33d8312e7a7a"
+      "id": "8f8f7a6e-62c7-4c2f-95bc-33d8312e7a7a",
+      "accountId": "7a8f7a6e-62c7-4c2f-95bc-33d8312e7a7b",
+      "account": {
+        "id": "7a8f7a6e-62c7-4c2f-95bc-33d8312e7a7b",
+        "email": "customer@example.com",
+        "displayName": "Nguyễn Văn A"
+      },
+      "subject": "Cần hỗ trợ đơn hàng",
+      "status": "OPEN",
+      "lastMessageAt": "2026-12-15T08:00:00.000Z",
+      "metadata": null,
+      "messages": [],
+      "createdAt": "2026-12-15T08:00:00.000Z",
+      "updatedAt": "2026-12-15T08:00:00.000Z"
     }
   },
   "message": "OK",

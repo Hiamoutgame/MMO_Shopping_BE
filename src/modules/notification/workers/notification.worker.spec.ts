@@ -1,6 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { NotificationWorker } from './notification.worker';
-import { NotificationService } from '../services/notification/notification.service';
+import {
+  LoopAnimationData,
+  NotificationService,
+} from '../services/notification/notification.service';
 import { Job } from 'bull';
 
 describe('NotificationWorker', () => {
@@ -41,13 +44,12 @@ describe('NotificationWorker', () => {
       const mockJob = {
         id: '123',
         data: jobData,
-      } as Job;
+      } as Job<LoopAnimationData>;
 
+      const pushSpy = jest.spyOn(notificationService, 'pushLoopAnimation');
       await worker.handlePushLoopAnimation(mockJob);
 
-      expect(notificationService.pushLoopAnimation).toHaveBeenCalledWith(
-        jobData,
-      );
+      expect(pushSpy).toHaveBeenCalledWith(jobData);
     });
 
     it('should handle guest user notification', async () => {
@@ -62,13 +64,12 @@ describe('NotificationWorker', () => {
       const mockJob = {
         id: '456',
         data: jobData,
-      } as Job;
+      } as Job<LoopAnimationData>;
 
+      const pushSpy = jest.spyOn(notificationService, 'pushLoopAnimation');
       await worker.handlePushLoopAnimation(mockJob);
 
-      expect(notificationService.pushLoopAnimation).toHaveBeenCalledWith(
-        jobData,
-      );
+      expect(pushSpy).toHaveBeenCalledWith(jobData);
     });
 
     it('should throw error when notification service fails', async () => {
@@ -83,7 +84,7 @@ describe('NotificationWorker', () => {
       const mockJob = {
         id: '789',
         data: jobData,
-      } as Job;
+      } as Job<LoopAnimationData>;
 
       const error = new Error('Broadcast failed');
       jest

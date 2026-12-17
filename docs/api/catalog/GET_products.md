@@ -65,14 +65,7 @@ Lọc sản phẩm đang bán theo category, giá, trạng thái bán và tồn 
         "categories": [
           { "id": "cat-ai-uuid", "name": "Tài khoản AI", "slug": "tai-khoan-ai" }
         ],
-        "variants": [
-          {
-            "id": "variant-uuid",
-            "name": "1 tháng",
-            "price": "190000",
-            "availableQuantity": 12
-          }
-        ]
+        "warrantyDurationDays": 30
       }
     ],
     "total": 1,
@@ -85,7 +78,7 @@ Lọc sản phẩm đang bán theo category, giá, trạng thái bán và tồn 
 }
 ```
 
-Mỗi item cùng shape như public product detail; `variants` chứa variant `ACTIVE` + fulfillment `AUTO`, `price` là decimal string.
+Mỗi item cùng shape như public product detail. Không còn `variants` (spec 008): `minPrice` (decimal string, `null` khi hết hàng) là giá thấp nhất và `totalAvailable` là số tài khoản đang bán của Kho; `warrantyDurationDays` là thời hạn bảo hành chung (`null` = không bảo hành). Bộ lọc `minPrice`/`maxPrice` áp lên giá từng tài khoản. Để xem từng tài khoản và giá riêng, dùng `GET /api/v1/listings?productId=`.
 
 ### Error example
 
@@ -110,9 +103,9 @@ Mỗi item cùng shape như public product detail; `variants` chứa variant `AC
 
 ## Ràng buộc nghiệp vụ
 
-- Public list chỉ trả `Product`/`ProductVariant` `ACTIVE`, chưa soft delete và còn khả năng bán.
+- Public list chỉ trả `Product` (Kho) `ACTIVE`, chưa soft delete và còn tài khoản đang bán (spec 008: không còn biến thể).
 - V1 không có domain đánh giá, nên không nhận filter theo điểm đánh giá.
-- Admin thay đổi product/category/variant phải ghi `AdminAuditLog`.
+- Admin thay đổi product/category phải ghi `AdminAuditLog`.
 - Endpoint list phải phân trang theo envelope chuẩn và không trả dữ liệu ngoài quyền truy cập.
 
 ## Idempotency
@@ -127,7 +120,7 @@ GET endpoint là read-only và có thể retry an toàn.
 
 ## Dữ liệu nhạy cảm
 
-- Không trả SKU, trạng thái nội bộ, kiểu bàn giao, giá bán tối thiểu và mốc tạo/cập nhật.
+- Không trả trạng thái nội bộ, giá vốn, giá bán tối thiểu và mốc tạo/cập nhật.
 - Không trả `passwordHash`, refresh-token hash, `encryptedPayload`, tool credentials hoặc payload giao hàng của user khác.
 - Secret/config nhạy cảm phải redacted trong response và audit diff.
 

@@ -8,8 +8,9 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { Repository } from 'typeorm';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { RolesGuard, ROLES_KEY } from './roles.guard';
+import { RolesGuard } from './roles.guard';
 import { Account } from '../../modules/identity/entities/account.entity';
+import { Role } from '../../modules/identity/entities/role.entity';
 import { AccountStatus } from '../../modules/identity/enums/account-status.enum';
 
 describe('RolesGuard - Access Control (BIZ-05, BIZ-20)', () => {
@@ -49,8 +50,13 @@ describe('RolesGuard - Access Control (BIZ-05, BIZ-20)', () => {
     accountRepo = module.get(getRepositoryToken(Account));
   });
 
+  type MockRequest = {
+    headers: { authorization?: string };
+    user?: { roleCode?: string };
+  };
+
   const createMockExecutionContext = (token?: string): ExecutionContext => {
-    const request = {
+    const request: MockRequest = {
       headers: {
         authorization: token ? `Bearer ${token}` : undefined,
       },
@@ -59,11 +65,11 @@ describe('RolesGuard - Access Control (BIZ-05, BIZ-20)', () => {
 
     return {
       switchToHttp: () => ({
-        getRequest: () => request,
+        getRequest: <T = MockRequest>() => request as unknown as T,
       }),
       getHandler: jest.fn(),
       getClass: jest.fn(),
-    } as any;
+    } as unknown as ExecutionContext;
   };
 
   describe('No role requirement (public endpoints)', () => {
@@ -142,7 +148,7 @@ describe('RolesGuard - Access Control (BIZ-05, BIZ-20)', () => {
         id: 'admin-suspended',
         email: 'suspended@example.com',
         status: AccountStatus.SUSPENDED,
-        role: { id: 'role-admin', code: 'ADMIN' } as any,
+        role: { id: 'role-admin', code: 'ADMIN' } as Role,
       } as Account);
 
       const context = createMockExecutionContext('valid-token');
@@ -164,7 +170,7 @@ describe('RolesGuard - Access Control (BIZ-05, BIZ-20)', () => {
       const mockUserAccount: Partial<Account> = {
         id: 'user-account-id',
         email: 'user@example.com',
-        role: { id: 'role-user', code: 'USER' } as any,
+        role: { id: 'role-user', code: 'USER' } as Role,
       };
 
       jest
@@ -191,7 +197,7 @@ describe('RolesGuard - Access Control (BIZ-05, BIZ-20)', () => {
       const mockUserAccount: Partial<Account> = {
         id: 'user-account-id',
         email: 'user@example.com',
-        role: { id: 'role-user', code: 'USER' } as any,
+        role: { id: 'role-user', code: 'USER' } as Role,
       };
 
       jest
@@ -203,9 +209,9 @@ describe('RolesGuard - Access Control (BIZ-05, BIZ-20)', () => {
 
       expect(result).toBe(true);
 
-      const request = context.switchToHttp().getRequest();
+      const request = context.switchToHttp().getRequest<MockRequest>();
       expect(request.user).toBeDefined();
-      expect(request.user.roleCode).toBe('USER');
+      expect(request.user?.roleCode).toBe('USER');
     });
   });
 
@@ -220,7 +226,7 @@ describe('RolesGuard - Access Control (BIZ-05, BIZ-20)', () => {
       const mockAdminAccount: Partial<Account> = {
         id: 'admin-account-id',
         email: 'admin@example.com',
-        role: { id: 'role-admin', code: 'ADMIN' } as any,
+        role: { id: 'role-admin', code: 'ADMIN' } as Role,
       };
 
       jest
@@ -232,9 +238,9 @@ describe('RolesGuard - Access Control (BIZ-05, BIZ-20)', () => {
 
       expect(result).toBe(true);
 
-      const request = context.switchToHttp().getRequest();
+      const request = context.switchToHttp().getRequest<MockRequest>();
       expect(request.user).toBeDefined();
-      expect(request.user.roleCode).toBe('ADMIN');
+      expect(request.user?.roleCode).toBe('ADMIN');
     });
 
     it('should NOT allow ADMIN to access USER-role-restricted endpoints', async () => {
@@ -250,7 +256,7 @@ describe('RolesGuard - Access Control (BIZ-05, BIZ-20)', () => {
       const mockAdminAccount: Partial<Account> = {
         id: 'admin-account-id',
         email: 'admin@example.com',
-        role: { id: 'role-admin', code: 'ADMIN' } as any,
+        role: { id: 'role-admin', code: 'ADMIN' } as Role,
       };
 
       jest
@@ -278,7 +284,7 @@ describe('RolesGuard - Access Control (BIZ-05, BIZ-20)', () => {
       const mockAccount: Partial<Account> = {
         id: 'account-id-legacy',
         email: 'legacy@example.com',
-        role: { id: 'role-user', code: 'USER' } as any,
+        role: { id: 'role-user', code: 'USER' } as Role,
       };
 
       jest

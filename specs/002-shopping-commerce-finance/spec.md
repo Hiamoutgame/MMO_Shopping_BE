@@ -10,6 +10,8 @@
 
 Dự thảo checkout theo một inventory item dành cho backend đối tác dùng lại ví, ledger và kho của mảng này. [Spec API bán lại 007](../007-user-partner-api/spec.md)
 
+> **Cập nhật 17/12/2026 (spec 008):** bỏ `ProductVariant`. Giỏ, checkout ví, QR và kho dùng tài khoản (`InventoryItem`) có `productId` và `price` riêng. Xem [spec 008](../008-remove-product-variant/spec.md); phần mô tả cũ về variant trong file này đã được thay. Triển khai code đang thực hiện.
+
 ## User Scenarios & Testing *(mandatory)*
 
 <!--
@@ -20,12 +22,11 @@ Dự thảo checkout theo một inventory item dành cho backend đối tác dù
 
 ### User Story 1 - Giỏ hàng, yêu thích và lượt xem sản phẩm (Priority: P1)
 
-Là khách (`USER`), tôi thêm biến thể sản phẩm vào giỏ, đổi số lượng, xoá, lưu sản phẩm
+Là khách (`USER`), tôi thêm tài khoản TikTok đang bán vào giỏ, xoá khỏi giỏ, lưu sản phẩm
 yêu thích và để hệ thống ghi nhận lượt xem, để chuẩn bị cho bước thanh toán.
 
 Nguồn: [GET /cart](contracts/shopping/GET_cart.md),
 [POST /cart/items](contracts/shopping/POST_cart_items.md),
-[PATCH /cart/items/{id}](contracts/shopping/PATCH_cart_items_id.md),
 [DELETE /cart/items/{id}](contracts/shopping/DELETE_cart_items_id.md),
 [GET /favorites](contracts/shopping/GET_favorites.md),
 [POST /favorites](contracts/shopping/POST_favorites.md),
@@ -42,10 +43,10 @@ và `src/modules/shopping/controllers/shopping.controller.ts` theo `FR-001..FR-0
 
 **Acceptance Scenarios**:
 
-1. **Given** một variant đã có trong giỏ, **When** gọi `POST /api/v1/cart/items` với cùng
-   variant, **Then** quantity của item hiện có được tăng, không tạo item trùng variant
-   trong cùng giỏ.
-2. **Given** một cart item của tài khoản A, **When** tài khoản B gọi `PATCH` hoặc `DELETE`
+1. **Given** một tài khoản đã có trong giỏ, **When** gọi `POST /api/v1/cart/items` với cùng
+   `inventoryItemId`, **Then** trả `200` với dòng hiện có, không tạo dòng trùng trong cùng
+   giỏ và không có `quantity` (spec 008).
+2. **Given** một cart item của tài khoản A, **When** tài khoản B gọi `DELETE`
    trên item đó, **Then** request bị từ chối và dữ liệu không đổi.
 3. **Given** khách đã yêu thích một product, **When** thêm lại cùng product, **Then**
    không phát sinh bản ghi favorite thứ hai (unique `(accountId, productId)`).
@@ -147,6 +148,10 @@ Nguồn: [POST /admin/orders/{id}/refund](contracts/commerce/POST_admin_orders_i
 
 Là chủ shop, tôi tạo, xem, sửa và vô hiệu voucher giảm giá để vận hành chương trình khuyến mãi.
 
+> **Cập nhật 15/12/2026 (đã chốt — `BIZ-UI-04`, `BIZ-UI-06`):**
+> - Mã voucher (`code`) tự sinh mặc định (admin có thể bấm sinh lại hoặc chỉnh nếu cần); trường Tên có gợi ý/placeholder rõ ràng trên UI.
+> - Gỡ bỏ hoàn toàn phạm vi voucher theo `seasons` và `packages` (cả hai module đã chốt gỡ bỏ ở FE, BE và DB).
+
 Nguồn: [POST /admin/vouchers](contracts/commerce/POST_admin_vouchers.md),
 [GET /admin/vouchers](contracts/commerce/GET_admin_vouchers.md),
 [GET /admin/vouchers/{id}](contracts/commerce/GET_admin_vouchers_id.md),
@@ -234,6 +239,19 @@ và kiểm tra ví chỉ được cộng một lần.
 Là chủ shop, tôi nhập hàng số vào kho chung, xem, tìm và cập nhật trạng thái hàng mà
 payload luôn được mã hoá và không lộ trong response.
 
+> **Cập nhật 15/12/2026 (đã chốt — `BIZ-UI-03`, `BIZ-UI-04`):**
+> - **Kho hàng CHỈ quản lý tài khoản TikTok** mà shop bán ra. Dịch vụ **Buff tương tác** gọi API nhà cung cấp ngoài nên KHÔNG thuộc kho hàng và không xuất hiện trong bộ lọc/dropdown kho.
+> - **ID tự sinh và rút gọn trên UI:** mọi ID item/Kho đều tự sinh; giao diện hiển thị dạng `5 ký tự đầu + .... + 4 ký tự cuối` (ví dụ `tktok_...._qWZt`).
+> - **Nhập hàng hàng loạt bằng file `.txt` / `.xlsx` (Excel) có Column Mapping & Preset:**
+>   1. **Chọn file & tách cột:** `.txt` cho chọn delimiter (`|`, `:`, `;`, `,`, `Tab`, hoặc tự nhập) + checkbox *"Dòng đầu là tiêu đề/ghi chú"*; `.xlsx` tự đọc sheet và các cột.
+>   2. **Preview 5 dòng đầu & Map cột:** hiển thị bảng `Cột 1 | Cột 2 | ...`, phía trên mỗi cột có dropdown gán vào 1 trong 4 nhóm:
+>      - `payload` (thông tin đăng nhập — **mã hóa**, chỉ chủ đơn thấy): `username`, `password`, `email`, `emailPassword`, `2fa`, `cookie`, hoặc trường tùy chỉnh.
+>      - `publicMetadata` (thông tin công khai — khách xem trước khi mua): `followerCount`, `videoCount`, `niche`, `engagementRate`, ...
+>      - `costPrice` (giá vốn): map từ 1 cột trong file, hoặc không map và nhập 1 giá vốn chung cho cả lô.
+>      - `ignore`: bỏ qua cột thừa.
+>   3. **Lưu mẫu cấu hình (`Preset/Template`):** lưu cấu hình delimiter + mapping cột theo tên nguồn hàng (vd: `"Nguồn A: user|pass|mail|2fa"`) để lần sau chọn là tự khớp.
+>   4. **2 ràng buộc an toàn bắt buộc:** phân tách cứng `payload` (mã hóa) vs `publicMetadata` (công khai) ngay tại bước map (`BIZ-09`, `BIZ-TIKTOK-02`); kiểm tra lệch số cột trước khi lưu và đánh dấu đỏ các dòng lệch ở bước preview để admin sửa hoặc bỏ qua.
+
 Nguồn: [POST /admin/inventory-items](contracts/inventory/POST_admin_inventory_items.md),
 [GET /admin/inventory-items](contracts/inventory/GET_admin_inventory_items.md),
 [GET /admin/inventory-items/{id}](contracts/inventory/GET_admin_inventory_items_id.md),
@@ -248,8 +266,8 @@ tra response list/detail không có `payload`/`encryptedPayload`; thử chuyển
 
 **Acceptance Scenarios**:
 
-1. **Given** admin gửi `productVariantId` và `payload` object, **When** `POST`, **Then**
-   payload được mã hoá trước khi lưu và response chỉ trả metadata đã loại payload.
+1. **Given** admin gửi `productId`, `price` và `payload` object, **When** `POST`, **Then**
+   tài khoản lưu đúng Kho và giá; payload được mã hoá trước khi lưu và response chỉ trả metadata đã loại payload.
 2. **Given** item `SOLD`, **When** admin cố chuyển về `AVAILABLE`, **Then** bị từ chối.
 3. **Given** chuyển trạng thái hợp lệ (`AVAILABLE -> RESERVED -> SOLD`, `AVAILABLE/RESERVED
    -> VOID`), **When** admin `PATCH`, **Then** cập nhật và ghi audit.
@@ -258,9 +276,10 @@ tra response list/detail không có `payload`/`encryptedPayload`; thử chuyển
 
 ### Edge Cases
 
-- Thêm vào giỏ variant đã tồn tại: tăng quantity, không tạo item trùng.
-- Giỏ chứa variant không còn active hoặc hết inventory khả dụng: `GET /cart` chỉ trả item
-  active/inventory khả dụng.
+- Thêm vào giỏ tài khoản đã có: trả `200`, không tạo dòng trùng.
+- Giỏ chứa tài khoản không còn đang bán hoặc Kho ngừng bán: `GET /cart` vẫn trả dòng đó với
+  `isPurchasable = false`; checkout từ chối với `400 INVENTORY_NOT_AVAILABLE`, không cấp tài
+  khoản khác thay thế.
 - Checkout với `cartId` không thuộc account hiện tại: bị từ chối.
 - Hai checkout đồng thời cùng tranh item tồn kho cuối: một thành công, một lỗi xung đột
   (`409 CONCURRENT_MODIFICATION` hoặc lỗi chuyên biệt).
@@ -271,7 +290,7 @@ tra response list/detail không có `payload`/`encryptedPayload`; thử chuyển
 - SePay không gửi được tới URL `http://`; bắt buộc HTTPS cho webhook.
 - Callback payment provider chung (`/callbacks/payment-providers/SEPAY`) bị từ chối
   `400 UNSUPPORTED_PROVIDER`; SePay chỉ đi qua webhook riêng.
-- `PATCH` inventory có thể sửa `productVariantId`/`payload` của hàng đã bán: source chưa chặn.
+- `PATCH` inventory có thể sửa `payload` của hàng đã bán: source chưa chặn. Từ spec 008, đổi `productId`/`price` của tài khoản `RESERVED`/`SOLD` bị chặn bằng `409 CONFLICT`.
   `[NEEDS CLARIFICATION: cần giới hạn sửa hàng đã giao (SOLD) và test đồng thời theo workflow kho.]`
 - `POST /deposits` có hai mô tả: phần thân file là mẫu cũ (`amount`, `provider`, `returnUrl?`)
   còn ghi chú cập nhật 23/10/2026 nói body chỉ còn `amount`.
@@ -292,11 +311,12 @@ tra response list/detail không có `payload`/`encryptedPayload`; thử chuyển
 
 **Shopping**
 
-- **FR-001**: Cart item PHẢI trỏ tới `ProductVariant`, `quantity` > 0, không trùng variant
-  trong cùng cart. Nguồn: [POST /cart/items](contracts/shopping/POST_cart_items.md),
-  [PATCH /cart/items/{id}](contracts/shopping/PATCH_cart_items_id.md).
-- **FR-002**: `GET /cart` PHẢI trả cart hiện tại với item theo variant active/inventory khả
-  dụng. Nguồn: [GET /cart](contracts/shopping/GET_cart.md).
+- **FR-001**: Cart item PHẢI trỏ tới `InventoryItem` (một dòng giỏ là một tài khoản), không có
+  `quantity`, không trùng tài khoản trong cùng cart; thêm lại là idempotent (`200`). Nguồn:
+  [POST /cart/items](contracts/shopping/POST_cart_items.md); hợp đồng theo
+  [spec 008](../008-remove-product-variant/spec.md) (đã bỏ `PATCH /cart/items/{id}`).
+- **FR-002**: `GET /cart` PHẢI trả cart hiện tại với mỗi dòng là một tài khoản kèm giá hiện
+  tại và cờ `isPurchasable`. Nguồn: [GET /cart](contracts/shopping/GET_cart.md).
 - **FR-003**: Favorite PHẢI unique theo `(accountId, productId)`; thêm/xoá/liệt kê chỉ trong
   phạm vi tài khoản hiện tại. Nguồn: [POST /favorites](contracts/shopping/POST_favorites.md),
   [DELETE /favorites/{productId}](contracts/shopping/DELETE_favorites_product_id.md),
@@ -308,13 +328,14 @@ tra response list/detail không có `payload`/`encryptedPayload`; thử chuyển
 
 **Commerce**
 
-- **FR-006**: Checkout PHẢI lock wallet và inventory, snapshot giá/bảo hành, áp voucher qua
+- **FR-006**: Checkout PHẢI lock wallet và đúng các tài khoản trong giỏ (không thay thế bằng tài
+  khoản khác; không còn bán → `400 INVENTORY_NOT_AVAILABLE`), snapshot giá/bảo hành, áp voucher qua
   `VoucherRedemption`, ghi ledger và chống bán trùng trong cùng một transaction. Nguồn:
   [POST /checkout](contracts/commerce/POST_checkout.md), `BIZ-10`, `BIZ-11`.
 - **FR-007**: Checkout PHẢI yêu cầu header `Idempotency-Key`; replay hợp lệ trả lại resource
   đã tạo. Nguồn: [POST /checkout](contracts/commerce/POST_checkout.md).
 - **FR-008**: Checkout KHÔNG nhận `sellerId`, `sellerCode` hoặc giá cuối từ frontend; tính
-  giá từ giá variant, không gọi Price Engine, hiện chỉ giao `AUTO`; account lấy từ token.
+  giá từ giá từng tài khoản (`InventoryItem.price`), không gọi Price Engine, hiện chỉ giao `AUTO`; account lấy từ token.
   Nguồn: [POST /checkout](contracts/commerce/POST_checkout.md),
   [API shop một chủ](../004-single-owner-shop/contracts/api-single-owner-shop.md).
 - **FR-009**: Voucher PHẢI active, trong thời gian hiệu lực, đạt minimum amount, còn global
@@ -379,7 +400,7 @@ tra response list/detail không có `payload`/`encryptedPayload`; thử chuyển
 
 **Inventory**
 
-- **FR-025**: Kho là kho chung của shop; `ADMIN` quản lý, không cần role/hồ sơ seller.
+- **FR-025**: Kho là kho chung của shop, **chỉ chứa sản phẩm TikTok** (không chứa Buff tương tác); `ADMIN` quản lý, không cần role/hồ sơ seller (`BIZ-UI-03`).
   Nguồn: [GET /admin/inventory-items](contracts/inventory/GET_admin_inventory_items.md).
 - **FR-026**: `payload` PHẢI được backend mã hoá; `encryptedPayload`/`payload` KHÔNG xuất
   hiện trong list hay detail. Nguồn: [POST](contracts/inventory/POST_admin_inventory_items.md),
@@ -387,8 +408,7 @@ tra response list/detail không có `payload`/`encryptedPayload`; thử chuyển
 - **FR-027**: Status transition hợp lệ: `AVAILABLE -> RESERVED -> SOLD`,
   `AVAILABLE/RESERVED -> VOID`; không chuyển `SOLD` về `AVAILABLE`; mỗi thay đổi ghi audit.
   Nguồn: [PATCH /admin/inventory-items/{id}](contracts/inventory/PATCH_admin_inventory_items_id.md).
-- **FR-028**: Nhập kho hiện hỗ trợ một item mỗi request; nhập hàng loạt chưa có.
-  Nguồn: [POST /admin/inventory-items](contracts/inventory/POST_admin_inventory_items.md).
+- **FR-028** *(Cập nhật 15/12/2026 — đã chốt)*: Ngoài nhập lẻ từng item (`POST /admin/inventory-items`), hệ thống PHẢI hỗ trợ **nhập hàng loạt từ file `.txt` (chọn delimiter + tùy chọn dòng tiêu đề) hoặc `.xlsx` (đọc sheet/cột)** cho sản phẩm TikTok với quy trình: Preview 5 dòng đầu + kiểm tra lệch cột (đánh dấu đỏ dòng lỗi để sửa hoặc bỏ qua) → Map từng cột vào 4 nhóm (`payload` mã hóa / `publicMetadata` công khai / `costPrice` hoặc giá vốn chung / `ignore`) → Lưu/chọn **Preset cấu hình nguồn hàng**. Bắt buộc phân tách cứng `payload` và `publicMetadata` trước khi lưu (`BIZ-09`, `BIZ-TIKTOK-02`).
 
 **Chung**
 
@@ -401,8 +421,8 @@ tra response list/detail không có `payload`/`encryptedPayload`; thử chuyển
 
 ### Key Entities
 
-- **Cart / CartItem**: giỏ của account; item trỏ `ProductVariant`, unique theo variant
-  trong giỏ. Code: `src/modules/shopping/entities/`.
+- **Cart / CartItem**: giỏ của account; item trỏ `InventoryItem`, unique theo
+  `(cartId, inventoryItemId)`, không có `quantity`. Code: `src/modules/shopping/entities/`.
 - **Favorite**: unique `(accountId, productId)`. **ProductView**: lượt xem theo account hoặc `sessionId`.
 - **Order / OrderItem**: đơn và dòng hàng, snapshot giá/bảo hành. Code: `src/modules/commerce/entities/`.
 - **Voucher / VoucherRedemption**: mã giảm giá và lịch sử dùng.

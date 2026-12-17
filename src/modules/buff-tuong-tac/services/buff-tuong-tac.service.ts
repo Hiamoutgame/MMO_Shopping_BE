@@ -35,10 +35,21 @@ import {
   UpdateRequestStatusDto,
 } from '../dto/campaign.dto';
 import { CreateBuffRequestDto } from '../dto/buff-request.dto';
+import { SettingsService } from '../../system/services/settings.service';
+import {
+  BUFF_PRICING_SETTINGS_GROUP,
+  DEFAULT_BUFF_PRICING,
+  sellPricePerThousand,
+  type BuffPricingSettings,
+} from '../buff-pricing';
 import {
   TangTuongTacApiService,
   type ProviderService,
 } from '../../external-integrations/services/tang-tuong-tac-api.service';
+
+function hasCost(rate: string): boolean {
+  return /^\d+(\.\d+)?$/.test(rate) && money(rate).gt(0);
+}
 
 // Gói không đặt thời hạn vẫn cần end_time vì cột này NOT NULL.
 const OPEN_ENDED = new Date('2099-12-31T00:00:00.000Z');
@@ -119,6 +130,7 @@ export class BuffTuongTacService {
     private externalApi: TangTuongTacApiService,
     @InjectQueue('buff-requests')
     private requestQueue: Queue,
+    private settingsService: SettingsService,
   ) {}
 
   async createCampaign(dto: CreateCampaignDto): Promise<BuffCampaign> {
@@ -132,11 +144,9 @@ export class BuffTuongTacService {
       throw new BadRequestException('Start time must be before end time');
     }
 
-    const { productId, pricePerThousand } = dto;
-    if (Boolean(productId) === Boolean(pricePerThousand)) {
-      throw new BadRequestException(
-        'Provide either pricePerThousand or productId',
-      );
+    const { productId } = dto;
+    if (!productId && dto.externalServiceId == null) {
+      throw new BadRequestException('Chọn một dịch vụ của nhà cung cấp.');
     }
     if (productId) {
       const product = await this.productRepo.findOne({
@@ -157,13 +167,14 @@ export class BuffTuongTacService {
       );
     }
 
-    const external =
+    const resolved =
       dto.externalServiceId != null
         ? await this.resolveExternalService(
             dto.externalServiceId,
             dto.maxQuantityPerOrder,
           )
         : null;
+    const external = resolved?.columns;
     const maxQuantityPerOrder =
       dto.maxQuantityPerOrder ?? external?.externalMaxQuantity;
     if (maxQuantityPerOrder === undefined) {
@@ -173,7 +184,6 @@ export class BuffTuongTacService {
     }
 
     const campaign = this.campaignRepo.create({
-      seasonId: dto.seasonId,
       productId,
       name: dto.name,
       slug,
@@ -188,7 +198,65 @@ export class BuffTuongTacService {
       status: CampaignStatus.DRAFT,
     });
 
-    return this.saveCampaign(campaign, pricePerThousand);
+    return this.saveCampaign(
+      campaign,
+      resolved && !productId
+        ? sellPricePerThousand(resolved.rate, await this.getPricingSettings())
+        : undefined,
+    );
+  }
+
+  async getPricingSettings(): Promise<BuffPricingSettings> {
+    const stored = await this.settingsService.getGroup(
+      BUFF_PRICING_SETTINGS_GROUP,
+    );
+    const pick = (key: keyof BuffPricingSettings): number => {
+      const value = stored[key];
+      return typeof value === 'number' ? value : DEFAULT_BUFF_PRICING[key];
+    };
+    return {
+      usdToVnd: pick('usdToVnd'),
+      commissionPercent: pick('commissionPercent'),
+    };
+  }
+
+  async updatePricingSettings(settings: BuffPricingSettings) {
+    await this.settingsService.setGroup(BUFF_PRICING_SETTINGS_GROUP, {
+      usdToVnd: settings.usdToVnd,
+      commissionPercent: settings.commissionPercent,
+    });
+    return { settings, ...(await this.repriceAll()) };
+  }
+
+  // Giá nhà cung cấp thay đổi thì giá bán đổi theo.
+  @Cron('0 0 * * * *', { waitForCompletion: true })
+  async refreshPrices(): Promise<void> {
+    try {
+      await this.repriceAll();
+    } catch (error) {
+      this.logger.warn(`Không cập nhật được giá buff: ${String(error)}`);
+    }
+  }
+
+  async repriceAll(): Promise<{ updated: number; unavailable: string[] }> {
+    const [settings, services, campaigns] = await Promise.all([
+      this.getPricingSettings(),
+      this.externalApi.listOrderableServices(),
+      this.campaignRepo.find({ where: { externalServiceId: Not(IsNull()) } }),
+    ]);
+    const rates = new Map(services.map((s) => [s.serviceId, s.rate]));
+    const unavailable: string[] = [];
+    let updated = 0;
+    for (const campaign of campaigns) {
+      const rate = rates.get(campaign.externalServiceId!);
+      if (!rate || !hasCost(rate)) {
+        unavailable.push(campaign.name);
+        continue;
+      }
+      await this.saveCampaign(campaign, sellPricePerThousand(rate, settings));
+      updated += 1;
+    }
+    return { updated, unavailable };
   }
 
   async findAll(): Promise<BuffCampaign[]> {
@@ -293,7 +361,7 @@ export class BuffTuongTacService {
   async findById(id: string): Promise<BuffCampaign> {
     const campaign = await this.campaignRepo.findOne({
       where: { id },
-      relations: { product: true, season: true },
+      relations: { product: true },
     });
 
     if (!campaign) {
@@ -326,25 +394,23 @@ export class BuffTuongTacService {
     if (dto.platform != null) campaign.platform = dto.platform.trim();
     const externalServiceId =
       dto.externalServiceId ?? campaign.externalServiceId;
-    if (
-      externalServiceId != null &&
-      (dto.externalServiceId != null ||
-        !campaign.externalServiceType ||
-        dto.maxQuantityPerOrder !== undefined)
-    ) {
-      Object.assign(
-        campaign,
-        await this.resolveExternalService(
-          externalServiceId,
-          campaign.maxQuantityPerOrder,
-        ),
+    let pricePerThousand: string | undefined;
+    if (externalServiceId != null) {
+      const resolved = await this.resolveExternalService(
+        externalServiceId,
+        campaign.maxQuantityPerOrder,
+      );
+      Object.assign(campaign, resolved.columns);
+      pricePerThousand = sellPricePerThousand(
+        resolved.rate,
+        await this.getPricingSettings(),
       );
     }
     if (dto.buffType !== undefined) campaign.buffType = dto.buffType;
     campaign.startTime = startTime;
     campaign.endTime = endTime;
 
-    return this.saveCampaign(campaign, dto.pricePerThousand);
+    return this.saveCampaign(campaign, pricePerThousand);
   }
 
   async joinCampaign(
@@ -456,7 +522,6 @@ export class BuffTuongTacService {
       productId: campaign.productId,
       accountId,
       quantity,
-      seasonId: campaign.seasonId ?? undefined,
     });
     if (money(price.finalPrice).lte(0)) {
       throw new BadRequestException({
@@ -504,11 +569,17 @@ export class BuffTuongTacService {
         'Select a supported provider service with a valid quantity range',
       );
     }
+    if (!hasCost(service.rate)) {
+      throw new BadRequestException('Dịch vụ này chưa có giá nhập.');
+    }
     return {
-      externalServiceId: serviceId,
-      externalServiceType: service.type,
-      externalMinQuantity: service.min,
-      externalMaxQuantity: service.max,
+      rate: service.rate,
+      columns: {
+        externalServiceId: serviceId,
+        externalServiceType: service.type,
+        externalMinQuantity: service.min,
+        externalMaxQuantity: service.max,
+      },
     };
   }
 

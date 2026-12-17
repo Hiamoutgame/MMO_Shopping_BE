@@ -97,7 +97,7 @@ Nếu `Idempotency-Key` đã xử lý, trả lại order + payment info đã t�
 - `EMAIL_REQUIRED` - Guest checkout cần email
 - `EMAIL_VERIFICATION_REQUIRED` - Email chưa verify (send OTP)
 - `CART_EMPTY` - Giỏ hàng trống
-- `INVENTORY_NOT_AVAILABLE` - Hết hàng
+- `INVENTORY_NOT_AVAILABLE` - Một tài khoản trong giỏ không còn bán (400); hệ thống không cấp tài khoản khác thay thế (spec 008)
 - `VOUCHER_INVALID` - Voucher không hợp lệ
 - `IDEMPOTENCY_REPLAYED` - Request trùng lặp
 
@@ -127,7 +127,7 @@ Nếu `Idempotency-Key` đã xử lý, trả lại order + payment info đã t�
 **Given**: Checkout direct payment thành công  
 **When**: Tạo order  
 **Then**:
-1. Inventory items chuyển `AVAILABLE` → `RESERVED`
+1. Đúng các tài khoản trong giỏ chuyển `AVAILABLE` → `RESERVED` (khóa theo `inventoryItemId`, không chọn theo thứ tự nhập; spec 008)
 2. Set `reservedUntil = now() + 15 minutes`
 3. Link với order: `orderItemId = order_item.id`
 
@@ -146,9 +146,9 @@ Nếu `Idempotency-Key` đã xử lý, trả lại order + payment info đã t�
 5. Trigger notification (loop animation)
 6. Order chuyển `PENDING` → `PROCESSING` → `COMPLETED`
 
-Nếu số món đang giữ không khớp số lượng của đơn, giao dịch chuyển `NEEDS_REVIEW` với lý do `DIRECT_PAYMENT_INVENTORY_UNAVAILABLE` và đơn giữ nguyên.
+Nếu các tài khoản đang giữ không khớp các dòng của đơn, giao dịch chuyển `NEEDS_REVIEW` với lý do `DIRECT_PAYMENT_INVENTORY_UNAVAILABLE` và đơn giữ nguyên.
 
-Khi đơn thành `PAID`, giỏ hàng bị trừ đúng số lượng đã mua. Món khách thêm vào giỏ trong lúc chờ chuyển khoản vẫn còn.
+Khi đơn thành `PAID`, chỉ các dòng giỏ của đúng những tài khoản đã mua bị xóa. Tài khoản khách thêm vào giỏ trong lúc chờ chuyển khoản vẫn còn.
 
 Một giao dịch ngân hàng khác cho đơn đã trả tiền chuyển `NEEDS_REVIEW` với lý do `DIRECT_PAYMENT_ALREADY_PROCESSED`, để admin chuyển trả lại khách. SePay gửi lại cùng một giao dịch thì không xử lý lần hai.
 
@@ -156,7 +156,7 @@ Một giao dịch ngân hàng khác cho đơn đã trả tiền chuyển `NEEDS_
 
 Giống wallet checkout:
 - Snapshot giá tại thời điểm tạo order
-- Giá không đổi dù variant price thay đổi sau đó
+- Giá không đổi dù giá tài khoản (`InventoryItem.price`) thay đổi sau đó
 
 ### BR-DC-06: Voucher Application
 

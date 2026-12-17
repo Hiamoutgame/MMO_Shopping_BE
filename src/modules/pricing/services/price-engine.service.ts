@@ -3,20 +3,15 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import Decimal from 'decimal.js';
 import { PriceTier } from '../entities/price-tier.entity';
-import { PriceRule } from '../entities/price-rule.entity';
 import { Product } from '../../catalog/entities/product.entity';
 import { Account } from '../../identity/entities/account.entity';
 import { Voucher } from '../../commerce/entities/voucher.entity';
-import { Package } from '../../packages/entities/package.entity';
-import { PriceRuleType } from '../enums/price-rule-type.enum';
 import { DiscountType } from '../../commerce/enums/discount-type.enum';
 
 export interface CalculatePriceParams {
   productId: string;
   accountId: string;
   quantity: number;
-  seasonId?: string;
-  packageId?: string;
   couponCode?: string;
 }
 
@@ -50,10 +45,6 @@ export class PriceEngineService {
     private accountRepo: Repository<Account>,
     @InjectRepository(PriceTier)
     private priceTierRepo: Repository<PriceTier>,
-    @InjectRepository(PriceRule)
-    private priceRuleRepo: Repository<PriceRule>,
-    @InjectRepository(Package)
-    private packageRepo: Repository<Package>,
     @InjectRepository(Voucher)
     private voucherRepo: Repository<Voucher>,
   ) {}
@@ -62,13 +53,11 @@ export class PriceEngineService {
    * CORE PRICING ENGINE
    *
    * Pipeline:
-   * 1. Base Price (from Product or Package)
+   * 1. Base Price (from Product)
    * 2. Customer Pricing (USER policy for all purchasing accounts)
    * 3. Quantity Tier Discount
-   * 4. Seasonal Pricing
-   * 5. Package Discount
-   * 7. Coupon Discount
-   * 8. Price Floor Enforcement
+   * 4. Coupon Discount
+   * 5. Price Floor Enforcement
    *
    * CRITICAL: Discounts are applied SEQUENTIALLY, not additively
    */
@@ -116,7 +105,6 @@ export class PriceEngineService {
       params.productId,
       roleCode,
       params.quantity,
-      params.seasonId,
     );
 
     if (rolePriceTier) {
@@ -141,7 +129,6 @@ export class PriceEngineService {
       params.productId,
       params.quantity,
       roleCode,
-      params.seasonId,
     );
 
     if (quantityTier) {
@@ -163,52 +150,7 @@ export class PriceEngineService {
       }
     }
 
-    // Step 6: Apply Seasonal Pricing
-    if (params.seasonId) {
-      const seasonalRules = await this.findApplicableRules(
-        PriceRuleType.SEASONAL,
-        params.productId,
-        roleCode,
-        params.seasonId,
-      );
-
-      for (const rule of seasonalRules) {
-        currentPrice = this.applyRule(
-          rule,
-          currentPrice,
-          breakdown,
-          '4. Seasonal Discount',
-        );
-      }
-    }
-
-    // Step 7: Apply Package Discount
-    if (params.packageId) {
-      const pkg = await this.packageRepo.findOne({
-        where: { id: params.packageId },
-      });
-
-      if (pkg && pkg.applicableRoles.includes(roleCode)) {
-        const packageUnitPrice = new Decimal(pkg.unitPrice);
-        if (packageUnitPrice.lessThan(currentPrice)) {
-          const discount = currentPrice.minus(packageUnitPrice);
-          const discountPct = discount.div(currentPrice).times(100);
-
-          breakdown.push({
-            step: '5. Package Discount',
-            description: `Package: ${pkg.name}`,
-            type: 'discount',
-            amount: packageUnitPrice.toFixed(4),
-            discountAmount: discount.toFixed(4),
-            discountPercentage: discountPct.toFixed(2),
-          });
-
-          currentPrice = packageUnitPrice;
-        }
-      }
-    }
-
-    // Step 9: Apply Coupon Discount
+    // Step 6: Apply Coupon Discount
     if (params.couponCode) {
       const coupon = await this.voucherRepo.findOne({
         where: { code: params.couponCode, isActive: true },
@@ -257,24 +199,13 @@ export class PriceEngineService {
     productId: string,
     roleCode: string,
     quantity: number,
-    seasonId?: string,
   ): Promise<PriceTier | null> {
     const query = this.priceTierRepo
       .createQueryBuilder('tier')
       .where('tier.productId = :productId', { productId })
       .andWhere('tier.roleCode = :roleCode', { roleCode })
       .andWhere('tier.isActive = :isActive', { isActive: true })
-      .andWhere('tier.quantityFrom <= :quantity', { quantity });
-
-    if (seasonId) {
-      query.andWhere('(tier.seasonId = :seasonId OR tier.seasonId IS NULL)', {
-        seasonId,
-      });
-    } else {
-      query.andWhere('tier.seasonId IS NULL');
-    }
-
-    query
+      .andWhere('tier.quantityFrom <= :quantity', { quantity })
       .andWhere('(tier.quantityTo IS NULL OR tier.quantityTo >= :quantity)', {
         quantity,
       })
@@ -288,90 +219,9 @@ export class PriceEngineService {
     productId: string,
     quantity: number,
     roleCode: string,
-    seasonId?: string,
   ): Promise<PriceTier | null> {
     // Same as findApplicablePriceTier for now
-    return this.findApplicablePriceTier(
-      productId,
-      roleCode,
-      quantity,
-      seasonId,
-    );
-  }
-
-  private async findApplicableRules(
-    ruleType: PriceRuleType,
-    productId: string,
-    roleCode: string,
-    seasonId?: string,
-  ): Promise<PriceRule[]> {
-    const query = this.priceRuleRepo
-      .createQueryBuilder('rule')
-      .where('rule.ruleType = :ruleType', { ruleType })
-      .andWhere('rule.isActive = :isActive', { isActive: true });
-
-    // Check date validity
-    const now = new Date();
-    query.andWhere('(rule.start_date IS NULL OR rule.start_date <= :now)', {
-      now,
-    });
-    query.andWhere('(rule.end_date IS NULL OR rule.end_date >= :now)', { now });
-
-    // Check product applicability
-    query.andWhere(
-      `(rule.applicableProductIds IS NULL OR
-        rule.applicableProductIds @> :productIds)`,
-      { productIds: JSON.stringify([productId]) },
-    );
-
-    // Check role applicability
-    query.andWhere(
-      `(rule.applicableRoles IS NULL OR
-        rule.applicableRoles @> :roles)`,
-      { roles: JSON.stringify([roleCode]) },
-    );
-
-    // Check season applicability
-    if (seasonId) {
-      query.andWhere(
-        `(rule.applicableSeasonIds IS NULL OR
-          rule.applicableSeasonIds @> :seasonIds)`,
-        { seasonIds: JSON.stringify([seasonId]) },
-      );
-    }
-
-    query.orderBy('rule.priority', 'DESC');
-
-    return query.getMany();
-  }
-
-  private applyRule(
-    rule: PriceRule,
-    currentPrice: Decimal,
-    breakdown: PriceBreakdownItem[],
-    step: string,
-  ): Decimal {
-    let discount = new Decimal(0);
-
-    if (rule.discountType === DiscountType.PERCENTAGE) {
-      discount = currentPrice.times(new Decimal(rule.discountValue)).div(100);
-    } else if (rule.discountType === DiscountType.FIXED_AMOUNT) {
-      discount = new Decimal(rule.discountValue);
-    }
-
-    const newPrice = currentPrice.minus(discount);
-    const discountPct = discount.div(currentPrice).times(100);
-
-    breakdown.push({
-      step,
-      description: rule.name,
-      type: 'discount',
-      amount: newPrice.toFixed(4),
-      discountAmount: discount.toFixed(4),
-      discountPercentage: discountPct.toFixed(2),
-    });
-
-    return newPrice;
+    return this.findApplicablePriceTier(productId, roleCode, quantity);
   }
 
   private applyCoupon(

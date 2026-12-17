@@ -6,7 +6,9 @@
 
 **Status**: Draft
 
-**Input**: User description: "Hợp đồng API và nghiệp vụ của hai module nền: identity (đăng ký, đăng nhập, refresh/logout/session, quản lý account và role dành cho admin) và catalog (category, product, variant — phần public cho khách và phần admin cho chủ shop)."
+**Input**: User description: "Hợp đồng API và nghiệp vụ của hai module nền: identity (đăng ký, đăng nhập, refresh/logout/session, quản lý account và role dành cho admin) và catalog (category, product (Kho) — phần public cho khách và phần admin cho chủ shop)."
+
+> **Cập nhật 17/12/2026 — [spec 008](../008-remove-product-variant/spec.md) (chủ shop đã chốt, đang triển khai):** bỏ hẳn `ProductVariant`. `Product` là Kho, có `warrantyDurationDays`; giá bán nằm trên từng `InventoryItem`. Các phần nói về variant (US6 scenario 2-4, FR-021, FR-029, entity `ProductVariant`) được thay thế bởi spec 008; ba API variant đã bị xóa khỏi hợp đồng. Phần còn lại giữ nguyên.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -125,8 +127,8 @@ các endpoint với token `USER` (phải bị `FORBIDDEN`) và token `ADMIN`; th
 ### User Story 4 - Khách duyệt category và sản phẩm đang bán (Priority: P1)
 
 Là khách (chưa cần đăng nhập), tôi xem danh sách category, danh sách sản phẩm đang bán có
-lọc theo category/khoảng giá/tồn kho, và chi tiết một sản phẩm gồm mô tả, ảnh, variant,
-giá, tồn kho khả dụng và chính sách bảo hành.
+lọc theo category/khoảng giá/tồn kho, và chi tiết một sản phẩm gồm mô tả, ảnh,
+giá thấp nhất, số tài khoản khả dụng và thời hạn bảo hành của Kho (không còn variant, spec 008).
 
 Nguồn: [GET /categories](contracts/catalog/GET_categories.md),
 [GET /products](contracts/catalog/GET_products.md),
@@ -138,79 +140,56 @@ có luồng mua.
 
 **Independent Test**: Chạy `src/modules/catalog/services/catalog.service.spec.ts`; gọi
 `GET /api/v1/products` với product `ACTIVE`, `INACTIVE` và đã xoá mềm để xác nhận chỉ
-product/variant `ACTIVE`, chưa xoá mềm xuất hiện.
+product `ACTIVE`, chưa xoá mềm xuất hiện.
 
 **Acceptance Scenarios**:
 
 1. **Given** có product `ACTIVE` và `INACTIVE`, **When** khách gọi
-   `GET /api/v1/products`, **Then** chỉ product/variant `ACTIVE`, chưa soft delete và còn
-   khả năng bán được trả về, phân trang với `items`, `total`, `page`, `pageSize`,
+   `GET /api/v1/products`, **Then** chỉ product `ACTIVE`, chưa soft delete và còn
+   tài khoản đang bán được trả về, phân trang với `items`, `total`, `page`, `pageSize`,
    `totalPages`.
 2. **Given** query `categoryId`, `minPrice`, `maxPrice`, `inStock`, **When** gọi danh sách,
    **Then** kết quả được lọc tương ứng; không có filter theo điểm đánh giá vì V1 chưa có
    domain đánh giá.
 3. **Given** một product hợp lệ, **When** gọi `GET /api/v1/products/{id}`, **Then** trả mô
-   tả, ảnh, category, variant, tồn kho khả dụng (`availableQuantity`) và chính sách bảo hành.
+   tả, ảnh, category, `minPrice`, `totalAvailable` (tính từ tài khoản đang bán) và `warrantyDurationDays`; không còn `variants`.
 4. **Given** `GET /api/v1/categories` với `parentId?` và `includeChildren?`, **When** gọi,
    **Then** trả cây/danh sách category đang hoạt động.
 5. **Given** giá, **When** hiển thị, **Then** `price` và `minPrice` là decimal string.
 
 ---
 
-### User Story 5 - Admin quản lý category (Priority: P2)
+### User Story 5 - Danh mục cố định (Không CRUD danh mục) (Priority: P2)
 
-Là chủ shop, tôi tạo, xem, tìm kiếm, sửa (tên, slug, parent, trạng thái) và xoá mềm
-category; danh sách admin gồm cả category inactive nếu được lọc.
-
-Nguồn: [GET /admin/categories](contracts/catalog/GET_admin_categories.md),
-[GET /admin/categories/{id}](contracts/catalog/GET_admin_categories_id.md),
-[POST /admin/categories](contracts/catalog/POST_admin_categories.md),
-[PATCH /admin/categories/{id}](contracts/catalog/PATCH_admin_categories_id.md),
-[DELETE /admin/categories/{id}](contracts/catalog/DELETE_admin_categories_id.md),
-[US-ADM-01](../000-foundation/contracts/user-story.md).
-
-**Why this priority**: Category là cấu trúc điều hướng; cần có trước khi gán cho product
-nhưng không chặn việc xem sản phẩm đã có.
-
-**Independent Test**: Chạy `catalog.service.spec.ts`; gọi tay tạo category cha/con, đổi
-`parentId`, xoá mềm và kiểm tra bản ghi `AdminAuditLog` tương ứng.
-
-**Acceptance Scenarios**:
-
-1. **Given** token `ADMIN`, **When** `POST /api/v1/admin/categories` với `name` (và `slug?`,
-   `parentId?`, `status?`), **Then** tạo category và ghi `AdminAuditLog`.
-2. **Given** token `ADMIN`, **When** `PATCH /api/v1/admin/categories/{id}`, **Then** cập
-   nhật tên, slug, parent, trạng thái và ghi `AdminAuditLog`.
-3. **Given** category còn ràng buộc bán hàng cản trở, **When** `DELETE
-   /api/v1/admin/categories/{id}`, **Then** không xoá mềm được; nếu không còn ràng buộc thì
-   soft delete. [NEEDS CLARIFICATION: "ràng buộc bán hàng cản trở" chưa được định nghĩa cụ
-   thể (có product gắn category, hay category con?) và chưa có error code riêng trong hợp
-   đồng.]
+> **Cập nhật 15/12/2026 (`BIZ-UI-01`):** Gỡ bỏ yêu cầu CRUD danh mục. Hệ thống chỉ có đúng **2 danh mục cố định (hardcoded)** gắn liền với 2 loại sản phẩm:
+> 1. **Sản phẩm TikTok** (tài khoản TikTok bán qua kho hàng)
+> 2. **Sản phẩm Buff tương tác** (dịch vụ buff gọi API nhà cung cấp ngoài)
+>
+> Các endpoint CRUD danh mục (`POST/PATCH/DELETE /api/v1/admin/categories`) được đánh dấu **ngừng sử dụng (deprecated/retired)** và gỡ khỏi giao diện quản trị `/admin/catalog`. `GET /api/v1/categories` và `GET /api/v1/admin/categories` chỉ trả 2 danh mục cố định này.
 
 ---
 
-### User Story 6 - Admin quản lý product và variant (Priority: P2)
+### User Story 6 - Admin quản lý product (Kho) (Priority: P2)
 
-Là chủ shop, tôi tạo product cùng category mapping ban đầu, sửa product (tên, slug, mô tả,
-ảnh, danh sách category, category chính, trạng thái), xoá mềm product, và quản lý variant
-(SKU) gồm tạo, sửa giá/trạng thái/fulfillment/bảo hành và xoá mềm. Xoá variant không ảnh
-hưởng snapshot đơn hàng cũ.
+Là chủ shop, tôi tạo product thuộc đúng 1 trong 2 loại (**Sản phẩm TikTok** hoặc **Sản phẩm Buff tương tác**), sửa product (tên, slug, mô tả, ảnh, trạng thái), xoá mềm product và đặt thời hạn bảo hành chung `warrantyDurationDays` cho Kho. Không còn quản lý variant: giá bán nhập trên từng tài khoản (spec 008).
+
+> **Cập nhật 15/12/2026 (đã chốt — `BIZ-UI-02`, `BIZ-UI-04`):**
+> - Trang `/admin/catalog` **CHỈ hiển thị và quản lý Sản phẩm TikTok**; ẩn hoàn toàn sản phẩm nội bộ `buff-<slug>` của module Buff tương tác (Buff được quản lý trọn vẹn ở `/admin/buff`).
+> - Trạng thái `INACTIVE` (Ngừng bán) phải đồng nhất tuyệt đối giữa Admin và phía khách: sản phẩm đã ngừng bán không được phép hiển thị ở bất kỳ danh sách public nào.
+> - ID sản phẩm do hệ thống tự sinh; UI hiển thị rút gọn dạng `5 ký tự đầu + .... + 4 ký tự cuối`.
 
 Nguồn: [GET /admin/products](contracts/catalog/GET_admin_products.md),
 [GET /admin/products/{id}](contracts/catalog/GET_admin_products_id.md),
 [POST /admin/products](contracts/catalog/POST_admin_products.md),
 [PATCH /admin/products/{id}](contracts/catalog/PATCH_admin_products_id.md),
 [DELETE /admin/products/{id}](contracts/catalog/DELETE_admin_products_id.md),
-[POST /admin/products/{id}/variants](contracts/catalog/POST_admin_products_id_variants.md),
-[PATCH /admin/variants/{id}](contracts/catalog/PATCH_admin_variants_id.md),
-[DELETE /admin/variants/{id}](contracts/catalog/DELETE_admin_variants_id.md),
 [US-ADM-01](../000-foundation/contracts/user-story.md).
 
 **Why this priority**: Là cách duy nhất đưa hàng lên bán; cần cho vận hành nhưng phụ thuộc
 category (US5) và quyền admin (US3).
 
 **Independent Test**: Chạy `catalog.service.spec.ts`; gọi tay tạo product với
-`categoryIds`/`primaryCategoryId`, thêm variant, đổi giá, xoá variant rồi kiểm tra đơn cũ
+`categoryIds`/`primaryCategoryId`, đặt `warrantyDurationDays`, rồi kiểm tra đơn cũ
 (nếu có) giữ nguyên snapshot và product vẫn ẩn khỏi public list sau khi xoá mềm.
 
 **Acceptance Scenarios**:
@@ -218,17 +197,12 @@ category (US5) và quyền admin (US3).
 1. **Given** token `ADMIN`, **When** `POST /api/v1/admin/products` với `name` và tuỳ chọn
    `slug`, `description`, `imageUrls`, `categoryIds`, `primaryCategoryId`, `status`,
    **Then** tạo product cùng category mapping ban đầu và ghi `AdminAuditLog`.
-2. **Given** product tồn tại, **When** `POST /api/v1/admin/products/{id}/variants` với
-   `sku`, `name`, `price`, `fulfillmentType` (và `currency?`, `status?`, `warrantyDays?`),
-   **Then** tạo SKU bán cho product.
-3. **Given** variant tồn tại, **When** `PATCH /api/v1/admin/variants/{id}` đổi `name`,
-   `price`, `status`, `fulfillmentType`, `warrantyDays`, **Then** cập nhật và ghi
-   `AdminAuditLog`.
-4. **Given** variant đã có trong đơn cũ, **When** `DELETE /api/v1/admin/variants/{id}`,
-   **Then** soft delete/deactivate và snapshot đơn cũ không bị ảnh hưởng.
-5. **Given** product bị `DELETE /api/v1/admin/products/{id}`, **When** khách gọi danh sách
+2. **Given** product tồn tại, **When** `PATCH /api/v1/admin/products/{id}` đổi
+   `warrantyDurationDays` (số nguyên `>= 0` hoặc `null`), **Then** cập nhật, ghi
+   `AdminAuditLog`; đơn đã mua trước đó giữ nguyên hạn bảo hành (spec 008).
+3. **Given** product bị `DELETE /api/v1/admin/products/{id}`, **When** khách gọi danh sách
    công khai, **Then** product không còn xuất hiện.
-6. **Given** token `USER` hoặc không token, **When** gọi bất kỳ endpoint `/admin/...` của
+4. **Given** token `USER` hoặc không token, **When** gọi bất kỳ endpoint `/admin/...` của
    catalog, **Then** bị từ chối (`BIZ-05`).
 
 ---
@@ -250,7 +224,7 @@ category (US5) và quyền admin (US3).
   session khi đổi role.]
 - Account seller cũ: có quyền hiệu lực `USER`; role lưu trong DB chỉ đổi khi admin chủ động
   cập nhật, không tự lên `ADMIN` (`BIZ-04`).
-- Category/product/variant đã soft delete: không xuất hiện ở API public; snapshot đơn hàng
+- Category/product đã soft delete: không xuất hiện ở API public; snapshot đơn hàng
   cũ giữ nguyên.
 - Mâu thuẫn nhỏ trong nguồn: mục "Headers" của file nguồn dùng văn bản chung cho mọi
   endpoint (ví dụ nhắc `Idempotency-Key` và callback) nên không phản ánh riêng từng endpoint;
@@ -318,44 +292,28 @@ category (US5) và quyền admin (US3).
 
 - **FR-019**: `GET /api/v1/categories` (Public) PHẢI trả cây/danh sách category đang hoạt
   động, hỗ trợ `parentId?` và `includeChildren?`. Nguồn: [categories](contracts/catalog/GET_categories.md).
-- **FR-020**: `GET /api/v1/products` (Public) PHẢI chỉ trả `Product`/`ProductVariant`
-  `ACTIVE`, chưa soft delete và còn khả năng bán; hỗ trợ `page`, `pageSize`, `categoryId?`,
+- **FR-020**: `GET /api/v1/products` (Public) PHẢI chỉ trả `Product`
+  `ACTIVE`, chưa soft delete và còn tài khoản đang bán; hỗ trợ `page`, `pageSize`, `categoryId?`,
   `minPrice?`, `maxPrice?`, `inStock?`. Nguồn: [products](contracts/catalog/GET_products.md), `US-USR-05`, `US-USR-07`.
-- **FR-021**: Mỗi item của danh sách product PHẢI cùng shape với chi tiết product; `variants`
-  chỉ chứa variant `ACTIVE` với fulfillment `AUTO`; `price`/`minPrice` là decimal string.
-  Nguồn: [products](contracts/catalog/GET_products.md). [NEEDS CLARIFICATION: ràng buộc
-  fulfillment `AUTO` chỉ xuất hiện trong ghi chú của GET_products, không có trong mô tả
-  GET_products_id.]
+- **FR-021**: Mỗi item của danh sách product PHẢI cùng shape với chi tiết product; không còn `variants`
+  (spec 008); `minPrice` là decimal string (`null` khi hết hàng), `totalAvailable` và
+  `warrantyDurationDays` tính từ Kho và tài khoản đang bán.
+  Nguồn: [products](contracts/catalog/GET_products.md).
 - **FR-022**: V1 KHÔNG nhận filter theo điểm đánh giá vì chưa có domain đánh giá. Nguồn:
   [products](contracts/catalog/GET_products.md), `US-USR-07`.
-- **FR-023**: `GET /api/v1/products/{id}` (Public) PHẢI trả mô tả, ảnh, category, variant,
-  tồn kho khả dụng và chính sách bảo hành. Nguồn: [product detail](contracts/catalog/GET_products_id.md), `US-USR-06`.
+- **FR-023**: `GET /api/v1/products/{id}` (Public) PHẢI trả mô tả, ảnh, category, `minPrice`,
+  `totalAvailable` và `warrantyDurationDays` (không còn variant). Nguồn: [product detail](contracts/catalog/GET_products_id.md), `US-USR-06`.
 
 **Catalog — admin**
 
-- **FR-024**: Mọi endpoint `/api/v1/admin/categories|products|variants` PHẢI yêu cầu
+- **FR-024**: Mọi endpoint `/api/v1/admin/categories|products` PHẢI yêu cầu
   `ADMIN`. Nguồn: [BIZ-05, BIZ-20](../000-foundation/contracts/rule-business.md).
-- **FR-025**: Mọi thay đổi admin lên product/category/variant PHẢI ghi `AdminAuditLog`.
+- **FR-025**: Mọi thay đổi admin lên product/category PHẢI ghi `AdminAuditLog`.
   Nguồn: mục "Ràng buộc nghiệp vụ" của mọi file trong [contracts/catalog/](contracts/catalog/POST_admin_products.md).
-- **FR-026**: Category admin PHẢI hỗ trợ tạo (`name`, `slug?`, `parentId?`, `status?`), xem,
-  danh sách (`page`, `pageSize`, `search?`, `status?`), sửa (`name?`, `slug?`, `parentId?`,
-  `status?`) và xoá mềm. Nguồn: [create](contracts/catalog/POST_admin_categories.md),
-  [list](contracts/catalog/GET_admin_categories.md), [detail](contracts/catalog/GET_admin_categories_id.md),
-  [update](contracts/catalog/PATCH_admin_categories_id.md), [delete](contracts/catalog/DELETE_admin_categories_id.md).
-- **FR-027**: Xoá mềm category chỉ được phép nếu không còn ràng buộc bán hàng cản trở. Nguồn:
-  [delete category](contracts/catalog/DELETE_admin_categories_id.md). [NEEDS CLARIFICATION:
-  xem US5 scenario 3.]
-- **FR-028**: Product admin PHẢI hỗ trợ tạo (`name`, `slug?`, `description?`, `imageUrls?`,
-  `categoryIds?`, `primaryCategoryId?`, `status?`) cùng category mapping ban đầu, danh sách
-  (`page`, `pageSize`, `search?`, `status?`, `categoryId?`), xem, sửa cùng các trường trên
-  và xoá mềm/archive ẩn khỏi public list. Nguồn: [create](contracts/catalog/POST_admin_products.md),
-  [list](contracts/catalog/GET_admin_products.md), [detail](contracts/catalog/GET_admin_products_id.md),
-  [update](contracts/catalog/PATCH_admin_products_id.md), [delete](contracts/catalog/DELETE_admin_products_id.md).
-- **FR-029**: Variant admin PHẢI hỗ trợ tạo SKU (`sku`, `name`, `price`, `fulfillmentType`,
-  `currency?`, `status?`, `warrantyDays?`), sửa (`name?`, `price?`, `status?`,
-  `fulfillmentType?`, `warrantyDays?`) và xoá mềm/deactivate mà không ảnh hưởng snapshot
-  order cũ. Nguồn: [create](contracts/catalog/POST_admin_products_id_variants.md),
-  [update](contracts/catalog/PATCH_admin_variants_id.md), [delete](contracts/catalog/DELETE_admin_variants_id.md).
+- **FR-026** *(Cập nhật 15/12/2026 — `BIZ-UI-01`)*: Danh mục sản phẩm được **hardcode cố định 2 danh mục** (`Sản phẩm TikTok`, `Sản phẩm Buff tương tác`). Không còn CRUD danh mục trên admin; `POST/PATCH/DELETE /api/v1/admin/categories` đánh dấu retired.
+- **FR-027** *(Retired 15/12/2026)*: Không áp dụng do không còn thao tác xoá danh mục.
+- **FR-028** *(Cập nhật 15/12/2026 — đã chốt `BIZ-UI-02`)*: `GET /api/v1/admin/products` và trang `/admin/catalog` **chỉ hiển thị & quản lý Sản phẩm TikTok** (lọc bỏ sản phẩm nội bộ `buff-<slug>` khỏi danh sách quản trị catalog, vì Buff quản lý riêng tại `/admin/buff`); hỗ trợ tạo (`name`, `slug?`, `description?`, `imageUrls?`, `status?`), danh sách (`page`, `pageSize`, `search?`, `status?`), xem, sửa và xoá mềm/archive ẩn hoàn toàn khỏi public list. Nguồn: [create](contracts/catalog/POST_admin_products.md), [list](contracts/catalog/GET_admin_products.md), [detail](contracts/catalog/GET_admin_products_id.md), [update](contracts/catalog/PATCH_admin_products_id.md), [delete](contracts/catalog/DELETE_admin_products_id.md).
+- **FR-029** *(Retired 17/12/2026 — spec 008)*: API quản lý variant (`POST /admin/products/{id}/variants`, `PATCH /admin/variants/{id}`, `DELETE /admin/variants/{id}`) đã bị xóa cùng khái niệm variant. Giá nhập trên `InventoryItem`, bảo hành đặt trên Kho (`warrantyDurationDays` của `POST/PATCH /admin/products`).
 
 **Chung**
 
@@ -383,23 +341,23 @@ category (US5) và quyền admin (US3).
 - **Product**: sản phẩm có mô tả, ảnh, trạng thái, gắn nhiều category qua
   `ProductCategory` (có category chính). Code:
   `src/modules/catalog/entities/product.entity.ts`, `product-category.entity.ts`.
-- **ProductVariant**: SKU bán có `sku`, `price`, `currency`, `status`, `fulfillmentType`,
-  `warrantyDays`. Code: `src/modules/catalog/entities/product-variant.entity.ts`.
+- **ProductVariant**: *(Đã bỏ theo spec 008, chốt 17/12/2026; mã nguồn đang được cập nhật.)*
+  Giá bán chuyển sang `InventoryItem.price`, bảo hành sang `Product.warrantyDurationDays`.
 
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
 
-- **SC-001**: Cả 28 file hợp đồng (12 identity, 16 catalog) có bản copy trong `contracts/`
+- **SC-001**: Cả 25 file hợp đồng (12 identity, 13 catalog sau khi bỏ 3 file variant ở spec 008) có bản copy trong `contracts/`
   và `node scripts/check-specs-links.mjs specs/001-identity-catalog` báo 0 link gãy trong
   phạm vi mảng này (ngoại trừ link chéo mảng chờ mảng khác hoàn thành).
 - **SC-002**: 100% endpoint admin trả lỗi quyền cho token `USER` hoặc không token (`BIZ-05`).
 - **SC-003**: Đăng ký công khai không thể tạo role khác `USER`; tạo/sửa account bằng
   `SELLER` hoặc role lạ luôn bị HTTP 400 (`BIZ-03`).
 - **SC-004**: Dùng lại một refresh token đã rotate luôn dẫn tới thu hồi toàn bộ token family.
-- **SC-005**: Public API catalog không bao giờ trả product/variant `INACTIVE` hoặc đã soft
+- **SC-005**: Public API catalog không bao giờ trả product `INACTIVE` hoặc đã soft
   delete.
-- **SC-006**: Mọi thao tác admin ghi lên category/product/variant tạo đúng một bản ghi
+- **SC-006**: Mọi thao tác admin ghi lên category/product tạo đúng một bản ghi
   `AdminAuditLog`.
 - **SC-007**: Không response nào chứa `passwordHash` hoặc refresh-token hash.
 - **SC-008**: `npm run build` và `npm run lint` pass; `npm run test` chạy được các spec

@@ -42,12 +42,6 @@ export class PriceRule extends SoftDeletableEntity {
   @Column({ name: 'applicable_product_ids', type: 'jsonb', nullable: true })
   applicableProductIds?: string[] | null;
 
-  @Column({ name: 'applicable_season_ids', type: 'jsonb', nullable: true })
-  applicableSeasonIds?: string[] | null;
-
-  @Column({ name: 'applicable_package_ids', type: 'jsonb', nullable: true })
-  applicablePackageIds?: string[] | null;
-
   @Column({ name: 'minimum_quantity', type: 'int', nullable: true })
   minimumQuantity?: number | null;
 

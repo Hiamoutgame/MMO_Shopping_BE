@@ -1,17 +1,12 @@
 import { Column, Entity, JoinColumn, ManyToOne, Index } from 'typeorm';
 import { SoftDeletableEntity } from '../../../common/base/soft-deletable.entity';
 import { Product } from '../../catalog/entities/product.entity';
-import { Season } from '../../seasons/entities/season.entity';
 
 @Entity('purchase_batches')
 @Index(['productId', 'purchaseDate'])
-@Index(['seasonId'])
 export class PurchaseBatch extends SoftDeletableEntity {
   @Column({ name: 'product_id', type: 'uuid' })
   productId!: string;
-
-  @Column({ name: 'season_id', type: 'uuid', nullable: true })
-  seasonId?: string | null;
 
   @Column({ name: 'batch_number', type: 'varchar', length: 100 })
   batchNumber!: string;
@@ -37,8 +32,4 @@ export class PurchaseBatch extends SoftDeletableEntity {
   @ManyToOne(() => Product)
   @JoinColumn({ name: 'product_id' })
   product!: Product;
-
-  @ManyToOne(() => Season, { nullable: true })
-  @JoinColumn({ name: 'season_id' })
-  season?: Season | null;
 }

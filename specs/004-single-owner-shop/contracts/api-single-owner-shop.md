@@ -30,7 +30,7 @@ Các hàng trên là nhóm ví dụ, không phải danh sách đầy đủ. Xem 
 | Seed tạo role/account seller và giá `SELLER` | [seed-roles.js](../../../scripts/seed-roles.js), [BuffTuongTacSeedService](../../../src/database/seeds/buff-tuong-tac-seed.service.ts), `seed` | Sửa seed trước khi khởi tạo dữ liệu mới |
 | Admin tạo/sửa account có thể tự tạo role từ chuỗi `roleCode` | [AccountService](../../../src/modules/identity/services/account.service.ts), `create`, `update`; [CreateAccountDto](../../../src/modules/identity/dto/create-account.dto.ts) | Hợp đồng đích chỉ nhận `USER`/`ADMIN`, code chưa enforce |
 | Price Engine tính theo product/base price, account role, mã seller tùy chọn; route calculate nhận `accountId` từ body | [PricingController](../../../src/modules/pricing/controllers/pricing.controller.ts), `calculatePrice`; [PriceEngineService](../../../src/modules/pricing/services/price-engine.service.ts), `calculatePrice` | Bỏ nhánh seller; nếu giữ API báo giá thì xác thực và lấy account từ token |
-| Checkout dùng giá variant, chưa dùng Price Engine | [CommerceService](../../../src/modules/commerce/services/commerce.service.ts), `checkout`, `calculateSubtotal` | Không giả định bỏ seller sẽ tự hợp nhất hai hệ thống giá |
+| Checkout dùng giá từng tài khoản (`InventoryItem.price`, spec 008), chưa dùng Price Engine | [CommerceService](../../../src/modules/commerce/services/commerce.service.ts), `checkout`, `calculateSubtotal` | Không giả định bỏ seller sẽ tự hợp nhất hai hệ thống giá |
 | Buff tương tác vẫn cần Price Engine | [BuffTuongTacService](../../../src/modules/buff-tuong-tac/services/buff-tuong-tac.service.ts), `joinCampaign` | Giữ báo giá và snapshot Buff tương tác khi tháo seller |
 | FE cũ `services/api.ts` gọi `/sellers/profile/...`, khác backend `/v1/sellers/profiles/...`; trang seller còn gọi các hàm service không có | [services/api.ts](../../../../MMO_Shopping_FE/src/services/api.ts), `sellersAPI`; SellerDashboardPage (`MMO_Shopping_FE/src/pages/seller/SellerDashboardPage.tsx` — file không còn trong repo) | Dọn phần seller không được router dùng, không sửa nó thành luồng mới |
 | FE có cả client cũ và client trong `common/apis` | [services/api.ts](../../../../MMO_Shopping_FE/src/services/api.ts), [httpClient.ts](../../../../MMO_Shopping_FE/src/common/apis/httpClient.ts) | Rà consumer trước khi dọn; dùng client chuẩn cho luồng duy trì |
@@ -82,20 +82,21 @@ Không chuyển các route này sang `/admin/sellers`: như vậy vẫn giữ ng
 
 ```json
 {
-  "productVariantId": "8f8f7a6e-62c7-4c2f-95bc-33d8312e7a7a",
+  "productId": "8f8f7a6e-62c7-4c2f-95bc-33d8312e7a7a",
+  "price": "120000.0000",
   "payload": { "activationCode": "EXAMPLE-ONLY" },
   "metadata": { "batch": "example-batch" }
 }
 ```
 
-Đây là ví dụ giả định. `payload` là object chứa hàng số; backend mã hóa, không yêu cầu frontend tự sinh `encryptedPayload`. Thành công trả `data.inventoryItem` với metadata/trạng thái, không trả payload. List filter dùng `productVariantId?`, `status?`, `page`, `pageSize`. Nguồn: [CreateInventoryItemDto](../../../src/modules/inventory/dto/create-inventory-item.dto.ts), [QueryInventoryItemsDto](../../../src/modules/inventory/dto/query-inventory-items.dto.ts), [InventoryService](../../../src/modules/inventory/services/inventory.service.ts), `create`, `findAll`, `toAdminResponse`.
+Đây là ví dụ giả định. `payload` là object chứa hàng số; backend mã hóa, không yêu cầu frontend tự sinh `encryptedPayload`. Thành công trả `data.inventoryItem` với metadata/trạng thái, không trả payload. List filter dùng `productId?`, `status?`, `page`, `pageSize`. Nguồn: [CreateInventoryItemDto](../../../src/modules/inventory/dto/create-inventory-item.dto.ts), [QueryInventoryItemsDto](../../../src/modules/inventory/dto/query-inventory-items.dto.ts), [InventoryService](../../../src/modules/inventory/services/inventory.service.ts), `create`, `findAll`, `toAdminResponse`.
 
 Không thêm `sellerId`/`shopId` hoặc bộ lọc “kho seller”. Nếu cần nhập nhiều item một lần, đó là thay đổi API riêng, chưa phải khả năng hiện tại.
 
 ### Checkout, giá và tiền
 
 - Giữ `POST /checkout` với `cartId?`, `voucherCode?`, `Idempotency-Key`. Account lấy từ token; backend tính tiền từ dữ liệu thật. Không nhận giá cuối hoặc `sellerId`/`sellerCode` từ client.
-- Giá bán hàng số tiếp tục từ variant; bỏ seller khỏi Price Engine cần giữ giá Buff tương tác và các ưu đãi không liên quan, có kiểm thử trước/sau.
+- Giá bán hàng số lấy từ giá từng tài khoản (`InventoryItem.price`, spec 008); bỏ seller khỏi Price Engine cần giữ giá Buff tương tác và các ưu đãi không liên quan, có kiểm thử trước/sau.
 - Quyền admin dùng để vận hành, không phải hạng khách hàng giảm giá. Nếu admin thử mua, áp chính sách khách hàng `USER` trong luồng tính giá đích.
 - Ledger ví khách là sổ cộng/trừ tiền, không phải cơ chế chia doanh thu/chi trả seller. Không thêm bước thanh toán hoa hồng trong checkout.
 - Idempotency là chống tạo kết quả/trừ tiền hai lần khi gửi lại request. Giữ quy tắc tiền, tồn kho, hoàn tiền và bảo hành trong đặc tả hiện có.

@@ -57,7 +57,7 @@ Nạp ví → Chọn hàng → POST /checkout
 Chọn hàng → POST /checkout/direct
                    ↓
             Transaction:
-            - Reserve inventory (15 min)
+            - Reserve đúng các tài khoản trong giỏ (15 min, theo inventoryItemId)
             - Tạo đơn PENDING
             - Tạo payment code
                    ↓
@@ -71,7 +71,7 @@ Chọn hàng → POST /checkout/direct
             - Update PENDING → PAID → COMPLETED
             - Inventory RESERVED → SOLD
             - Không cộng/trừ ví nào, không ghi WalletTransaction
-            - Trừ món đã mua khỏi giỏ hàng
+            - Xóa khỏi giỏ đúng các dòng tài khoản đã mua
                    ↓
             Queue jobs:
             - Giao hàng: đơn thành COMPLETED, khách xem tài khoản ở chi tiết đơn

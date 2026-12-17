@@ -39,16 +39,6 @@ export class ValidateCouponDto {
   @IsUUID('4', { each: true })
   productIds?: string[];
 
-  @ApiPropertyOptional({ format: 'uuid', description: 'Season ID' })
-  @IsOptional()
-  @IsUUID()
-  seasonId?: string;
-
-  @ApiPropertyOptional({ format: 'uuid', description: 'Package ID' })
-  @IsOptional()
-  @IsUUID()
-  packageId?: string;
-
   @ApiProperty({
     example: '500000.0000',
     description: 'Order total decimal string',
@@ -83,18 +73,4 @@ export class LinkCouponProductsDto {
   @IsArray()
   @IsUUID('4', { each: true })
   productIds!: string[];
-}
-
-export class LinkCouponSeasonsDto {
-  @ApiProperty({ type: [String], description: 'List of Season UUIDs' })
-  @IsArray()
-  @IsUUID('4', { each: true })
-  seasonIds!: string[];
-}
-
-export class LinkCouponPackagesDto {
-  @ApiProperty({ type: [String], description: 'List of Package UUIDs' })
-  @IsArray()
-  @IsUUID('4', { each: true })
-  packageIds!: string[];
 }

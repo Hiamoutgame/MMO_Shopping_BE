@@ -14,7 +14,7 @@
 
 Thanh toán cart bằng ví, áp voucher nếu có và giao inventory.
 
-> **Làm rõ 23/10/2026:** Khách mua từ shop duy nhất; không chọn seller và không chia tiền cho seller. `CommerceController.checkout()` lấy account từ token; `CommerceService.checkout()` tính từ giá variant, không gọi Price Engine, hiện chỉ giao `AUTO`. Khi admin thử mua, giỏ/ví/đơn vẫn là của account đó. Xem [API shop một chủ](../../../004-single-owner-shop/contracts/api-single-owner-shop.md); đoạn này là đối chiếu source, chưa phải kết quả test runtime.
+> **Làm rõ 23/10/2026:** Khách mua từ shop duy nhất; không chọn seller và không chia tiền cho seller. `CommerceController.checkout()` lấy account từ token; `CommerceService.checkout()` tính từ giá của từng tài khoản (`InventoryItem.price`), không gọi Price Engine, hiện chỉ giao `AUTO`. Khi admin thử mua, giỏ/ví/đơn vẫn là của account đó. Xem [API shop một chủ](../../../004-single-owner-shop/contracts/api-single-owner-shop.md); đoạn này là đối chiếu source, chưa phải kết quả test runtime.
 
 ## Request
 
@@ -76,6 +76,7 @@ Thanh toán cart bằng ví, áp voucher nếu có và giao inventory.
 
 ### Error codes
 
+- `INVENTORY_NOT_AVAILABLE` (400)
 - `VALIDATION_ERROR`
 - `UNAUTHORIZED`
 - `FORBIDDEN`
@@ -86,6 +87,8 @@ Thanh toán cart bằng ví, áp voucher nếu có và giao inventory.
 
 ## Ràng buộc nghiệp vụ
 
+- Checkout khóa đúng các `InventoryItem` trong giỏ (không cấp tài khoản khác thay thế); tài khoản không còn bán → `400 INVENTORY_NOT_AVAILABLE`, không trừ ví, không tạo đơn. Mỗi dòng đơn ứng với một tài khoản, `quantity = 1`, `unitPrice` = giá tài khoản đọc lại trong giao dịch, bảo hành theo `Product.warrantyDurationDays` (spec 008).
+- Checkout khóa đúng các `InventoryItem` trong giỏ (không cấp tài khoản khác thay thế); tài khoản không còn bán → `400 INVENTORY_NOT_AVAILABLE`, không trừ ví, không tạo đơn. Mỗi dòng đơn ứng với một tài khoản, `quantity = 1`, `unitPrice` = giá tài khoản đọc lại trong giao dịch, bảo hành theo `Product.warrantyDurationDays` (spec 008).
 - Checkout lock wallet và inventory, snapshot giá/bảo hành, áp voucher qua `VoucherRedemption`, ghi ledger và chống bán trùng trong cùng transaction.
 - Voucher phải active, trong thời gian hiệu lực, đạt minimum amount, còn global limit và per-account limit.
 - Checkout/refund/status update của admin phải có audit; checkout/refund/retry cần `Idempotency-Key`.

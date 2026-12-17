@@ -58,17 +58,15 @@ export async function insertPriceTier(tier: {
   quantityFrom: number;
   quantityTo?: number | null;
   unitPrice: string;
-  seasonId?: string | null;
   isActive?: boolean;
 }): Promise<string> {
   const rows = await dbQuery<{ id: string }>(
     `INSERT INTO price_tiers
-       (product_id, season_id, role_code, quantity_from, quantity_to, unit_price, is_active)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
+       (product_id, role_code, quantity_from, quantity_to, unit_price, is_active)
+     VALUES ($1, $2, $3, $4, $5, $6)
      RETURNING id`,
     [
       tier.productId,
-      tier.seasonId ?? null,
       tier.roleCode,
       tier.quantityFrom,
       tier.quantityTo ?? null,
@@ -79,59 +77,10 @@ export async function insertPriceTier(tier: {
   return rows[0].id;
 }
 
-export async function insertPriceRule(rule: {
-  name: string;
-  ruleType: string;
-  discountType: 'PERCENTAGE' | 'FIXED_AMOUNT';
-  discountValue: string;
-  applicableRoles?: string[] | null;
-  applicableProductIds?: string[] | null;
-  applicableSeasonIds?: string[] | null;
-  startDate?: string | null;
-  endDate?: string | null;
-  priority?: number;
-  isActive?: boolean;
-}): Promise<string> {
-  const rows = await dbQuery<{ id: string }>(
-    `INSERT INTO price_rules
-       (name, rule_type, priority, discount_type, discount_value,
-        applicable_roles, applicable_product_ids, applicable_season_ids,
-        start_date, end_date, is_active)
-     VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8::jsonb, $9, $10, $11)
-     RETURNING id`,
-    [
-      rule.name,
-      rule.ruleType,
-      rule.priority ?? 0,
-      rule.discountType,
-      rule.discountValue,
-      rule.applicableRoles ? JSON.stringify(rule.applicableRoles) : null,
-      rule.applicableProductIds
-        ? JSON.stringify(rule.applicableProductIds)
-        : null,
-      rule.applicableSeasonIds
-        ? JSON.stringify(rule.applicableSeasonIds)
-        : null,
-      rule.startDate ?? null,
-      rule.endDate ?? null,
-      rule.isActive ?? true,
-    ],
-  );
-  return rows[0].id;
-}
-
-export async function deletePricingFixtures(ids: {
-  tierIds: string[];
-  ruleIds: string[];
-}): Promise<void> {
-  if (ids.tierIds.length) {
+export async function deletePriceTiers(tierIds: string[]): Promise<void> {
+  if (tierIds.length) {
     await dbQuery('DELETE FROM price_tiers WHERE id = ANY($1::uuid[])', [
-      ids.tierIds,
-    ]);
-  }
-  if (ids.ruleIds.length) {
-    await dbQuery('DELETE FROM price_rules WHERE id = ANY($1::uuid[])', [
-      ids.ruleIds,
+      tierIds,
     ]);
   }
 }

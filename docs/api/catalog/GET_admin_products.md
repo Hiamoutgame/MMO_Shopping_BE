@@ -10,7 +10,7 @@
 
 ## Mô tả
 
-Tìm kiếm và lọc product theo category/status.
+Tìm kiếm và lọc product (Kho) theo category/status. Mỗi item không còn `variants` (spec 008); có `warrantyDurationDays`, `availableCount` (tài khoản đang bán) và `inventoryCount` (tổng tài khoản trong Kho).
 
 ## Request
 
@@ -52,7 +52,16 @@ Tìm kiếm và lọc product theo category/status.
 {
   "success": true,
   "data": {
-    "items": [],
+    "items": [
+      {
+        "id": "8f8f7a6e-62c7-4c2f-95bc-33d8312e7a7a",
+        "name": "ChatGPT Plus 1 tháng",
+        "status": "ACTIVE",
+        "warrantyDurationDays": 30,
+        "availableCount": 12,
+        "inventoryCount": 20
+      }
+    ],
     "total": 0,
     "page": 1,
     "pageSize": 20,
@@ -86,9 +95,9 @@ Tìm kiếm và lọc product theo category/status.
 
 ## Ràng buộc nghiệp vụ
 
-- Public list chỉ trả `Product`/`ProductVariant` `ACTIVE`, chưa soft delete và còn khả năng bán.
+- Public list chỉ trả `Product` (Kho) `ACTIVE`, chưa soft delete và còn tài khoản đang bán (spec 008: không còn biến thể).
 - V1 không có domain đánh giá, nên không nhận filter theo điểm đánh giá.
-- Admin thay đổi product/category/variant phải ghi `AdminAuditLog`.
+- Admin thay đổi product/category phải ghi `AdminAuditLog`.
 - Endpoint list phải phân trang theo envelope chuẩn và không trả dữ liệu ngoài quyền truy cập.
 
 ## Idempotency

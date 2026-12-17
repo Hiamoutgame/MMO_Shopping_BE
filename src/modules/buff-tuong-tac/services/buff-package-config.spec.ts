@@ -2,6 +2,7 @@ import { ConflictException } from '@nestjs/common';
 import { Product } from '../../catalog/entities/product.entity';
 import { BuffType } from '../enums/buff-type.enum';
 import { toAdminCampaign } from '../views/admin-campaign.view';
+import { sellPricePerThousand } from '../buff-pricing';
 import { BuffTuongTacService } from './buff-tuong-tac.service';
 
 describe('Buff package configuration', () => {
@@ -20,7 +21,11 @@ describe('Buff package configuration', () => {
       transaction: (run: (m: typeof manager) => unknown) => run(manager),
     },
   };
-  const api = { getServiceConfiguration: jest.fn() };
+  const api = {
+    getServiceConfiguration: jest.fn(),
+    listOrderableServices: jest.fn(),
+  };
+  const settings = { getGroup: jest.fn(), setGroup: jest.fn() };
   const service = new BuffTuongTacService(
     campaignRepo as never,
     {} as never,
@@ -29,32 +34,44 @@ describe('Buff package configuration', () => {
     {} as never,
     api as never,
     {} as never,
+    settings as never,
   );
   const dto = {
     name: 'Tăng lượt xem TikTok',
     buffType: BuffType.VIEW,
     platform: 'tiktok',
     externalServiceId: 7910,
-    pricePerThousand: '15500',
   };
 
   beforeEach(() => {
     jest.clearAllMocks();
     campaignRepo.findOne.mockResolvedValue(null);
     manager.findOne.mockResolvedValue(null);
+    settings.getGroup.mockResolvedValue({
+      usdToVnd: 25000,
+      commissionPercent: 40,
+    });
     api.getServiceConfiguration.mockResolvedValue({
+      rate: '0.0275',
       type: 'Default',
       min: 10,
       max: 5000,
     });
   });
 
-  it('creates a package from a service and a price alone', async () => {
+  it('adds the commission percent to the provider cost', () => {
+    const settings = { usdToVnd: 25000, commissionPercent: 40 };
+    expect(sellPricePerThousand('0.0275', settings)).toBe('963');
+    expect(sellPricePerThousand('2', settings)).toBe('70000');
+    expect(sellPricePerThousand('0.00001', settings)).toBe('1');
+  });
+
+  it('prices a new package from the provider rate and commission', async () => {
     const saved = await service.createCampaign(dto);
 
     expect(save).toHaveBeenCalledWith(
       Product,
-      expect.objectContaining({ basePrice: '15.5000', status: 'INACTIVE' }),
+      expect.objectContaining({ basePrice: '0.9630', status: 'INACTIVE' }),
     );
     expect(saved).toMatchObject({
       productId: 'product-new',
@@ -62,13 +79,13 @@ describe('Buff package configuration', () => {
       maxQuantityPerOrder: 5000,
     });
     expect(saved.slug).toMatch(/^tang-luot-xem-tiktok-[0-9a-f]{8}$/);
-    expect(toAdminCampaign(saved).pricePerThousand).toBe('15500');
+    expect(toAdminCampaign(saved).pricePerThousand).toBe('963');
   });
 
-  it('rejects a package without a price', async () => {
+  it('rejects a package without a provider service', async () => {
     await expect(
-      service.createCampaign({ ...dto, pricePerThousand: undefined }),
-    ).rejects.toThrow('pricePerThousand');
+      service.createCampaign({ ...dto, externalServiceId: undefined }),
+    ).rejects.toThrow('dịch vụ');
     expect(save).not.toHaveBeenCalled();
   });
 
@@ -78,13 +95,14 @@ describe('Buff package configuration', () => {
       slug: 'cu',
       name: 'Gói cũ',
       productId: 'product-shop',
+      externalServiceId: 7910,
       maxQuantityPerOrder: 100,
       startTime: new Date('2026-01-01'),
       endTime: new Date('2027-01-01'),
     });
 
     const saved = await service.updateCampaign('campaign-1', {
-      pricePerThousand: '2000',
+      name: 'Gói mới',
     });
 
     expect(saved.productId).toBe('product-new');
@@ -98,6 +116,32 @@ describe('Buff package configuration', () => {
     save.mockRejectedValueOnce({ code: '23505' });
     await expect(service.createCampaign(dto)).rejects.toBeInstanceOf(
       ConflictException,
+    );
+  });
+
+  it('reprices every package and reports services that disappeared', async () => {
+    const find = jest.fn().mockResolvedValue([
+      { id: 'a', slug: 'a', name: 'Còn', externalServiceId: 7910 },
+      { id: 'b', slug: 'b', name: 'Mất', externalServiceId: 1 },
+    ]);
+    Object.assign(campaignRepo, { find });
+    api.listOrderableServices.mockResolvedValue([
+      { serviceId: 7910, rate: '2' },
+    ]);
+
+    const result = await service.updatePricingSettings({
+      usdToVnd: 25000,
+      commissionPercent: 40,
+    });
+
+    expect(settings.setGroup).toHaveBeenCalledWith('buff_pricing', {
+      usdToVnd: 25000,
+      commissionPercent: 40,
+    });
+    expect(result).toMatchObject({ updated: 1, unavailable: ['Mất'] });
+    expect(save).toHaveBeenCalledWith(
+      Product,
+      expect.objectContaining({ slug: 'buff-a', basePrice: '70.0000' }),
     );
   });
 });

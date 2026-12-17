@@ -2,13 +2,19 @@ import { ApiProperty } from '@nestjs/swagger';
 import { IsEmail, IsString, Length, Matches } from 'class-validator';
 
 export class SendEmailOtpDto {
-  @ApiProperty({ example: 'user@example.com', description: 'Email to receive 6-digit OTP' })
+  @ApiProperty({
+    example: 'user@example.com',
+    description: 'Email to receive 6-digit OTP',
+  })
   @IsEmail({}, { message: 'INVALID_EMAIL_FORMAT' })
   email: string;
 }
 
 export class VerifyEmailOtpDto {
-  @ApiProperty({ example: 'user@example.com', description: 'Email being verified' })
+  @ApiProperty({
+    example: 'user@example.com',
+    description: 'Email being verified',
+  })
   @IsEmail({}, { message: 'INVALID_EMAIL_FORMAT' })
   email: string;
 

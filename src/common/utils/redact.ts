@@ -10,6 +10,10 @@ const SENSITIVE_KEYS = [
   'signature',
   'credentials',
   'apiKey',
+  'x-api-key',
+  'keyHash',
+  'plainKey',
+  'rawKey',
   'botToken',
   'smtp',
 ];

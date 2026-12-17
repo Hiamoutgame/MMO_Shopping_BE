@@ -21,8 +21,8 @@ Các quy tắc dưới đây áp dụng khi sửa nghiệp vụ backend, fronten
 
 | Mã | Quy tắc | Vì sao / cách kiểm tra |
 | --- | --- | --- |
-| BIZ-07 | Product, variant và inventory thuộc shop; admin quản lý kho chung | Không có “kho riêng của admin” hoặc “kho seller” |
-| BIZ-08 | Variant xác định mặt hàng và giá. Inventory là đơn vị hàng có thể giao. Mỗi ô TikTok đại diện cho một tài khoản cụ thể theo REQ-02 | Khách chọn tài khoản nào thì đơn hàng ghi nhận đúng tài khoản đó. Đối chiếu tồn kho với dữ liệu inventory |
+| BIZ-07 | Kho (Product) và tài khoản (inventory) thuộc shop; admin quản lý kho chung. Shop không bán theo biến thể (spec 008, chốt 17/12/2026) | Không có “kho riêng của admin” hoặc “kho seller” |
+| BIZ-08 | Kho (Product) chứa nhiều tài khoản và quy định thời hạn bảo hành chung. Mỗi tài khoản (inventory) có giá bán riêng và là đơn vị hàng có thể giao. Mỗi ô TikTok đại diện cho một tài khoản cụ thể theo REQ-02 | Khách chọn tài khoản nào thì đơn hàng ghi nhận đúng tài khoản đó. Đối chiếu tồn kho với dữ liệu inventory |
 | BIZ-09 | Payload hàng số mã hóa khi lưu; list/detail admin không lộ payload; giao hàng đúng chủ đơn | Không log payload, token, mật khẩu hoặc secret trong metadata/audit |
 | BIZ-10 | Một inventory item không giao cho hai đơn; hàng `SOLD` không quay lại `AVAILABLE` | Kiểm tra tranh mua cùng hàng và workflow bảo hành thay thế riêng |
 | BIZ-11 | Checkout xác thực giỏ, tính tiền ở backend, ghi đơn/ledger/kho nhất quán trong transaction | Thiếu tiền/hết hàng phải hủy thay đổi liên quan, tránh debit dở dang |
@@ -84,7 +84,7 @@ Nguồn: [Nghiệp vụ bán TikTok](../../004-single-owner-shop/contracts/busin
 | BIZ-TIKTOK-02 | Tách rõ publicMetadata (followerCount, niche, engagementRate) và previewImages public cho khách xem; encryptedPayload (credentials) chỉ chủ đơn COMPLETED xem | Bảo mật theo BIZ-09, không lộ username/password trước mua |
 | BIZ-TIKTOK-03 | Rating aggregate query từ bảng product_reviews JOIN inventory_item_id; cache kết quả, invalidate khi có review mới | Performance, consistency |
 | BIZ-TIKTOK-04 | Pagination bắt buộc cho list inventory items; không có option "trả tất cả" | Tránh query quá lớn khi shop có hàng nghìn account |
-| BIZ-TIKTOK-05 | Nếu variantId trong query không thuộc productId thì trả 400 BAD_REQUEST | Validate FK relationship, không cho filter sai scope |
+| BIZ-TIKTOK-05 | ~~Nếu variantId trong query không thuộc productId thì trả 400 BAD_REQUEST~~ Đã bỏ: không còn biến thể, tài khoản lọc trực tiếp theo `productId` (spec 008) | Không còn FK biến thể để validate |
 
 ## 8. Quy tắc review và rating
 
@@ -97,5 +97,20 @@ Nguồn: [Review system](../../004-single-owner-shop/contracts/business/single-o
 | BIZ-REVIEW-03 | Review gắn với InventoryItem cụ thể (không phải Product chung); rating aggregate theo inventory_item_id | Khách đánh giá TỪNG account, không đánh giá product chung |
 | BIZ-REVIEW-04 | Sau khi tạo review thành công, invalidate cache rating aggregate của InventoryItem tương ứng | Đảm bảo rating hiển thị realtime |
 | BIZ-REVIEW-05 | Rate limit 10 reviews/day/user để chống spam | Anti-abuse, kết hợp với BIZ-REVIEW-01/02 |
+
+## 9. Quy tắc chuẩn hóa nghiệp vụ và UI/UX quản trị (cập nhật 15/12/2026)
+
+Nguồn: kiểm kê tài liệu nghiệp vụ UI/UX → Backend (15/12/2026).
+
+| Mã | Quy tắc | Vì sao / cách kiểm tra |
+| --- | --- | --- |
+| BIZ-UI-01 | Hệ thống chỉ có đúng **2 danh mục cố định (hardcoded)**: **Sản phẩm TikTok** và **Sản phẩm Buff tương tác**. Không có CRUD danh mục ở admin | Danh mục đi liền loại sản phẩm; bỏ tab/API tạo-sửa-xóa danh mục |
+| BIZ-UI-02 | Tách bạch sản phẩm TikTok và dịch vụ Buff tương tác: `/admin/catalog` **chỉ hiển thị và quản lý Sản phẩm TikTok** (ẩn hoàn toàn sản phẩm nội bộ `buff-<slug>`, vì Buff quản lý trọn vẹn ở `/admin/buff`); trạng thái `INACTIVE` (Ngừng bán) ẩn đồng nhất trên storefront | Tránh mâu thuẫn trạng thái giữa Admin và User |
+| BIZ-UI-03 | Kho hàng (`/admin/inventory`) và Nhập hàng **chỉ áp dụng cho tài khoản TikTok**; Buff tương tác gọi API nhà cung cấp ngoài, không quản lý kho. Nhập hàng loạt hỗ trợ file `.txt` (chọn delimiter + header) và `.xlsx` với Preview 5 dòng, map cột tách bạch `payload` (mã hóa) / `publicMetadata` (công khai) / `costPrice` / `ignore`, kiểm tra lệch cột trước khi lưu và lưu thành Preset | Khớp quy trình nhập acc thực tế, BIZ-09, BIZ-TIKTOK-02 và spec 005 FR-004 |
+| BIZ-UI-04 | Mọi ID/mã khi tạo mới (sản phẩm, kho, voucher, đơn...) do hệ thống tự sinh (auto-generated). Trên UI, ID dài hiển thị rút gọn dạng `5 ký tự đầu + .... + 4 ký tự cuối` (ví dụ `tktok_...._qWZt`) | Giảm lỗi nhập tay và tránh vỡ layout bảng |
+| BIZ-UI-05 | Không hiển thị tên cổng thanh toán "SePay" ở mọi trang giao diện phía khách (non-admin); chỉ giữ trong khu vực quản trị `/admin/*` và mã enum/API nội bộ | Bảo mật thương hiệu/cổng thanh toán trên storefront |
+| BIZ-UI-06 | Các tính năng thừa đã chốt **gỡ bỏ hoàn toàn cả FE, BE và DB** (qua migration mới theo Hiến pháp IV): **Mùa / Sự kiện** (`seasons`), **Gói sản phẩm** (`packages`) và **Bán thử sản phẩm** (`ProductTestCampaign`) | Dọn sạch nghiệp vụ kế thừa không còn phù hợp mô hình shop |
+| BIZ-UI-07 | Trang danh sách admin phân tách rạch ròi trạng thái `loading` → `error` → `empty` → `data`; không bao giờ hiển thị đồng thời lỗi tải dữ liệu (`AdminError`) và trạng thái trống (`AdminEmpty`) | Sửa lỗi nhầm lẫn UX (như `/admin/orders`) |
+| BIZ-UI-08 | Khu vực `/admin/integrations` chuyển từ CRUD endpoint tool rời rạc sang **Partner API Integration** (đấu API B2B kèm tài liệu API/OpenAPI trả từ backend); chi tiết ở [spec 007](../../007-user-partner-api/spec.md) | Hệ `AutomationModule` cũ đã gỡ 13/12/2026 |
 
 Khi review thay đổi, dùng các mã `BIZ-*` để chỉ rõ quy tắc liên quan và dẫn kết quả kiểm thử. **Review** là đọc/kiểm tra thay đổi trước khi đưa vào sử dụng; không cần đưa toàn bộ bảng quy tắc vào giao diện dành cho khách.

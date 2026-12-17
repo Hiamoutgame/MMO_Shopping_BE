@@ -24,8 +24,7 @@ Chủ shop vận hành bằng ADMIN; khách dùng tài khoản MMO với quyền
 | --- | --- | --- |
 | **Khách / USER** | Người đăng nhập MMO, browse và mua sản phẩm TikTok | `CatalogController`, `ShoppingController`, `CommerceController` |
 | **Chủ shop / ADMIN** | Người tạo product, upload inventory items với preview images và metadata | `CatalogController.admin*`, `InventoryController.admin*` |
-| **Product — Sản phẩm** | Loại sản phẩm bán (ví dụ: "Tài khoản TikTok 10K follower", "TikTok Page verified") | `Product` entity |
-| **ProductVariant — Biến thể** | SKU cụ thể của product (ví dụ: "10K-15K follower", "15K-20K follower") | `ProductVariant` entity |
+| **Product — Kho** | Nhóm tài khoản bán (ví dụ: "Tài khoản TikTok 10K follower"): tên, mô tả, ảnh chung, danh mục, thời hạn bảo hành chung. Không còn biến thể (spec 008, chốt 17/12/2026) | `Product` entity |
 | **InventoryItem — Item kho** | MỘT đơn vị hàng có thể bán (một tài khoản TikTok cụ thể, với username và password riêng) | `InventoryItem` entity |
 | **Preview Images** | Ảnh showcase của inventory item (screenshot profile, stats, sample videos) | `InventoryItem.previewImages` array |
 | **Public Metadata** | Thông tin công khai của item: followerCount, videoCount, niche, engagementRate, verifiedBadge, lastActiveDate | `InventoryItem.publicMetadata` jsonb |
@@ -60,9 +59,9 @@ flowchart LR
 #### 3.2.1. Admin quản lý Inventory
 
 1. **Admin tạo Product**: Chọn category, tên product, mô tả, images (product-level)
-2. **Admin tạo ProductVariant**: Chọn product, tên variant (ví dụ: "10K-15K follower"), giá, fulfillment type
-3. **Admin tạo InventoryItem**:
-   - Chọn product variant
+   - Đặt **thời hạn bảo hành** (`warrantyDurationDays`) áp dụng cho mọi tài khoản trong Kho
+2. **Admin tạo InventoryItem**:
+   - Chọn Kho (`productId`) và nhập **giá bán riêng** của tài khoản (`price`)
    - Upload **preview images** (ít nhất 1 ảnh): screenshot profile, stats page, sample videos
    - Nhập **public metadata**:
      - `followerCount` (required): Số follower (int >= 0)
@@ -135,10 +134,10 @@ flowchart LR
 
 | Mã | User Story | Tiêu Chí Chấp Nhận | Hiện Trạng |
 | --- | --- | --- | --- |
-| **US-COM-ADM-01** | Là admin, tôi muốn tạo Product và ProductVariant | Endpoints `POST /admin/products` và `POST /admin/products/:id/variants` | ✅ Có |
-| **US-COM-ADM-02** | Là admin, tôi muốn upload InventoryItem với preview images và public metadata | Endpoint `POST /admin/inventory-items` với body: `{ productVariantId, payload, previewImages: string[], publicMetadata: { followerCount, videoCount, niche, engagementRate?, verifiedBadge?, lastActiveDate? } }` | 🔧 Cần enhance endpoint với validation |
+| **US-COM-ADM-01** | Là admin, tôi muốn tạo Product (Kho) kèm thời hạn bảo hành | Endpoint `POST /admin/products` (không còn API biến thể, spec 008) | ✅ Có |
+| **US-COM-ADM-02** | Là admin, tôi muốn upload InventoryItem với preview images và public metadata | Endpoint `POST /admin/inventory-items` với body: `{ productId, price, payload, previewImages: string[], publicMetadata: { followerCount, videoCount, niche, engagementRate?, verifiedBadge?, lastActiveDate? } }` | 🔧 Cần enhance endpoint với validation |
 | **US-COM-ADM-03** | Là admin, tôi muốn upload ảnh cho inventory item | Endpoint `POST /admin/inventory-items/:id/images` (multipart/form-data), backend resize và upload lên storage, append URL vào `previewImages` array | ⬜ Chưa có |
-| **US-COM-ADM-04** | Là admin, tôi muốn xem danh sách inventory items với filters (product, variant, status) | Endpoint `GET /admin/inventory-items?productId=&variantId=&status=AVAILABLE` | ✅ Có |
+| **US-COM-ADM-04** | Là admin, tôi muốn xem danh sách inventory items với filters (product, status) | Endpoint `GET /admin/inventory-items?productId=&status=AVAILABLE` | ✅ Có |
 | **US-COM-ADM-05** | Là admin, tôi muốn cập nhật public metadata của item (khi thông tin thay đổi) | Endpoint `PATCH /admin/inventory-items/:id` với body: `{ publicMetadata }` | 🔧 Cần enhance endpoint |
 | **US-COM-ADM-06** | Là admin, tôi muốn xóa hoặc moderate reviews spam | Endpoint `DELETE /admin/reviews/:id` | ⬜ Chưa có (optional feature) |
 
@@ -158,7 +157,7 @@ flowchart LR
 | Mã | Quy Tắc Nghiệp Vụ | Bằng Chứng |
 | --- | --- | --- |
 | **BR-COM-01** | Shop chỉ bán sản phẩm TikTok (accounts, pages, groups), không bán sản phẩm của platform khác | Product category và naming convention |
-| **BR-COM-02** | Một inventory item thuộc một product variant duy nhất | `InventoryItem.productVariantId` FK |
+| **BR-COM-02** | Một inventory item thuộc một Kho (product) duy nhất và có giá bán riêng | `InventoryItem.productId` FK, `InventoryItem.price` (spec 008) |
 | **BR-COM-03** | Preview images là required, ít nhất 1 ảnh | CHECK constraint `array_length(preview_images, 1) >= 1` |
 | **BR-COM-04** | Public metadata phải có 3 fields bắt buộc: `followerCount`, `videoCount`, `niche` | Validation trong DTO và migration CHECK constraint |
 | **BR-COM-05** | `followerCount` và `videoCount` phải >= 0 | Validation `@Min(0)` |
@@ -372,7 +371,6 @@ WHERE inventory_item_id = :itemId;
 | Method | Endpoint | Mô tả | Hiện trạng |
 | --- | --- | --- | --- |
 | `POST` | `/v1/admin/products` | Tạo product | ✅ Có |
-| `POST` | `/v1/admin/products/:id/variants` | Tạo variant | ✅ Có |
 | `GET` | `/v1/admin/inventory-items` | List inventory items (all statuses) | ✅ Có |
 | `POST` | `/v1/admin/inventory-items` | Tạo inventory item với preview + metadata | 🔧 Cần enhance |
 | `POST` | `/v1/admin/inventory-items/:id/images` | Upload ảnh cho item | ⬜ Chưa có |

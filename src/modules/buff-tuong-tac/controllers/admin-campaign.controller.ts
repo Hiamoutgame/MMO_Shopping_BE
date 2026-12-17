@@ -1,4 +1,4 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Patch, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
@@ -6,6 +6,7 @@ import { RolesGuard } from '../../../common/guards/roles.guard';
 import { SWAGGER_TAGS } from '../../../common/swagger/swagger-tags';
 import { createApiResponse } from '../../../common/utils/api-response';
 import { BuffTuongTacService } from '../services/buff-tuong-tac.service';
+import { BuffPricingSettingsDto } from '../dto/pricing-settings.dto';
 import { toAdminCampaign } from '../views/admin-campaign.view';
 
 @ApiTags(SWAGGER_TAGS.BUFF_TUONG_TAC)
@@ -21,6 +22,22 @@ export class AdminCampaignController {
   async findAll() {
     const campaigns = await this.buffTuongTacService.findAll();
     return createApiResponse(campaigns.map(toAdminCampaign));
+  }
+
+  @Get('pricing-settings')
+  @ApiOperation({ summary: 'Tỷ giá USD và % hoa hồng dùng để tính giá bán' })
+  async getPricingSettings() {
+    return createApiResponse(
+      await this.buffTuongTacService.getPricingSettings(),
+    );
+  }
+
+  @Patch('pricing-settings')
+  @ApiOperation({ summary: 'Lưu tỷ giá, hoa hồng và tính lại giá mọi gói' })
+  async updatePricingSettings(@Body() dto: BuffPricingSettingsDto) {
+    return createApiResponse(
+      await this.buffTuongTacService.updatePricingSettings(dto),
+    );
   }
 
   @Get('provider-services')

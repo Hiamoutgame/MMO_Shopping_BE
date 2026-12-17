@@ -22,8 +22,9 @@ Liệt kê ticket toàn hệ thống.
 
 - `page`: theo kiểu dữ liệu phù hợp; `page >= 1`, `pageSize` trong giới hạn hệ thống.
 - `pageSize`: theo kiểu dữ liệu phù hợp; `page >= 1`, `pageSize` trong giới hạn hệ thống.
-- `status?`: theo kiểu dữ liệu phù hợp; optional nếu có dấu `?`.
-- `accountId?`: theo kiểu dữ liệu phù hợp; optional nếu có dấu `?`.
+- `status?`: `OPEN | PENDING_ADMIN | PENDING_USER | RESOLVED | CLOSED`.
+- `accountId?`: UUID tài khoản khách hàng.
+- `search?`: chuỗi tìm kiếm theo tiêu đề ticket (`subject`), email khách, tên hiển thị (`displayName`), hoặc mã ticket (`id`).
 
 ### Body
 
@@ -51,11 +52,27 @@ Liệt kê ticket toàn hệ thống.
 {
   "success": true,
   "data": {
-    "items": [],
-    "total": 0,
+    "items": [
+      {
+        "id": "8f8f7a6e-62c7-4c2f-95bc-33d8312e7a7a",
+        "accountId": "7a8f7a6e-62c7-4c2f-95bc-33d8312e7a7b",
+        "account": {
+          "id": "7a8f7a6e-62c7-4c2f-95bc-33d8312e7a7b",
+          "email": "customer@example.com",
+          "displayName": "Nguyễn Văn A"
+        },
+        "subject": "Cần hỗ trợ đơn hàng",
+        "status": "OPEN",
+        "lastMessageAt": "2026-12-15T08:00:00.000Z",
+        "metadata": null,
+        "createdAt": "2026-12-15T08:00:00.000Z",
+        "updatedAt": "2026-12-15T08:00:00.000Z"
+      }
+    ],
+    "total": 1,
     "page": 1,
     "pageSize": 20,
-    "totalPages": 0
+    "totalPages": 1
   },
   "message": "OK",
   "errorCode": null

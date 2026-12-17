@@ -13,6 +13,7 @@ export enum Environment {
   Development = 'development',
   Production = 'production',
   Test = 'test',
+  Staging = 'staging',
 }
 
 function toBoolean(value: unknown): unknown {

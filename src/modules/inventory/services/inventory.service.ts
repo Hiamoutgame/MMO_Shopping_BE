@@ -1,11 +1,14 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, Repository } from 'typeorm';
 import { CryptoService } from '../../../common/crypto/crypto.service';
+import { formatMoney, money } from '../../../common/utils/money';
+import { ProductStatus } from '../../catalog/enums/product-status.enum';
 import { CatalogQueryService } from '../../catalog/services/catalog-query.service';
 import { AuditService } from '../../system/services/audit.service';
 import { CreateInventoryItemDto } from '../dto/create-inventory-item.dto';
@@ -13,6 +16,8 @@ import { QueryInventoryItemsDto } from '../dto/query-inventory-items.dto';
 import { UpdateInventoryItemDto } from '../dto/update-inventory-item.dto';
 import { InventoryItem } from '../entities/inventory-item.entity';
 import { InventoryItemStatus } from '../enums/inventory-item-status.enum';
+import { toInventoryAdminResponse } from '../utils/inventory-response';
+import { assertTikTokProductSlug } from '../utils/tiktok-product';
 
 @Injectable()
 export class InventoryService {
@@ -29,7 +34,11 @@ export class InventoryService {
     const pageSize = query.pageSize || 20;
     const qb = this.inventoryRepository
       .createQueryBuilder('item')
-      .leftJoinAndSelect('item.productVariant', 'variant')
+      .leftJoinAndSelect('item.product', 'product')
+      // BIZ-UI-03: kho chỉ quản lý Sản phẩm TikTok, ẩn sản phẩm nội bộ buff-*.
+      .where('(product.slug IS NULL OR product.slug NOT LIKE :buffPrefix)', {
+        buffPrefix: 'buff-%',
+      })
       .orderBy('item.createdAt', 'DESC')
       .skip((page - 1) * pageSize)
       .take(pageSize);
@@ -37,9 +46,9 @@ export class InventoryService {
     if (query.status) {
       qb.andWhere('item.status = :status', { status: query.status });
     }
-    if (query.productVariantId) {
-      qb.andWhere('item.productVariantId = :productVariantId', {
-        productVariantId: query.productVariantId,
+    if (query.productId) {
+      qb.andWhere('item.productId = :productId', {
+        productId: query.productId,
       });
     }
 
@@ -56,7 +65,7 @@ export class InventoryService {
   async findOne(id: string) {
     const item = await this.inventoryRepository.findOne({
       where: { id },
-      relations: { productVariant: true },
+      relations: { product: true },
     });
     if (!item) {
       throw this.notFound();
@@ -69,14 +78,22 @@ export class InventoryService {
     adminAccountId: string,
     ipAddress?: string,
   ) {
-    await this.catalogQueryService.getActiveVariant(dto.productVariantId);
+    const product = await this.catalogQueryService.getActiveTikTokProduct(
+      dto.productId,
+    );
+    assertTikTokProductSlug(product.slug);
     const item = await this.inventoryRepository.save(
       this.inventoryRepository.create({
-        productVariantId: dto.productVariantId,
+        productId: dto.productId,
+        price: formatMoney(dto.price),
         encryptedPayload: this.cryptoService.encryptJson(dto.payload),
         encryptionKeyVersion: 1,
         publicMetadata: dto.publicMetadata,
         metadata: dto.metadata || null,
+        costPrice:
+          dto.costPrice === undefined || dto.costPrice === null
+            ? null
+            : formatMoney(dto.costPrice),
         status: InventoryItemStatus.AVAILABLE,
       }),
     );
@@ -85,9 +102,10 @@ export class InventoryService {
       action: 'INVENTORY_CREATE',
       targetType: 'InventoryItem',
       targetId: item.id,
-      metadata: { productVariantId: dto.productVariantId },
+      metadata: { productId: dto.productId, price: formatMoney(dto.price) },
       ipAddress,
     });
+    item.product = product;
     return { inventoryItem: this.toAdminResponse(item) };
   }
 
@@ -97,14 +115,45 @@ export class InventoryService {
     adminAccountId: string,
     ipAddress?: string,
   ) {
-    const item = await this.inventoryRepository.findOne({ where: { id } });
+    const item = await this.inventoryRepository.findOne({
+      where: { id },
+      relations: { product: true },
+    });
     if (!item) {
       throw this.notFound();
     }
 
-    if (dto.productVariantId) {
-      await this.catalogQueryService.getActiveVariant(dto.productVariantId);
-      item.productVariantId = dto.productVariantId;
+    const productChanged =
+      dto.productId !== undefined && dto.productId !== item.productId;
+    const priceChanged =
+      dto.price !== undefined && !money(dto.price).eq(money(item.price));
+    if (
+      (productChanged || priceChanged) &&
+      item.status !== InventoryItemStatus.AVAILABLE &&
+      item.status !== InventoryItemStatus.VOID
+    ) {
+      throw new ConflictException({
+        success: false,
+        data: null,
+        message:
+          'Không thể đổi Kho hoặc giá của tài khoản đang giữ hoặc đã bán.',
+        errorCode: 'CONFLICT',
+      });
+    }
+    if (productChanged) {
+      const product = await this.catalogQueryService.getActiveTikTokProduct(
+        dto.productId as string,
+      );
+      assertTikTokProductSlug(product.slug);
+      item.productId = product.id;
+      item.product = product;
+    }
+    if (priceChanged) {
+      item.price = formatMoney(dto.price as string);
+    }
+    if (dto.costPrice !== undefined) {
+      item.costPrice =
+        dto.costPrice === null ? null : formatMoney(dto.costPrice);
     }
     if (dto.payload) {
       item.encryptedPayload = this.cryptoService.encryptJson(dto.payload);
@@ -138,45 +187,88 @@ export class InventoryService {
       targetId: saved.id,
       metadata: {
         status: saved.status,
-        productVariantId: saved.productVariantId,
+        productId: saved.productId,
+        price: saved.price,
       },
       ipAddress,
     });
     return { inventoryItem: this.toAdminResponse(saved) };
   }
 
-  async reserveForOrderItem(
+  /**
+   * Khóa (FOR UPDATE, theo thứ tự id) các tài khoản khách đã chọn và kiểm tra
+   * điều kiện "đang bán": AVAILABLE, price > 0, Kho ACTIVE chưa xóa, không phải
+   * Kho buff-*. Thiếu bất kỳ tài khoản nào -> INVENTORY_NOT_AVAILABLE (không
+   * có nhánh chọn tài khoản khác). Trả về tài khoản kèm Kho, theo thứ tự id.
+   */
+  async lockSellableItems(
     manager: EntityManager,
-    productVariantId: string,
-    orderItemId: string,
-    reservedUntil?: Date,
-  ): Promise<InventoryItem> {
-    const item = await manager
-      .getRepository(InventoryItem)
-      .createQueryBuilder('item')
-      .setLock('pessimistic_write')
-      .where('item.product_variant_id = :productVariantId', {
-        productVariantId,
-      })
-      .andWhere('item.status = :status', {
-        status: InventoryItemStatus.AVAILABLE,
-      })
-      .orderBy('item.createdAt', 'ASC')
-      .getOne();
-
-    if (!item) {
-      throw new BadRequestException({
-        success: false,
-        data: null,
-        message: 'Inventory is not available.',
-        errorCode: 'INVENTORY_NOT_AVAILABLE',
-      });
+    inventoryItemIds: string[],
+  ): Promise<InventoryItem[]> {
+    const ids = [...new Set(inventoryItemIds)].sort();
+    if (ids.length === 0) {
+      throw this.inventoryNotAvailable();
     }
 
-    item.status = InventoryItemStatus.RESERVED;
+    const locked: Array<{ id: string }> = await manager.query(
+      `SELECT i."id"
+         FROM "inventory_items" i
+         JOIN "products" p ON p."id" = i."product_id"
+        WHERE i."id" = ANY($1::uuid[])
+          AND i."status" = $2
+          AND i."price" > 0
+          AND p."status" = $3
+          AND p."deleted_at" IS NULL
+          AND p."slug" NOT LIKE 'buff-%'
+        ORDER BY i."id"
+        FOR UPDATE OF i`,
+      [ids, InventoryItemStatus.AVAILABLE, ProductStatus.ACTIVE],
+    );
+    if (locked.length !== ids.length) {
+      throw this.inventoryNotAvailable();
+    }
+
+    const items = await manager.find(InventoryItem, {
+      where: { id: In(ids) },
+      relations: { product: true },
+      order: { id: 'ASC' },
+    });
+    if (items.length !== ids.length) {
+      throw this.inventoryNotAvailable();
+    }
+    return items;
+  }
+
+  /**
+   * Gán tài khoản đã khóa (lockSellableItems) cho dòng đơn. Ví/Partner -> SOLD
+   * (+ soldAt); QR -> RESERVED (+ reservedUntil, mặc định 10 phút).
+   */
+  async assignToOrderItem(
+    manager: EntityManager,
+    item: InventoryItem,
+    orderItemId: string,
+    status: InventoryItemStatus.RESERVED | InventoryItemStatus.SOLD,
+    reservedUntil?: Date,
+  ): Promise<InventoryItem> {
     item.orderItemId = orderItemId;
-    item.reservedUntil = reservedUntil || new Date(Date.now() + 10 * 60 * 1000);
+    item.status = status;
+    if (status === InventoryItemStatus.SOLD) {
+      item.soldAt = new Date();
+      item.reservedUntil = null;
+    } else {
+      item.reservedUntil =
+        reservedUntil || new Date(Date.now() + 10 * 60 * 1000);
+    }
     return manager.save(InventoryItem, item);
+  }
+
+  private inventoryNotAvailable() {
+    return new BadRequestException({
+      success: false,
+      data: null,
+      message: 'Inventory is not available.',
+      errorCode: 'INVENTORY_NOT_AVAILABLE',
+    });
   }
 
   async sellReserved(
@@ -243,9 +335,7 @@ export class InventoryService {
 
   decryptDeliveryPayload(item: InventoryItem): unknown;
   decryptDeliveryPayload(itemId: string): Promise<unknown>;
-  decryptDeliveryPayload(
-    itemOrId: InventoryItem | string,
-  ): unknown | Promise<unknown> {
+  decryptDeliveryPayload(itemOrId: InventoryItem | string): unknown {
     if (typeof itemOrId === 'string') {
       return this.inventoryRepository
         .findOne({ where: { id: itemOrId } })
@@ -292,18 +382,6 @@ export class InventoryService {
   }
 
   private toAdminResponse(item: InventoryItem) {
-    return {
-      id: item.id,
-      productVariantId: item.productVariantId,
-      orderItemId: item.orderItemId,
-      status: item.status,
-      reservedUntil: item.reservedUntil,
-      soldAt: item.soldAt,
-      publicMetadata: item.publicMetadata,
-      metadata: item.metadata || null,
-      encryptionKeyVersion: item.encryptionKeyVersion,
-      createdAt: item.createdAt,
-      updatedAt: item.updatedAt,
-    };
+    return toInventoryAdminResponse(item);
   }
 }

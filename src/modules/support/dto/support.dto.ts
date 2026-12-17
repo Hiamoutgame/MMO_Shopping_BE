@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
   IsEnum,
@@ -43,6 +43,17 @@ export class QueryTicketsDto extends PaginationQueryDto {
   @IsOptional()
   @IsUUID()
   accountId?: string;
+
+  @ApiPropertyOptional({
+    description: 'Search by subject, customer email, name, or ticket ID',
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @MaxLength(200)
+  search?: string;
 }
 
 export class CreateTicketDto {
@@ -64,7 +75,10 @@ export class CreateTicketDto {
 }
 
 export class QueryTicketMessagesDto extends PaginationQueryDto {
-  @ApiPropertyOptional({ format: 'uuid', description: 'Return messages after this message ID' })
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Return messages after this message ID',
+  })
   @IsOptional()
   @IsUUID()
   afterId?: string;
@@ -76,7 +90,10 @@ export class CreateTicketMessageDto {
   @IsNotEmpty()
   body!: string;
 
-  @ApiPropertyOptional({ type: 'array', items: { type: 'object', additionalProperties: true } })
+  @ApiPropertyOptional({
+    type: 'array',
+    items: { type: 'object', additionalProperties: true },
+  })
   @IsOptional()
   @IsArray()
   attachments?: Record<string, unknown>[];
@@ -86,6 +103,15 @@ export class UpdateTicketStatusDto {
   @ApiProperty({ enum: SupportTicketStatus })
   @IsEnum(SupportTicketStatus)
   status!: SupportTicketStatus;
+
+  @ApiPropertyOptional({ maxLength: 500 })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
 }
 
 export class QueryWarrantyClaimsDto extends PaginationQueryDto {
@@ -98,6 +124,17 @@ export class QueryWarrantyClaimsDto extends PaginationQueryDto {
   @IsOptional()
   @IsUUID()
   accountId?: string;
+
+  @ApiPropertyOptional({
+    description: 'Search by subject, customer email, name, or ticket ID',
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @MaxLength(200)
+  search?: string;
 }
 
 export class CreateWarrantyClaimDto {

@@ -1,43 +1,31 @@
-# Mô hình dữ liệu và công thức báo cáo
+# Mô hình dữ liệu Partner API V1 (`007-user-partner-api`)
 
-## Quan hệ và ràng buộc
+**Cập nhật:** 17/12/2026 (spec 008: giá theo `InventoryItem.price`, không còn biến thể). Trước đó 15/12/2026 (đồng bộ QĐ 4 — không có `partner_retail_sales`)
 
-| Nơi lưu | Dữ liệu | Ràng buộc |
-| --- | --- | --- |
-| `api_keys` | `id`, `account_id`, `name`, `prefix`, `secret_hash`, `scopes`, `created_at`, `revoked_at`, `last_used_at` | FK account. Unique index hash. Index cho danh sách và quota theo account. `revoked_at` xác định trạng thái. Giữ metadata key gắn đơn, tránh cascade qua lịch sử. |
-| `orders` | `account_id` đã có. Thêm `api_key_id`, `external_order_ref` và dùng cột `paid_at` hiện có cho đơn API mới. | Có key và mã tham chiếu thì đủ cả hai trường. FK `(api_key_id, account_id)` tới key có cùng owner. Unique index có điều kiện cho `(account_id, external_order_ref)` của đơn API. Đơn API là đơn có `api_key_id`; đơn cũ giữ null. Index theo `paid_at` với account hoặc key cho báo cáo. |
-| `order_items` / `inventory_items` | Snapshot sản phẩm, giá, bảo hành; liên kết inventory đã bán tới dòng đơn. | Một dòng đơn API, số lượng 1, khớp inventory được chọn. Giữ snapshot và mốc thanh toán qua hoàn tiền. |
-| `wallet_transactions` | `order_id` cho trừ/hoàn ví. `payment_transaction_id` cho nạp. | Dùng ledger hiện có. Khóa ví, khóa kho và ràng buộc duy nhất trong transaction. Tổng hợp debit và refund theo từng order trước khi nối sang báo cáo. |
-| `idempotency_records` | Dùng scope riêng theo account cho checkout API, fingerprint từ body chuẩn hóa và tham chiếu order. | Dùng namespace riêng so với web checkout. Phân giải cả retry song song và retry sau đổi key. Chỉ lưu tham chiếu và kết quả metadata an toàn. |
-| `partner_retail_sales` | `order_id`, `revision`, `retail_received`, `retail_refunded`, `retail_status`, `updated_at` | PK/FK order. Một snapshot mới nhất, phiên bản tăng dần. Kiểm tra số tiền không âm, hoàn không vượt đã thu. Dùng decimal `numeric(19,4)` và `VND`. |
+## Bảng & Quan hệ
 
-`retail_status` gồm `OPEN` khi chưa hoàn tất, `SOLD` khi đã thu tiền và giao, `RETURNED` khi giao dịch bán lẻ đã bị trả/hủy sau khi giao. `SOLD` yêu cầu số thu sau hoàn dương. Hoàn một phần giữ `SOLD` nếu khách vẫn giữ tài khoản. `RETURNED` loại đơn khỏi số đã bán hiện hành, còn số tiền lấy từ snapshot thực tế. Khi chưa từng đồng bộ, cả trạng thái và tiền bán lẻ đều thiếu dữ liệu.
+| Bảng / Entity | Cột chính | Ràng buộc & Index |
+| :--- | :--- | :--- |
+| `partner_accesses` (`PartnerAccess`) | `id`, `account_id` (uuid UNIQUE), `enabled` (boolean default `false`), `allowed_scopes` (`text[]`), `rate_limit_per_minute` (`int` default 60), `max_active_keys` (`int` default 5), `ip_whitelist` (`text[]` default `'{}'`), `note` (`text` null), `granted_by` (`uuid` null), `granted_at` (`timestamptz`), `revoked_at` (`timestamptz` null), `created_at`, `updated_at` | FK `account_id -> accounts(id) ON DELETE CASCADE`, FK `granted_by -> accounts(id) ON DELETE SET NULL`; CHECK `rate_limit_per_minute > 0`, CHECK `max_active_keys > 0`; Index `enabled`. |
+| `partner_api_keys` (`PartnerApiKey`) | `id`, `account_id` (uuid), `name` (`varchar(100)`), `key_prefix` (`varchar(24)`), `key_hash` (`char(64)` UNIQUE), `scopes` (`text[]`), `expires_at` (`timestamptz` null), `last_used_at` (`timestamptz` null), `revoked_at` (`timestamptz` null), `revoked_by` (`uuid` null), `rotated_from_key_id` (`uuid` null), `created_at`, `updated_at` | FK `account_id -> accounts(id) ON DELETE CASCADE`, FK `revoked_by -> accounts(id) ON DELETE SET NULL`, self-FK `rotated_from_key_id -> partner_api_keys(id) ON DELETE SET NULL`; UNIQUE `key_hash`; Index `(account_id, created_at DESC)`, Index `(account_id, revoked_at)`. |
+| `partner_request_logs` (`PartnerRequestLog`) | `id`, `account_id` (uuid null), `api_key_id` (uuid null), `method` (`varchar(10)`), `path` (`varchar(255)`), `status_code` (`int`), `ip_address` (`varchar(64)` null), `duration_ms` (`int`), `error_code` (`varchar(64)` null), `request_id` (`varchar(64)` null), `created_at` (`timestamptz`) | FK `account_id -> accounts(id) ON DELETE SET NULL`, FK `api_key_id -> partner_api_keys(id) ON DELETE SET NULL`; Index `(account_id, created_at DESC)`, Index `(api_key_id, created_at DESC)`, Index `(created_at DESC)`. **Tuyệt đối không lưu header `X-API-Key`, body hoặc payload giao hàng.** |
+| `orders` (`Order` — mở rộng) | `partner_api_key_id` (uuid null), `partner_reference` (`varchar(120)` null) | FK `partner_api_key_id -> partner_api_keys(id) ON DELETE SET NULL`; Partial UNIQUE `uq_orders_account_partner_ref` trên `(account_id, partner_reference) WHERE partner_reference IS NOT NULL`; Index `idx_orders_partner_api_key_paid_at` trên `(partner_api_key_id, paid_at)`. |
+| `idempotency_records` (tái sử dụng) | `scope = 'partner-checkout:' + accountId`, `key`, `account_id`, `request_hash`, `status`, `response_body` | Đảm bảo mỗi retry cùng `Idempotency-Key` không tạo đơn/trừ ví trùng; `orders.idempotency_key` giữ `NULL` cho đơn đối tác để tránh đụng global unique. `response_body` chỉ chứa metadata đơn an toàn, **không chứa payload giải mã**. |
 
-## Tiền và số lượng
+## Giá bán & Dòng tiền
 
-Các kỳ đơn API dùng `orders.paid_at` theo khoảng `[from, to)`. Dashboard trình bày theo múi giờ Việt Nam, API nhận và trả mốc ISO 8601 có offset. Báo cáo lấy số liệu hoàn và bán lẻ mới nhất tại thời điểm truy vấn cho các order trong kỳ. Cùng một kỳ có thể thay đổi khi có khoản hoàn hoặc đồng bộ sau đó.
+- **Giá đối tác = đúng `InventoryItem.price` của tài khoản đang niêm yết trên shop** tại thời điểm giao dịch (`currency = 'VND'`, dạng decimal string `numeric(19,4)`).
+- Khi đặt mua qua `POST /api/v1/partner/orders`:
+  1. Kho phải là TikTok (`!slug.startsWith('buff-')`, `status = 'ACTIVE'`) và tài khoản `AVAILABLE` với `price > 0`. Mỗi đơn đối tác ứng với đúng một `InventoryItem`, `quantity = 1`.
+  2. Trừ ví thông qua `FinanceService.debit` với `purpose = WalletTransactionPurpose.ORDER_PAYMENT`, ghi sổ `WalletTransaction` (`COMPLETED`) gắn `orderId`.
+  3. Chốt `InventoryItem.status = 'SOLD'`, `orderItemId`, `soldAt = now()`.
+  4. Ghi nhận `Order` (`status = COMPLETED`, `paymentStatus = PAID`, `paymentMethod = WALLET`, `paidAt = now()`, `deliveredAt = now()`, `partnerApiKeyId`, `partnerReference`).
 
-| Chỉ số | Định nghĩa |
-| --- | --- |
-| Tài khoản shop đã xuất kho | Đếm đơn API đã thanh toán, đã gán đúng một inventory item SOLD và sẵn sàng cho đối tác lấy payload. Vẫn giữ số xuất kho lịch sử nếu phát sinh hoàn. |
-| Tài khoản đã bán cho khách | Đếm đơn có dữ liệu bán lẻ ở trạng thái `SOLD`. Nguồn do đối tác báo cáo. Trả `null` khi chưa có bản ghi bán lẻ trong tập đơn được lọc. |
-| Tiền shop ghi nhận từ ví | Tổng debit `ORDER_PAYMENT` đã hoàn tất trừ tổng credit `REFUND` đã hoàn tất, theo `order_id`. Hiển thị gross, refund và net. |
-| Tiền nạp đã xác nhận | Tổng `PaymentTransaction` loại `DEPOSIT`, provider `SEPAY`, trạng thái `SUCCEEDED`. Giao dịch cần có sự kiện tiền vào đã `PROCESSED` hoặc `RESOLVED` và ledger credit `DEPOSIT` đã hoàn tất, cùng số tiền thực nhận. Đếm một lần mỗi payment ID. Lọc theo `PaymentTransaction.completedAt`. Khi lọc key, dashboard vẫn gắn nhãn số nạp toàn account và không cộng lặp trên dòng key. |
-| Tiền bán lẻ thuần | Tổng `retail_received - retail_refunded` của đơn có đồng bộ. Trả `null` khi chưa có dữ liệu bán lẻ. |
-| Chênh lệch gộp đối tác | Tổng từng đơn đã đồng bộ của `tiền bán lẻ thuần - tiền shop ghi nhận từ ví`, có thể âm. Chi phí đơn thiếu dữ liệu vẫn xuất hiện ở tổng chi phí nhập và được loại khỏi phép tính chênh lệch. |
-| Độ phủ bán lẻ | Số đơn đã đồng bộ trên tổng số đơn shop đã giao trong kỳ. |
+## Báo cáo Admin (`/api/v1/admin/partners/report`)
 
-Khi thiếu ledger hoặc tổng ledger lệch với snapshot đơn, báo cáo giữ số đã ghi ledger và đánh dấu `reconciliationStatus` cần xem lại. Kiểm tra cả debit gốc và refund. Khoản nạp có thể dùng cho đơn web, đơn API hoặc chưa chi. Số dư ví còn chịu ảnh hưởng bởi hoàn tiền, thưởng và điều chỉnh. Báo cáo doanh thu theo key và tiền nạp theo user trả lời hai câu hỏi khác nhau về cùng luồng tiền.
-
-### Ví dụ đối soát
-
-| Sự kiện | Dashboard user | Dashboard admin |
-| --- | --- | --- |
-| Nạp ví 200.000 VND đã khớp SePay | Ví 200.000 | User đã nạp 200.000 |
-| Key “Web A” mua đúng một tài khoản 80.000 | Ví 120.000, đã nhập 1, bán lẻ chưa có dữ liệu | Key “Web A” giao 1, doanh thu thuần 80.000 |
-| Đối tác báo đã giao, thu 100.000 | Đã bán 1, thuần bán lẻ 100.000, chênh lệch 20.000 | Doanh thu key vẫn 80.000 |
-| Shop hoàn 10.000 về ví, đối tác hoàn 15.000 cho khách và khách giữ hàng | Ví 130.000, đã bán 1, thuần bán lẻ 85.000, giá nhập thuần 70.000, chênh lệch 15.000 | Key “Web A” gross 80.000, hoàn 10.000, net 70.000. Nạp vẫn 200.000 |
-
-### Mở rộng dịch vụ
-
-API key xác định account và quyền gọi. Key tạo đơn là nguồn gắn doanh thu. Snapshot và ledger của từng dịch vụ quyết định thời điểm ghi nhận tiền. Khi mở Buff tương tác, cần scope riêng, loại đối tượng giao hàng và tiêu chí hoàn tiền riêng. Khi đó có thể dùng cùng giao diện quản lý key và bổ sung báo cáo theo dịch vụ từ nguồn dữ liệu tương ứng.
+- Chỉ tổng hợp số liệu từ shop (`orders` có `partner_api_key_id IS NOT NULL` và `wallet_transactions`):
+  - `totalOrders`: số đơn đối tác đã thanh toán trong kỳ (`paidAt`).
+  - `grossAmount`: tổng `orders.totalAmount` (`decimal string`).
+  - `refundedAmount`: tổng `orders.refundedAmount` (`decimal string`).
+  - `netAmount`: `grossAmount - refundedAmount` (`decimal string`).
+- Không có bất kỳ cột hoặc tính toán nào cho doanh số bán lẻ ngoài hệ thống (`retail sync` đã gỡ bỏ).

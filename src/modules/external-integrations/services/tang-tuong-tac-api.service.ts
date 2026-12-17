@@ -71,7 +71,7 @@ export class TangTuongTacApiService {
     if (!Array.isArray(response)) {
       throw new ServiceUnavailableException('Invalid provider service list');
     }
-    return response;
+    return response as unknown[];
   }
 
   /** Chỉ gồm dịch vụ mà hệ thống đặt đơn được. */

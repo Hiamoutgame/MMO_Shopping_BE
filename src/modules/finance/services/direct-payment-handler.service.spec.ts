@@ -38,15 +38,14 @@ describe('DirectPaymentHandler', () => {
   const unit = (id: string, orderItemId: string, status: InventoryItemStatus) =>
     ({ id, orderItemId, status }) as never;
 
-  const line = {
-    id: 'line-1',
-    quantity: 2,
-    productName: 'Netflix Premium',
-    productVariantId: 'variant-1',
-  };
+  // Mỗi dòng đơn = một tài khoản TikTok (quantity 1).
+  const lines = [
+    { id: 'line-1', quantity: 1, productName: 'TikTok US', productId: 'p-1' },
+    { id: 'line-2', quantity: 1, productName: 'TikTok US', productId: 'p-1' },
+  ];
   const readyUnits = () => [
     unit('u-1', 'line-1', InventoryItemStatus.RESERVED),
-    unit('u-2', 'line-1', InventoryItemStatus.RESERVED),
+    unit('u-2', 'line-2', InventoryItemStatus.RESERVED),
   ];
 
   const event = (amount: string) =>
@@ -76,7 +75,7 @@ describe('DirectPaymentHandler', () => {
     const order = makeOrder();
     manager.findOne.mockResolvedValue(order);
     manager.find
-      .mockResolvedValueOnce([line])
+      .mockResolvedValueOnce(lines)
       .mockResolvedValueOnce(readyUnits());
 
     const result = await run();
@@ -90,7 +89,7 @@ describe('DirectPaymentHandler', () => {
       2,
       InventoryItem,
       expect.objectContaining({
-        where: { orderItemId: In(['line-1']) },
+        where: { orderItemId: In(['line-1', 'line-2']) },
         order: { id: 'ASC' },
         lock: { mode: 'pessimistic_write' },
       }),
@@ -109,7 +108,7 @@ describe('DirectPaymentHandler', () => {
     expect(shoppingService.removePurchasedItems).toHaveBeenCalledWith(
       manager,
       'acc-1',
-      [{ productVariantId: 'variant-1', quantity: 2 }],
+      ['u-1', 'u-2'],
     );
     expect(deliveryQueue.add).not.toHaveBeenCalled();
     expect(notificationQueue.add).not.toHaveBeenCalled();
@@ -124,7 +123,7 @@ describe('DirectPaymentHandler', () => {
       'push-loop-animation',
       expect.objectContaining({
         customerName: 'Khách hàng',
-        productName: 'Netflix Premium',
+        productName: 'TikTok US',
       }),
     );
     expect(JSON.stringify(notificationQueue.add.mock.calls)).not.toContain(
@@ -133,23 +132,26 @@ describe('DirectPaymentHandler', () => {
   });
 
   it.each([
-    ['too few units', [unit('u-1', 'line-1', InventoryItemStatus.RESERVED)]],
     [
-      'a unit that is not RESERVED',
+      'a line whose account is missing',
+      [unit('u-1', 'line-1', InventoryItemStatus.RESERVED)],
+    ],
+    [
+      'an account that is not RESERVED',
       [
         unit('u-1', 'line-1', InventoryItemStatus.RESERVED),
-        unit('u-2', 'line-1', InventoryItemStatus.AVAILABLE),
+        unit('u-2', 'line-2', InventoryItemStatus.AVAILABLE),
       ],
     ],
     [
-      'too many units',
+      'an extra account on a line',
       [...readyUnits(), unit('u-3', 'line-1', InventoryItemStatus.RESERVED)],
     ],
     ['no units', []],
   ])('needs review and changes nothing with %s', async (_name, units) => {
     const order = makeOrder();
     manager.findOne.mockResolvedValue(order);
-    manager.find.mockResolvedValueOnce([line]).mockResolvedValueOnce(units);
+    manager.find.mockResolvedValueOnce(lines).mockResolvedValueOnce(units);
 
     const result = await run();
 

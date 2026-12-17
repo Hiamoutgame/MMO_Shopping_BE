@@ -1,4 +1,5 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
+import type { Server } from 'http';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -24,10 +25,11 @@ describe('Admin wallet self-credit access', () => {
         {
           provide: getRepositoryToken(Account),
           useValue: {
-            findOne: async ({ where }: { where: { id: string } }) => ({
-              id: where.id,
-              role: { code: where.id === 'admin-id' ? 'ADMIN' : 'USER' },
-            }),
+            findOne: ({ where }: { where: { id: string } }) =>
+              Promise.resolve({
+                id: where.id,
+                role: { code: where.id === 'admin-id' ? 'ADMIN' : 'USER' },
+              }),
           },
         },
         { provide: FinanceService, useValue: { creditOwnAdminWallet } },
@@ -59,7 +61,7 @@ describe('Admin wallet self-credit access', () => {
   });
 
   function post(token: string) {
-    return request(app.getHttpServer())
+    return request(app.getHttpServer() as Server)
       .post(url)
       .set('Authorization', `Bearer ${token}`)
       .set('Idempotency-Key', 'credit-1');
@@ -78,7 +80,7 @@ describe('Admin wallet self-credit access', () => {
   });
 
   it('rejects guests and accounts with USER as their current database role', async () => {
-    await request(app.getHttpServer())
+    await request(app.getHttpServer() as Server)
       .post(url)
       .send({ amount: '50000' })
       .expect(401);

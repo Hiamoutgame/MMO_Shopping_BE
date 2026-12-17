@@ -1,40 +1,38 @@
-# Chạy thử API bán lại trên staging
+# Quickstart kiểm thử Partner API V1
 
-Dùng hợp đồng dự thảo này sau khi API được triển khai. Cần user thử nghiệm, một variant TikTok AUTO đã mở cho đối tác và một inventory item giá 80.000 VND. Nạp ví 200.000 VND qua luồng SePay test và đợi trạng thái xác nhận.
-
-1. Đăng nhập với role USER, mở **Tích hợp API**, tạo key cùng các scope dùng trong luồng dưới đây. Sao chép key vào cấu hình bí mật của backend. Ví dụ dùng `MMO_BASE` cho origin HTTPS của staging kèm `/api/v1`, và `MMO_PARTNER_KEY` cho secret.
-2. Lấy danh sách tài khoản đang bán.
-
-   ```bash
-   curl -fsS "$MMO_BASE/partner/inventory-items?page=1&pageSize=20" \
-     -H "X-API-Key: $MMO_PARTNER_KEY"
-   ```
-
-3. Lưu một mã tham chiếu riêng cho đơn và idempotency key trước khi gọi mua. Thay `INVENTORY_UUID` bằng ID của món đã chọn.
-
-   ```bash
-   curl -fsS -X POST "$MMO_BASE/partner/orders" \
-     -H "X-API-Key: $MMO_PARTNER_KEY" \
-     -H "Idempotency-Key: staging-web-a-order-1042" \
-     -H "Content-Type: application/json" \
-     --data '{"inventoryItemId":"INVENTORY_UUID","externalOrderRef":"web-a-order-1042","maxUnitPrice":"80000.0000"}'
-   ```
-
-   Lưu `data.orderId` bên cạnh đơn bán lẻ. Khi timeout hoặc mất response, gửi lại body và `Idempotency-Key` đã lưu. Khi nhận `409 EXTERNAL_ORDER_REF_CONFLICT`, tìm đơn theo `externalOrderRef` trong report với khoảng ngày bao gồm lần checkout đầu.
-
-4. Dùng scope `orders:delivery` gọi `GET /api/v1/partner/orders/{id}/delivery` tại backend. Giữ response trong luồng bàn giao đã xác thực cho khách. Tắt log body cho lời gọi này.
-5. Khi hệ thống đối tác xác nhận đã thu 100.000 VND và giao hàng, gửi snapshot. `MMO_ORDER_ID` là ID lấy từ bước mua.
-
-   ```bash
-   curl -fsS -X PUT "$MMO_BASE/partner/orders/$MMO_ORDER_ID/retail-sale" \
-     -H "X-API-Key: $MMO_PARTNER_KEY" \
-     -H "Content-Type: application/json" \
-     --data '{"revision":1,"retailStatus":"SOLD","retailReceived":"100000.0000","retailRefunded":"0.0000"}'
-   ```
-
-   Giữ revision khi retry cùng snapshot. Tăng revision khi thay đổi dữ liệu, ví dụ sau khi hoàn tiền một phần cho khách.
-
-6. Đọc số liệu trên dashboard user hoặc `GET /api/v1/partner/report`. Đặt khoảng ngày chứa `paidAt`. USER thấy 1 đã nhập, 1 đã bán, giá nhập 80.000 VND và chênh lệch gộp 20.000 VND. ADMIN thấy 1 giao qua key, 80.000 VND net từ ví và 200.000 VND tiền nạp đã xác nhận khi chọn account và kỳ có mốc nạp.
-7. Tạo key mới, cập nhật cấu hình đối tác, rồi thu hồi key cũ. Gọi API với key cũ trả `401`. Báo cáo vẫn gắn order với key đã tạo đơn.
-
-Tra cứu [scope, lỗi và hợp đồng](contracts/README.md) và [cách tính báo cáo](data-model.md).
+1. **Admin cấp quyền đối tác (`/admin/integrations` hoặc API Admin)**
+   - Admin gọi `PUT /api/v1/admin/partners/{accountId}/access` với `enabled: true`, `allowedScopes: ["products:read", "inventory:read", "orders:read", "orders:write"]`, `rateLimitPerMinute: 60`, `maxActiveKeys: 5`.
+2. **USER tạo API Key & cấu hình IP (`/account/api`)**
+   - User đăng nhập JWT vào `/account/api`, chọn tạo key với phạm vi nằm trong `allowedScopes`, tùy chọn `expiresAt` và danh sách `ipWhitelist`.
+   - Sao chép chuỗi `mmo_live_...` ngay trên modal (hệ thống chỉ hiển thị 1 lần duy nhất).
+3. **Gọi API Đối tác V1 với `X-API-Key`**
+   - Xem tài liệu OpenAPI (public):
+     ```bash
+     curl -fsS "$MMO_BASE/partner/docs"
+     ```
+   - Lấy danh sách sản phẩm TikTok (`products:read`):
+     ```bash
+     curl -fsS "$MMO_BASE/partner/products?page=1&pageSize=20" \
+       -H "X-API-Key: $MMO_PARTNER_KEY"
+     ```
+   - Lấy kho sẵn sàng bán (`inventory:read`, đúng giá bán trên shop, không lộ payload/giá vốn):
+     ```bash
+     curl -fsS "$MMO_BASE/partner/inventory?page=1&pageSize=20" \
+       -H "X-API-Key: $MMO_PARTNER_KEY"
+     ```
+   - Đặt mua 1 tài khoản (`orders:write`, trừ ví, bắt buộc `Idempotency-Key`):
+     ```bash
+     curl -fsS -X POST "$MMO_BASE/partner/orders" \
+       -H "X-API-Key: $MMO_PARTNER_KEY" \
+       -H "Idempotency-Key: partner-demo-order-0001" \
+       -H "Content-Type: application/json" \
+       --data '{"inventoryItemId":"<INVENTORY_UUID>","partnerReference":"EXT-0001"}'
+     ```
+   - Lấy tài khoản bàn giao (`orders:read`):
+     ```bash
+     curl -fsS "$MMO_BASE/partner/orders/<ORDER_ID>/delivery" \
+       -H "X-API-Key: $MMO_PARTNER_KEY"
+     ```
+4. **Xoay vòng & Thu hồi Key**
+   - Gọi `POST /api/v1/me/api-keys/{id}/rotate` để thu hồi key cũ và nhận key mới giữ nguyên tên/scopes trong 1 transaction.
+   - Tra cứu [contracts/README.md](contracts/README.md) và [data-model.md](data-model.md) để kiểm tra mã lỗi chuẩn (`401`, `403`, `409`, `429`).

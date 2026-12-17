@@ -11,7 +11,7 @@ tính năng nằm ở [specs/005-admin-panel/spec.md](../../specs/005-admin-pane
 
 Các điểm dưới đây dựa trên mã nguồn trong workspace (đối chiếu ngày 05/12/2026).
 
-- Catalog admin đã có CRUD danh mục, sản phẩm, biến thể. [Controller](../../src/modules/catalog/controllers/admin-catalog.controller.ts).
+- Catalog admin đã có CRUD danh mục và sản phẩm (Kho); biến thể đã bị bỏ theo spec 008. [Controller](../../src/modules/catalog/controllers/admin-catalog.controller.ts).
 - Kho: liệt kê, xem, tạo, sửa từng item (`v1/admin/inventory-items`), payload được mã hoá. Chưa có thao tác hàng loạt hay xuất file. [Controller kho](../../src/modules/inventory/controllers/admin-inventory.controller.ts).
 - Đơn, hoàn tiền, voucher: `orders`, `orders/:id/status`, `orders/:id/refund`, `vouchers`. [Controller commerce](../../src/modules/commerce/controllers/commerce.controller.ts).
 - Tài chính: `payment-transactions`, `wallet-ledgers`, `wallets/reconciliation`, `payment-webhook-events`, `payments/sepay/sync`. Nạp tự động qua SePay đã có. [Controller finance](../../src/modules/finance/controllers/finance.controller.ts).
@@ -98,8 +98,7 @@ Quy tắc chung của vòng tiền:
 
 ### Câu hỏi còn mở
 
-1. **Giá vốn lưu ở đâu:** trên biến thể (`ProductVariant.costPrice`) hay trên từng inventory item? Đề xuất mặc định: trên biến thể,
-   chụp snapshot vào dòng đơn lúc mua để lợi nhuận không đổi khi sửa giá vốn sau.
+1. ~~**Giá vốn lưu ở đâu**~~ **Đã chốt:** giá vốn lưu trên từng tài khoản (inventory item), theo spec 005 và spec 008 (đã bỏ biến thể, chốt 17/12/2026). Giá vốn vẫn được chụp snapshot vào dòng đơn lúc mua để lợi nhuận không đổi khi sửa giá vốn sau.
 2. **Đơn đã hoàn tiền có tính vào doanh thu và lợi nhuận không?** Đề xuất: không tính (trừ cả doanh thu lẫn giá vốn).
 3. **Mốc "tuần" và "tháng"** tính theo múi giờ nào và tuần bắt đầu thứ mấy? Đề xuất: `Asia/Ho_Chi_Minh`, tuần bắt đầu thứ Hai.
 4. **Hoa hồng affiliate:** tính trên tiền nạp gốc hay gồm cả thưởng khuyến mãi? Có hạn chế tự giới thiệu chính mình không?

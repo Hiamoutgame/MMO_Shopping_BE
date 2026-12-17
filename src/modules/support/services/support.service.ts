@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, FindOptionsWhere, Repository } from 'typeorm';
+import { Account } from '../../identity/entities/account.entity';
 import { OrderItem } from '../../commerce/entities/order-item.entity';
 import { InventoryItem } from '../../inventory/entities/inventory-item.entity';
 import { InventoryItemStatus } from '../../inventory/enums/inventory-item-status.enum';
@@ -74,7 +75,44 @@ export class SupportService {
   }
 
   async listAdminTickets(query: QueryTicketsDto) {
-    return this.listTickets(query);
+    const page = query.page && query.page > 0 ? query.page : 1;
+    const pageSize = query.pageSize && query.pageSize > 0 ? query.pageSize : 20;
+
+    const qb = this.ticketRepository
+      .createQueryBuilder('ticket')
+      .leftJoin('ticket.account', 'account')
+      .addSelect(['account.id', 'account.email', 'account.name']);
+
+    if (query.accountId) {
+      qb.andWhere('ticket.accountId = :accountId', {
+        accountId: query.accountId,
+      });
+    }
+    if (query.status) {
+      qb.andWhere('ticket.status = :status', { status: query.status });
+    }
+    if (query.search) {
+      const search = `%${query.search.trim()}%`;
+      qb.andWhere(
+        '(ticket.subject ILIKE :search OR account.email ILIKE :search OR account.name ILIKE :search OR CAST(ticket.id AS text) ILIKE :search)',
+        { search },
+      );
+    }
+
+    qb.orderBy('ticket.lastMessageAt', 'DESC', 'NULLS LAST')
+      .addOrderBy('ticket.updatedAt', 'DESC')
+      .skip((page - 1) * pageSize)
+      .take(pageSize);
+
+    const [items, total] = await qb.getManyAndCount();
+
+    return {
+      items: items.map((ticket) => this.serializeAdminTicket(ticket)),
+      total,
+      page,
+      pageSize,
+      totalPages: Math.ceil(total / pageSize),
+    };
   }
 
   private async listTickets(query: QueryTicketsDto) {
@@ -136,14 +174,29 @@ export class SupportService {
   }
 
   async getAdminTicket(ticketId: string) {
-    const ticket = await this.ticketRepository.findOne({
-      where: { id: ticketId },
-      relations: { messages: true },
-    });
+    const ticket = await this.ticketRepository
+      .createQueryBuilder('ticket')
+      .leftJoin('ticket.account', 'account')
+      .addSelect(['account.id', 'account.email', 'account.name'])
+      .leftJoinAndSelect('ticket.messages', 'messages')
+      .where('ticket.id = :ticketId', { ticketId })
+      .orderBy('messages.createdAt', 'ASC')
+      .getOne();
     if (!ticket) {
       throw this.notFound('Ticket not found.');
     }
-    return { ticket };
+    const sortedMessages = Array.isArray(ticket.messages)
+      ? [...ticket.messages].sort(
+          (a, b) =>
+            new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+        )
+      : [];
+    return {
+      ticket: {
+        ...this.serializeAdminTicket(ticket),
+        messages: sortedMessages,
+      },
+    };
   }
 
   async pollTicketMessages(
@@ -332,7 +385,11 @@ export class SupportService {
         action: 'SUPPORT_TICKET_STATUS_UPDATED',
         targetType: 'SUPPORT_TICKET',
         targetId: saved.id,
-        metadata: { previousStatus, status: dto.status },
+        metadata: {
+          previousStatus,
+          status: dto.status,
+          ...(dto.reason ? { reason: dto.reason } : {}),
+        },
         ipAddress,
         manager,
       });
@@ -541,6 +598,22 @@ export class SupportService {
           });
         }
 
+        const orderItem = await manager.findOne(OrderItem, {
+          where: { id: claim.orderItemId },
+        });
+        if (!orderItem) {
+          throw this.notFound('Order item not found.');
+        }
+        if (replacement.productId !== orderItem.productId) {
+          throw new ConflictException({
+            success: false,
+            data: null,
+            message:
+              'Replacement inventory item must belong to the same Kho as the ordered product.',
+            errorCode: 'CONFLICT',
+          });
+        }
+
         replacement.status = InventoryItemStatus.SOLD;
         replacement.orderItemId = claim.orderItemId;
         await manager.save(InventoryItem, replacement);
@@ -596,6 +669,25 @@ export class SupportService {
       });
     }
     return ticket;
+  }
+
+  private serializeAccountSummary(account?: Account | null) {
+    if (!account) {
+      return null;
+    }
+    return {
+      id: account.id,
+      email: account.email,
+      displayName: account.name ?? null,
+    };
+  }
+
+  private serializeAdminTicket(ticket: SupportTicket) {
+    const { account, ...rest } = ticket;
+    return {
+      ...rest,
+      account: this.serializeAccountSummary(account),
+    };
   }
 
   private notFound(message: string) {

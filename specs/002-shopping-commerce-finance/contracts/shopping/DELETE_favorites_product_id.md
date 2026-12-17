@@ -82,7 +82,7 @@ Xóa favorite theo productId.
 
 ## Ràng buộc nghiệp vụ
 
-- Cart item trỏ tới `ProductVariant`; `quantity` phải lớn hơn 0 và không trùng variant trong cùng cart.
+- Cart item trỏ tới `InventoryItem` (mỗi dòng giỏ là một tài khoản); không có `quantity`; không trùng tài khoản trong cùng giỏ (unique `(cartId, inventoryItemId)`). Cập nhật theo spec 008.
 - Favorite unique theo `(accountId, productId)`.
 - Product view có thể gắn với account hoặc anonymous `sessionId`.
 - Response phải dùng envelope chuẩn và chỉ trả dữ liệu thuộc quyền truy cập của caller.

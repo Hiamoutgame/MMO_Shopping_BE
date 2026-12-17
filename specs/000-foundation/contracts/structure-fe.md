@@ -111,7 +111,19 @@ Page được lazy-load trong `src/routes/lazyComponents.ts` và render qua `Sus
 | `/admin/vouchers` | `AdminVouchersPage` | `AdminLayout` | Admin v1 |
 | `/admin/finance` | `AdminFinancePage` | `AdminLayout` | Admin v1 |
 | `/admin/audit-logs` | `AdminAuditLogsPage` | `AdminLayout` | Admin v1 |
+| `/admin/tickets` | `AdminTicketsPage` | `AdminLayout` | Giao diện chat 2 cột kiểu Messenger (REST polling) |
+| `/admin/claims` | `AdminClaimsPage` | `AdminLayout` | Khiếu nại bảo hành |
+| `/admin/buff` | `AdminBuffPage` | `AdminLayout` | Quản lý gói & yêu cầu Buff tương tác |
+| `/admin/purchase` | `AdminPurchasePage` | `AdminLayout` | Nhập kho TikTok từ file `.txt`/`.xlsx` & giá vốn (cần refactor) |
+| `/admin/profit` | `AdminProfitPage` | `AdminLayout` | Lợi nhuận |
+| `/admin/integrations` | `AdminIntegrationsPage` | `AdminLayout` | Partner API Integration & tài liệu API (thay CRUD tool cũ) |
+| `/admin/activity-logs` | `AdminActivityLogsPage` | `AdminLayout` | Nhật ký hoạt động người dùng |
 | `*` | `NotFoundPage` | `MainLayout` | Hiện có |
+
+> **Cập nhật 15/12/2026 (đã chốt gỡ bỏ & quy ước UI):**
+> - **Gỡ bỏ hoàn toàn (FE + BE + DB):** `/admin/seasons` (`AdminSeasonsPage`), `/admin/packages` (`AdminPackagesPage`), `/admin/test-campaigns` (`AdminTestCampaignsPage`), và tab CRUD Danh mục trong `/admin/catalog`.
+> - **`/admin/catalog`:** chỉ hiển thị và quản lý **Sản phẩm TikTok** (ẩn sản phẩm nội bộ `buff-*`; Buff quản lý ở `/admin/buff`).
+> - **Quy ước hiển thị:** không hiển thị chữ `SePay` ở mọi trang non-admin (`BIZ-UI-05`); mọi ID dài hiển thị rút gọn `5 ký tự đầu + .... + 4 ký tự cuối` (`BIZ-UI-04`); không render đồng thời `AdminError` và `AdminEmpty` (`BIZ-UI-07`).
 
 Layout hiện tại:
 

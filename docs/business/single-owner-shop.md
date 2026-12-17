@@ -8,7 +8,7 @@ Cập nhật ngày **03/12/2026** theo yêu cầu mới của khách hàng.
 
 Các điểm dưới đây dựa trên mã nguồn trong workspace.
 
-- Danh mục công khai trả danh sách và chi tiết sản phẩm qua `CatalogController`. Trong kho, `InventoryItem` liên kết với biến thể sản phẩm qua `productVariantId`. [Controller danh mục](../../src/modules/catalog/controllers/catalog.controller.ts), [entity kho](../../src/modules/inventory/entities/inventory-item.entity.ts).
+- Danh mục công khai trả danh sách và chi tiết sản phẩm qua `CatalogController`. Hiện trạng mã nguồn trước spec 008: `InventoryItem` liên kết với biến thể sản phẩm qua `productVariantId`. Quyết định đã chốt ngày 17/12/2026 ([spec 008](../../specs/008-remove-product-variant/spec.md), đang triển khai): bỏ hẳn biến thể, `Product` là Kho (có thời hạn bảo hành chung), `InventoryItem` thuộc Kho qua `productId` và có giá bán riêng; giỏ, checkout, QR và Partner dùng `inventoryItemId`; lưới công khai qua `GET /api/v1/listings`. [Controller danh mục](../../src/modules/catalog/controllers/catalog.controller.ts), [entity kho](../../src/modules/inventory/entities/inventory-item.entity.ts).
 - Khi tạo hoặc cập nhật sản phẩm, `CatalogService.createProduct` và `CatalogService.updateProduct` dùng danh sách URL `imageUrls` để lưu ảnh ở cấp sản phẩm. Tải tệp ảnh cho từng tài khoản là yêu cầu mới. [Service danh mục](../../src/modules/catalog/services/catalog.service.ts).
 - `AppModule` vẫn đăng ký `BuffTuongTacModule` (refactor từ `ChungSucModule`) và `CashbackModule`. [AppModule](../../src/app.module.ts).
 

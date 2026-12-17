@@ -3,7 +3,9 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, In, Repository } from 'typeorm';
+import { ProductStatus } from '../../catalog/enums/product-status.enum';
+import { InventoryItemStatus } from '../../inventory/enums/inventory-item-status.enum';
 import { CatalogQueryService } from '../../catalog/services/catalog-query.service';
 import { CartItem } from '../entities/cart-item.entity';
 import { Cart } from '../entities/cart.entity';
@@ -81,19 +83,18 @@ describe('ShoppingService', () => {
     };
   };
 
-  it('prevents account B from updating or deleting account A cart item', async () => {
+  it('prevents account B from deleting account A cart item', async () => {
     const { service, cartRepo, cartItemRepo } = createService();
     cartRepo.findOne.mockResolvedValue({ id: 'cart-B', accountId: 'acc-B' });
-    cartItemRepo.findOne.mockResolvedValue(null);
     cartItemRepo.delete.mockResolvedValue({ affected: 0 });
-
-    await expect(
-      service.updateCartItem('acc-B', 'item-of-A', { quantity: 5 }),
-    ).rejects.toThrow(NotFoundException);
 
     await expect(service.removeCartItem('acc-B', 'item-of-A')).rejects.toThrow(
       NotFoundException,
     );
+    expect(cartItemRepo.delete).toHaveBeenCalledWith({
+      id: 'item-of-A',
+      cartId: 'cart-B',
+    });
   });
 
   it('assertCartOwner throws ForbiddenException for non-owner', async () => {
@@ -105,29 +106,106 @@ describe('ShoppingService', () => {
     );
   });
 
-  it('increments quantity when adding an existing variant to cart', async () => {
-    const { service, cartRepo, manager, catalogQueryService } = createService();
-    catalogQueryService.getActiveVariant.mockResolvedValue({ id: 'var-1' });
-    cartRepo.findOne.mockResolvedValue({
-      id: 'cart-1',
-      accountId: 'acc-1',
-      items: [],
-    });
-    const existingItem = {
-      id: 'item-1',
-      cartId: 'cart-1',
-      productVariantId: 'var-1',
-      quantity: 2,
-    };
-    manager.findOne.mockResolvedValue(existingItem);
-
-    await service.addCartItem('acc-1', {
-      productVariantId: 'var-1',
-      quantity: 3,
+  describe('addCartItem', () => {
+    const sellable = (overrides: Record<string, unknown> = {}) => ({
+      id: 'acc-1',
+      status: InventoryItemStatus.AVAILABLE,
+      price: '150000.0000',
+      product: {
+        id: 'prod-1',
+        slug: 'tiktok-us',
+        status: ProductStatus.ACTIVE,
+        deletedAt: null,
+      },
+      ...overrides,
     });
 
-    expect(existingItem.quantity).toBe(5);
-    expect(manager.save).toHaveBeenCalledWith(CartItem, existingItem);
+    it('does not duplicate when the same account is added twice (200)', async () => {
+      const { service, cartRepo, manager } = createService();
+      cartRepo.findOne.mockResolvedValue({
+        id: 'cart-1',
+        accountId: 'acc-1',
+        items: [],
+      });
+      manager.findOne.mockResolvedValueOnce({
+        id: 'ci-1',
+        cartId: 'cart-1',
+        inventoryItemId: 'acc-1',
+      });
+
+      const result = await service.addCartItem('user-1', {
+        inventoryItemId: 'acc-1',
+      });
+
+      expect(result.created).toBe(false);
+      expect(manager.save).not.toHaveBeenCalled();
+    });
+
+    it('adds a new line for a sellable account (201)', async () => {
+      const { service, cartRepo, manager } = createService();
+      cartRepo.findOne.mockResolvedValue({
+        id: 'cart-1',
+        accountId: 'user-1',
+        items: [],
+      });
+      manager.findOne
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(sellable());
+
+      const result = await service.addCartItem('user-1', {
+        inventoryItemId: 'acc-1',
+      });
+
+      expect(result.created).toBe(true);
+      expect(manager.save).toHaveBeenCalledWith(CartItem, {
+        cartId: 'cart-1',
+        inventoryItemId: 'acc-1',
+      });
+    });
+
+    it.each([
+      ['missing', null],
+      ['not AVAILABLE', sellable({ status: InventoryItemStatus.SOLD })],
+      ['RESERVED', sellable({ status: InventoryItemStatus.RESERVED })],
+      ['price 0', sellable({ price: '0.0000' })],
+      [
+        'product inactive',
+        sellable({
+          product: {
+            id: 'p',
+            slug: 's',
+            status: ProductStatus.INACTIVE,
+            deletedAt: null,
+          },
+        }),
+      ],
+      [
+        'buff product',
+        sellable({
+          product: {
+            id: 'p',
+            slug: 'buff-follow',
+            status: ProductStatus.ACTIVE,
+            deletedAt: null,
+          },
+        }),
+      ],
+    ])('rejects %s with INVENTORY_NOT_AVAILABLE', async (_name, item) => {
+      const { service, cartRepo, manager } = createService();
+      cartRepo.findOne.mockResolvedValue({
+        id: 'cart-1',
+        accountId: 'user-1',
+        items: [],
+      });
+      manager.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(item);
+
+      await expect(
+        service.addCartItem('user-1', { inventoryItemId: 'acc-1' }),
+      ).rejects.toMatchObject({
+        response: { errorCode: 'INVENTORY_NOT_AVAILABLE' },
+      });
+      expect(manager.save).not.toHaveBeenCalled();
+    });
   });
 
   it('keeps favorite unique when adding same product twice', async () => {
@@ -155,65 +233,41 @@ describe('ShoppingService', () => {
   });
 
   describe('removePurchasedItems', () => {
-    it('deletes a line bought in exactly the carted quantity', async () => {
+    it('deletes only the cart lines holding the purchased accounts', async () => {
       const { service, manager } = createService();
       manager.findOne.mockResolvedValue({ id: 'cart-1' });
-      manager.find.mockResolvedValue([
-        { id: 'ci-1', productVariantId: 'v-1', quantity: 2 },
-      ]);
 
       await service.removePurchasedItems(manager as never, 'acc-1', [
-        { productVariantId: 'v-1', quantity: 2 },
+        'acc-B',
+        'acc-B',
       ]);
 
       expect(manager.findOne).toHaveBeenCalledWith(Cart, {
         where: { accountId: 'acc-1' },
         lock: { mode: 'pessimistic_write' },
       });
-      expect(manager.delete).toHaveBeenCalledWith(CartItem, { id: 'ci-1' });
-      expect(manager.save).not.toHaveBeenCalled();
-    });
-
-    it('keeps the remainder when the cart holds more than was bought', async () => {
-      const { service, manager } = createService();
-      manager.findOne.mockResolvedValue({ id: 'cart-1' });
-      const item = { id: 'ci-1', productVariantId: 'v-1', quantity: 5 };
-      manager.find.mockResolvedValue([item]);
-
-      await service.removePurchasedItems(manager as never, 'acc-1', [
-        { productVariantId: 'v-1', quantity: 2 },
-        { productVariantId: 'v-1', quantity: 1 },
-      ]);
-
-      expect(manager.delete).not.toHaveBeenCalled();
-      expect(manager.save).toHaveBeenCalledWith(CartItem, {
-        ...item,
-        quantity: 2,
+      expect(manager.delete).toHaveBeenCalledTimes(1);
+      expect(manager.delete).toHaveBeenCalledWith(CartItem, {
+        cartId: 'cart-1',
+        inventoryItemId: In(['acc-B']),
       });
     });
 
-    it('leaves variants that were not purchased untouched', async () => {
+    it('does nothing for an empty list', async () => {
       const { service, manager } = createService();
-      manager.findOne.mockResolvedValue({ id: 'cart-1' });
-      manager.find.mockResolvedValue([]);
 
-      await service.removePurchasedItems(manager as never, 'acc-1', [
-        { productVariantId: 'v-1', quantity: 1 },
-      ]);
+      await service.removePurchasedItems(manager as never, 'acc-1', []);
 
+      expect(manager.findOne).not.toHaveBeenCalled();
       expect(manager.delete).not.toHaveBeenCalled();
-      expect(manager.save).not.toHaveBeenCalled();
     });
 
     it('returns quietly when the account has no cart', async () => {
       const { service, manager } = createService();
       manager.findOne.mockResolvedValue(null);
 
-      await service.removePurchasedItems(manager as never, 'acc-1', [
-        { productVariantId: 'v-1', quantity: 1 },
-      ]);
+      await service.removePurchasedItems(manager as never, 'acc-1', ['acc-A']);
 
-      expect(manager.find).not.toHaveBeenCalled();
       expect(manager.delete).not.toHaveBeenCalled();
     });
   });

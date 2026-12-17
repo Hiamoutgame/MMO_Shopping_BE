@@ -1,16 +1,16 @@
 import { ApiClient, expectEnvelope } from './api-client';
 import {
-  addToCart,
+  addAllToCart,
   checkout,
-  createSellableVariant,
+  createSellableProduct,
   idempotencyKey,
-  type SellableVariant,
+  type SellableProduct,
 } from './test-data';
 import { fundWallet } from './wallet';
 
 export interface PlacedOrder {
   order: any;
-  item: SellableVariant;
+  item: SellableProduct;
 }
 
 /** Creates stock, funds the wallet with exactly the order total and checks out. */
@@ -22,13 +22,13 @@ export async function placeOrder(
 ): Promise<PlacedOrder> {
   const price = options.price ?? '100000';
   const quantity = options.quantity ?? 1;
-  const item = await createSellableVariant(admin, { price, stock: quantity });
+  const item = await createSellableProduct(admin, { price, stock: quantity });
   await fundWallet(
     anon,
     user,
     options.fund ?? String(Number(price) * quantity),
   );
-  await addToCart(user, item.variantId, quantity);
+  await addAllToCart(user, item.inventoryItemIds);
   const order = expectEnvelope(await checkout(user), 201).order;
   return { order, item };
 }

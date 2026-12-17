@@ -23,8 +23,8 @@ export class NotificationWorker {
       this.logger.log(`Notification job ${job.id} completed`);
     } catch (error) {
       this.logger.error(
-        `Notification job ${job.id} failed: ${error.message}`,
-        error.stack,
+        `Notification job ${job.id} failed: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
       );
       throw error;
     }

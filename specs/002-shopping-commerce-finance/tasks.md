@@ -240,3 +240,25 @@ khẳng định kết quả runtime khi chưa chạy.
 - Phase 1 -> Phase 2 -> các phase user story (độc lập, có thể song song).
 - US2 phụ thuộc US1 (giỏ) và US6/US7 (ví có tiền); US4 phụ thuộc US2 (đơn đã thanh toán);
   US2 phụ thuộc US8 (kho có hàng).
+
+---
+
+## Phase 13: Chặng 1 — Sửa bug `/admin/orders` & bọc `createApiResponse`
+
+- [X] T122 [US3] Cập nhật `CommerceService.serializeOrder` trả đủ `paymentMethod`, `paidAt`, `email`, `deliveredAt`, `expiresAt`, `paymentCode`; tối ưu load `OrderItem` hàng loạt trong `listOrdersInternal`; mở rộng `QueryOrdersDto` (`search`, `paymentStatus`, `paymentMethod`, `accountId` không ép UUID với đơn guest) (`FR-011`). _(Done: cập nhật `order.dto.ts` + `commerce.service.ts`)_
+- [X] T123 [US3] Cập nhật `CommerceService.updateOrderStatus` chạy trong transaction với `pessimistic_write`, kiểm tra transition hợp lệ, nhả inventory `RESERVED -> AVAILABLE` khi `PENDING -> CANCELLED` và ghi audit `before/after` (`FR-012`). _(Done: dùng `dataSource.transaction`, `pessimistic_write`, validate transition, `releaseReservedForOrderItems`, `deliveredAt`, `auditService.log`)_
+- [X] T124 [P] [US3] Viết unit test trong `src/modules/commerce/services/commerce.service.spec.ts` cho `listAdminOrders`, `getAdminOrder`, `updateOrderStatus` (transition hợp lệ/bất hợp lệ, nhả kho khi hủy). _(Done: pass trong `commerce.service.spec.ts`)_
+- [X] T125 [P] [US5] Gỡ liên kết voucher theo `seasons`/`packages` trong `src/modules/coupons/` và bọc `createApiResponse` cho các endpoint còn giữ của `coupons.controller.ts` & `analytics.controller.ts` (kèm đồng bộ `adminExtendedApi.ts`). _(Done phần BE: gỡ `coupon-season`/`coupon-package` và bọc `createApiResponse` ở `coupons.controller.ts` & `analytics.controller.ts`; FE `adminExtendedApi.ts` do luồng FE xử lý)_
+
+---
+
+## Phase 14: Chặng 3 — `costPrice`, `InventoryImportPreset`, Import kho TikTok `.txt`/`.xlsx` (QĐ 3)
+
+- [X] T126 [US8] Migration mới `src/database/migrations/1796800100000-AddInventoryCostPriceAndImportPresets.ts` (`inventory_items.cost_price`, drop `chk_inventory_items_preview_images_not_empty`, tạo `inventory_import_presets`) và chạy kiểm thử `up/down/up` trên `NODE_ENV=test` (Hiến pháp IV). _(Done: tạo `1796800100000-AddInventoryCostPriceAndImportPresets.ts`, kiểm chứng `migration:run` -> `migration:revert` -> `migration:run` trên `NODE_ENV=test`, `npm run build` & `npm run lint` 0 errors)_
+- [X] T127 [US8] Cập nhật `InventoryItem` (`costPrice`), `InventoryService` (hỗ trợ `costPrice`, lọc/chặn sản phẩm `buff-*`, không lộ `costPrice` ra public) và `PurchaseService` (lọc/chặn `buff-*`). _(Done: thêm cột `costPrice`, validate & `formatMoney`, chặn/lọc `buff-*` ở `InventoryService` + `PurchaseService`)_
+- [X] T128 [US8] Tạo entity `InventoryImportPreset` + DTO + service + CRUD endpoints `/api/v1/admin/inventory/import-presets` (`ADMIN` guard, `AdminAuditLog`, `createApiResponse`). _(Done: `inventory-import-preset.entity.ts`, `InventoryImportPresetService`, `AdminInventoryPresetController`, đăng ký `InventoryModule`)_
+- [X] T129 [US8] Triển khai `POST /api/v1/admin/inventory-items/import/preview` và `POST /api/v1/admin/inventory-items/import` (tách cứng `payload`/`publicMetadata`, kiểm tra lệch số cột, transaction + `CryptoService.encryptJson` + `Idempotency-Key` + `AdminAuditLog` không lộ payload). _(Done: `InventoryImportService` + `inventory-import.util.ts` + `AdminInventoryController`)_
+- [X] T130 [P] [US8] Bổ sung unit test trong `src/modules/inventory/services/inventory.service.spec.ts` (lệch cột bị từ chối, key nhạy cảm vào `publicMetadata` bị từ chối, `buff-*` bị chặn, `payload` mã hóa & không lộ trong response/audit, rollback transaction khi lỗi, preset CRUD). _(Done: pass 100% trong `inventory.service.spec.ts`)_
+- [X] T131 [US8] FE cài thư viện nhẹ `read-excel-file` và bổ sung models/APIs inventory import, `costPrice` & import presets (`MMO_Shopping_FE`). _(Done: `package.json`, `pnpm-lock.yaml`, `apiPath.ts`, `admin.ts`, `adminApi.ts`)_
+- [X] T132 [US8] FE tạo wizard `InventoryBulkImportModal` hỗ trợ `.txt` (chọn delimiter + header) & `.xlsx` (đọc sheet/cột), preview 5 dòng đầu, dropdown 4 nhóm (`payload`, `publicMetadata`, `costPrice`, `ignore`), giá vốn chung, tô đỏ dòng lệch cột cho sửa/bỏ qua, chặn lưu khi còn lỗi, chọn/lưu/xóa Preset. _(Done: `src/components/InventoryBulkImportModal/InventoryBulkImportModal.tsx`)_
+- [X] T133 [US8] FE tích hợp vào `AdminInventoryPage.tsx` (hiển thị & nhập `costPrice`, nút Import hàng loạt) và `AdminPurchasePage.tsx` (chỉ TikTok, gắn Import kho TikTok), cập nhật `docs/admin-api-mapping.md`. _(Done: `AdminInventoryPage.tsx`, `AdminPurchasePage.tsx`, `docs/admin-api-mapping.md`, `pnpm lint`/`build` PASS)_

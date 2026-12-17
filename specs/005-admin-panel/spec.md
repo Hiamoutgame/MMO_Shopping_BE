@@ -42,7 +42,7 @@ tháng này, toàn thời gian, cùng danh sách đơn và nạp gần đây, đ
 
 **Acceptance Scenarios**:
 
-1. **Given** nick có `costPrice = 60000` thuộc biến thể giá bán `100000`, một đơn `PAID` đã bán nick đó, **When** admin gọi `GET /api/v1/admin/dashboard/overview`, **Then** mốc chứa đơn đó có `revenue = 100000`, `cost = 60000`, `profit = 40000`.
+1. **Given** nick có `costPrice = 60000` có giá bán `100000`, một đơn `PAID` đã bán nick đó, **When** admin gọi `GET /api/v1/admin/dashboard/overview`, **Then** mốc chứa đơn đó có `revenue = 100000`, `cost = 60000`, `profit = 40000`.
 2. **Given** đơn có 3 nick giá vốn `60000`, `80000`, `5000`, **When** tính lợi nhuận, **Then** giá vốn = `145000` (tổng `costPrice` của đúng các nick đã bán) chụp tại thời điểm bán; sửa giá vốn sau đó không đổi đơn cũ.
 3. **Given** đơn có nick chưa nhập giá vốn (`costPrice = null`), **When** tính lợi nhuận, **Then** coi giá vốn nick đó là `0` và đánh dấu `costMissing = true` ở đơn/tổng hợp để admin biết số liệu chưa đầy đủ.
 4. **Given** một đơn đã hoàn tiền, **When** tính, **Then** xử lý theo quyết định ở Open Questions (mặc định: loại khỏi doanh thu và giá vốn).
@@ -189,7 +189,7 @@ Là chủ shop, tôi muốn đặt các mốc "nạp từ X được cộng thê
 
 ### User Story 9 - Thao tác kho hàng loạt, giới hạn mua, ưu tiên bán (Priority: P2)
 
-Là chủ shop, tôi muốn xoá hàng loạt, chuyển item sang sản phẩm/biến thể khác, xuất kho ra `.txt`/`.csv`, đặt mua
+Là chủ shop, tôi muốn xoá hàng loạt, chuyển item sang Kho khác, xuất kho ra `.txt`/`.csv`, đặt mua
 tối thiểu/tối đa và thứ tự bán cũ nhất hoặc mới nhất trước, xuất danh sách sản phẩm.
 
 **Why this priority**: Giảm công vận hành khi kho lớn, nhưng không chặn việc bán.
@@ -199,7 +199,7 @@ tối thiểu/tối đa và thứ tự bán cũ nhất hoặc mới nhất trư�
 **Acceptance Scenarios**:
 
 1. **Given** danh sách `ids` (tối đa 500) toàn `AVAILABLE`, **When** bulk delete, **Then** item bị xoá mềm, trả số lượng đã xử lý; có item `SOLD` hoặc `RESERVED` thì bỏ qua và liệt kê `skipped` kèm lý do (không bao giờ xoá hàng `SOLD`, BIZ-10).
-2. **Given** bulk move sang biến thể khác, **When** xử lý, **Then** chỉ item `AVAILABLE` được chuyển, biến thể đích phải tồn tại, kết quả trả `moved` và `skipped`.
+2. **Given** bulk move sang Kho khác, **When** xử lý, **Then** chỉ item `AVAILABLE` được chuyển, Kho đích phải tồn tại, kết quả trả `moved` và `skipped`.
 3. **Given** xuất kho, **When** admin gọi `export?format=txt|csv`, **Then** mặc định payload bị che; chỉ khi `includePayload=true` mới trả payload thật, và khi đó ghi audit (ai, bao nhiêu item, bộ lọc) mà không ghi nội dung payload.
 4. **Given** sản phẩm có `minPurchaseQty = 2`, `maxPurchaseQty = 10`, **When** khách mua 1 hoặc 11, **Then** `422 VALIDATION_ERROR` với mã `PURCHASE_QUANTITY_OUT_OF_RANGE`.
 5. **Given** `sellOrder = OLDEST_FIRST` (hoặc `NEWEST_FIRST`), **When** checkout lấy hàng, **Then** item được chọn theo `createdAt` đúng thứ tự, vẫn khoá an toàn khi mua đồng thời.
@@ -320,7 +320,7 @@ Chung:
 
 Dashboard và giá vốn (US1):
 
-- **FR-004** **[Chưa làm]** (P1): Mỗi `InventoryItem` có `costPrice` (decimal string, `>= 0`, cho phép `null` khi chưa biết; `0` là giá vốn thật bằng 0). Admin đặt khi tạo hoặc sửa nick, và có API nhập nhiều nick một lần với một `costPrice` chung cho cả lô. Chỉ API admin trả `costPrice`.
+- **FR-004** **[Chưa làm]** (P1): Mỗi `InventoryItem` có `costPrice` (decimal string, `>= 0`, cho phép `null` khi chưa biết; `0` là giá vốn thật bằng 0). Admin đặt khi tạo/sửa nick, hoặc **nhập hàng loạt tài khoản TikTok từ file `.txt` / `.xlsx` (Excel)** với Preview 5 dòng, map cột (`payload` / `publicMetadata` / `costPrice` / `price` từng dòng hoặc 1 giá vốn chung cả lô / `ignore`), kiểm tra lệch cột và lưu Preset nguồn hàng (thay thế `PurchaseBatch` + `CostTier` thủ công cũ). Chỉ áp dụng cho sản phẩm TikTok (không áp dụng cho Buff tương tác, `BIZ-UI-03`). Chỉ API admin trả `costPrice`.
 - **FR-005** **[Chưa làm]** (P1): Dòng đơn chụp snapshot `totalCost` = tổng `costPrice` của các nick đã bán trong dòng, kèm `costMissing`. Chụp trong cùng transaction chuyển nick sang `SOLD` (checkout ví, hoặc xác nhận SePay Direct); sửa `costPrice` sau không đổi đơn cũ.
 - **FR-006** **[Một phần]** (P1): `GET /api/v1/admin/dashboard/overview` trả cho 4 mốc `today|week|month|all`: `newMembers`, `orders`, `revenue`, `cost`, `profit`, `costMissing`; cùng 10 đơn và 10 lần nạp gần nhất. Hiện endpoint đã có, chưa có lợi nhuận. Lợi nhuận = doanh thu đơn đã thanh toán trừ giá vốn.
 - **FR-007** **[Chưa làm]** (P1): Quy tắc đơn hoàn tiền và múi giờ mốc thời gian theo quyết định ở Open Questions; mặc định `Asia/Ho_Chi_Minh`, tuần bắt đầu thứ Hai.
@@ -382,7 +382,7 @@ Khuyến mãi nạp (US8):
 Kho và sản phẩm (US9):
 
 - **FR-041** **[Chưa làm]** (P2): `POST /api/v1/admin/inventory-items/bulk-delete` (tối đa 500 id) chuyển item `AVAILABLE` sang `VOID` (xoá mềm; `InventoryItem` không có `deleted_at`); bỏ qua và liệt kê `skipped` với mọi item khác; không bao giờ xoá `SOLD` (BIZ-10).
-- **FR-042** **[Chưa làm]** (P2): `POST /api/v1/admin/inventory-items/bulk-move` chuyển item `AVAILABLE` sang biến thể đích; kết quả `moved`, `skipped`.
+- **FR-042** **[Chưa làm]** (P2): `POST /api/v1/admin/inventory-items/bulk-move` chuyển item `AVAILABLE` sang Kho đích (`targetProductId`); kết quả `moved`, `skipped`.
 - **FR-043** **[Chưa làm]** (P2): `GET /api/v1/admin/inventory-items/export?format=txt|csv` mặc định che payload; `includePayload=true` mới trả payload thật và bắt buộc ghi audit (ai, số lượng, bộ lọc, không ghi nội dung). Giới hạn số dòng và xuất theo luồng. Danh sách/chi tiết/audit vẫn không lộ payload (BIZ-09).
 - **FR-044** **[Chưa làm]** (P2): Sản phẩm có `minPurchaseQty >= 1` và `maxPurchaseQty >= minPurchaseQty`; checkout ngoài khoảng trả `422 PURCHASE_QUANTITY_OUT_OF_RANGE`.
 - **FR-045** **[Chưa làm]** (P2): Sản phẩm có `sellOrder` (`OLDEST_FIRST` mặc định, `NEWEST_FIRST`); checkout chọn item theo `createdAt`, vẫn dùng khoá hoặc cập nhật có điều kiện để chống bán trùng.
@@ -469,10 +469,12 @@ Hiển thị (US14):
 - Đăng nhập thay người dùng (login-as-user): **bị từ chối** vì rủi ro bảo mật, vượt BIZ-05.
 - Role/permission tuỳ biến (Admin Role): đã chốt chỉ `USER`/`ADMIN`.
 - Check live tài khoản qua bên thứ ba: chưa quyết, xem Open Questions.
+- **Mùa / Sự kiện (`seasons`)**, **Gói sản phẩm (`packages`)** và **Bán thử sản phẩm (`ProductTestCampaign`)**: đã chốt **gỡ bỏ hoàn toàn cả FE, BE và DB** (15/12/2026, `BIZ-UI-06`).
+- **CRUD danh mục sản phẩm**: đã chốt loại bỏ; cố định 2 danh mục hardcoded là Sản phẩm TikTok và Sản phẩm Buff tương tác (`BIZ-UI-01`).
 
 ## Clarifications / Open Questions
 
-1. ~~**Nơi lưu giá vốn**~~: chủ dự án chốt 14/12/2026, lưu theo từng nick (`InventoryItem.costPrice`). Xem FR-004, FR-005.
+1. ~~**Nơi lưu giá vốn**~~: chủ dự án chốt 14/12/2026, lưu theo từng nick (`InventoryItem.costPrice`). Từ 17/12/2026 (spec 008) giá bán cũng nằm theo từng nick (`InventoryItem.price`), không còn giá theo biến thể; cột `price` được thêm vào nhập hàng loạt. Xem FR-004, FR-005.
 2. **Đơn hoàn tiền có tính vào doanh thu/lợi nhuận không**: đề xuất cũ là loại khỏi cả doanh thu và giá vốn, nhưng cách này làm nick chết hiện lãi 0 thay vì lỗ giá vốn. Cần chốt cho từng trường hợp: hoàn một phần, hoàn 100% do nick chết, hoàn 100% và trả nick về kho, đổi nick bảo hành.
 3. **Múi giờ và đầu tuần** của các mốc dashboard: đề xuất `Asia/Ho_Chi_Minh`, thứ Hai.
 4. **VAT** cộng thêm vào giá hay đã gồm trong giá; có xuất hoá đơn không (FR-018).

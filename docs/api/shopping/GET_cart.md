@@ -10,7 +10,9 @@
 
 ## Mô tả
 
-Trả cart hiện tại của user, item theo variant active/inventory khả dụng.
+Trả cart hiện tại của user; mỗi dòng là một tài khoản. Dòng có tài khoản không còn đang bán hoặc Kho ngừng bán vẫn trả về với `isPurchasable = false` để khách xóa; checkout từ chối dòng này.
+
+Mỗi dòng gồm `id`, `inventoryItemId`, `price` (giá hiện tại của tài khoản), `isPurchasable`, `inventoryItem { previewImages, publicMetadata }`, `product { id, name, slug, imageUrl, warrantyDurationDays }`. Không còn `quantity`, `variant`, `availableQuantity`. Hợp đồng theo spec 008; việc triển khai đang thực hiện.
 
 ## Request
 
@@ -49,7 +51,17 @@ Trả cart hiện tại của user, item theo variant active/inventory khả d�
   "success": true,
   "data": {
     "cart": {
-      "id": "8f8f7a6e-62c7-4c2f-95bc-33d8312e7a7a"
+      "id": "8f8f7a6e-62c7-4c2f-95bc-33d8312e7a7a",
+      "items": [
+        {
+          "id": "c1c1c1c1-62c7-4c2f-95bc-33d8312e7a7a",
+          "inventoryItemId": "13b52889-31a9-45a8-92a4-42cde44138b2",
+          "price": "120000.0000",
+          "isPurchasable": true,
+          "inventoryItem": { "previewImages": [], "publicMetadata": { "followerCount": 12500, "videoCount": 85, "niche": "Beauty" } },
+          "product": { "id": "46b8b551-93b9-4a39-9289-b821da68921a", "name": "TikTok · Kênh du lịch", "slug": "tiktok-du-lich", "imageUrl": null, "warrantyDurationDays": 7 }
+        }
+      ]
     }
   },
   "message": "OK",
@@ -80,7 +92,7 @@ Trả cart hiện tại của user, item theo variant active/inventory khả d�
 
 ## Ràng buộc nghiệp vụ
 
-- Cart item trỏ tới `ProductVariant`; `quantity` phải lớn hơn 0 và không trùng variant trong cùng cart.
+- Cart item trỏ tới `InventoryItem` (mỗi dòng giỏ là một tài khoản); không có `quantity`; không trùng tài khoản trong cùng giỏ (unique `(cartId, inventoryItemId)`). Cập nhật theo spec 008.
 - Favorite unique theo `(accountId, productId)`.
 - Product view có thể gắn với account hoặc anonymous `sessionId`.
 - Response phải dùng envelope chuẩn và chỉ trả dữ liệu thuộc quyền truy cập của caller.

@@ -1,6 +1,6 @@
 # Buff Tương Tác — User Story và Business Rule
 
-Ngày tổng hợp: **23/10/2026** (cập nhật naming: **05/12/2026**, **refactor nghiệp vụ: 06/12/2026**, **API integration: 07/12/2026**). Phạm vi: dịch vụ **Buff tương tác** (Social Engagement Boosting Service).
+Ngày tổng hợp: **23/10/2026** (cập nhật naming: **05/12/2026**, **refactor nghiệp vụ: 06/12/2026**, **API integration: 07/12/2026**, **giá theo hoa hồng: 15/12/2026**). Phạm vi: dịch vụ **Buff tương tác** (Social Engagement Boosting Service).
 
 **Buff tương tác là dịch vụ tăng tương tác cho tài khoản mạng xã hội của khách hàng thông qua API bên thứ ba (tangtuongtacviet.com).** Khách có tài khoản mạng xã hội (TikTok, Facebook, Instagram, YouTube, Twitter) cần tăng tương tác (view, like, follow, comment, share) → Gửi yêu cầu buff qua hệ thống → Shop xử lý qua API tangtuongtacviet.com → Khách nhận được tương tác tăng lên.
 
@@ -24,7 +24,10 @@ Chủ shop vận hành bằng ADMIN; khách dùng tài khoản MMO với quyền
 | --- | --- | --- |
 | **Khách / USER** | Người đăng nhập MMO, gửi yêu cầu buff cho tài khoản mạng xã hội của mình | `BuffTuongTacController.createBuffRequest`, `listMyRequests` |
 | **Chủ shop / ADMIN** | Người tạo, cấu hình và quản lý campaign buff | `BuffTuongTacController.createCampaign`, các endpoint lifecycle |
-| **Campaign — chiến dịch buff** | Một gói dịch vụ buff (ví dụ: "Buff 1000 View TikTok", "Buff 100 Follow Facebook"), gắn với platform, loại buff, giá và thời gian | `BuffCampaign` entity |
+| **Gói buff (campaign)** | Một gói dịch vụ buff (ví dụ: "Tăng lượt xem TikTok"), gắn với một dịch vụ của nhà cung cấp, platform, loại buff và giá bán tự tính | `BuffCampaign` entity |
+| **Giá nhập (rate)** | Giá nhà cung cấp tính cho 1.000 lượt, bằng USD, lấy từ API `services` | `ProviderService.rate` |
+| **Hoa hồng** | Phần trăm shop cộng thêm trên giá nhập; admin cấu hình một mức chung | `system_settings` khóa `settings.buff_pricing` |
+| **Giá bán / 1.000 lượt** | Giá khách thấy và trả, tính từ giá nhập, tỷ giá và hoa hồng | `pricePerThousand` (lưu ở `basePrice` của sản phẩm ẩn `buff-<slug>`) |
 | **Loại buff (Buff Type)** | Loại tương tác cần tăng: VIEW, LIKE, FOLLOW, COMMENT, SHARE | `BuffType` enum |
 | **Platform — Nền tảng** | Nền tảng mạng xã hội: TikTok, Facebook, Instagram, YouTube, Twitter | Được xác định qua service category từ API |
 | **Yêu cầu buff (Buff Request)** | Một lần khách gửi yêu cầu: target account (username/URL) + platform + loại buff + số lượng + giá | `BuffRequest` entity (trước đây là `BuffParticipant`) |
@@ -42,9 +45,9 @@ Nguồn controller/service: `BuffTuongTacController`, `BuffTuongTacService`.
 
 ## 3. Luồng đặt buff
 
-1. Admin cấu hình nền tảng và mã dịch vụ của Tăng Tương Tác Việt. Backend kiểm tra mã, loại và giới hạn khi lưu gói.
-2. Khách chọn một gói đang chạy. Gói thường nhận link và số lượt. Gói bình luận tự nhập nhận link và danh sách câu, mỗi câu một dòng.
-3. Backend kiểm tra giới hạn, tính giá, mã hóa dữ liệu và lưu yêu cầu ở `PENDING`. Khách đặt thêm gói bằng một yêu cầu riêng.
+1. Admin chọn một dịch vụ trong danh sách của Tăng Tương Tác Việt (nền tảng, nhóm, tên), đặt tên gói rồi bật bán. Backend kiểm tra mã, loại, giới hạn và giá nhập khi lưu gói, rồi tự tính giá bán theo mục 8.
+2. Khách, kể cả chưa đăng nhập, xem các gói đang bán kèm giá. Khách chọn một gói đang chạy. Gói thường nhận link và số lượt. Gói bình luận tự nhập nhận link và danh sách câu, mỗi câu một dòng.
+3. Khi gửi, khách phải đăng nhập. Backend kiểm tra giới hạn, tính giá, mã hóa dữ liệu và lưu yêu cầu ở `PENDING`. Khách đặt thêm gói bằng một yêu cầu riêng.
 4. Worker chuyển yêu cầu sang `CHECKING` và gửi đơn. Khi có mã đơn ngoài, yêu cầu chuyển sang `PROCESSING`. Hệ thống hỏi tiến độ mỗi 30 giây.
 
 ## 4. User Stories
@@ -53,9 +56,9 @@ Nguồn controller/service: `BuffTuongTacController`, `BuffTuongTacService`.
 
 | Mã | User Story | Tiêu Chí Chấp Nhận | Hiện Trạng |
 | --- | --- | --- | --- |
-| **US-BT-01** | Là khách, tôi muốn xem các campaign buff đang chạy để chọn gói phù hợp với platform và loại buff tôi cần | Danh sách gồm campaign `ACTIVE`, trong thời gian, hiển thị platform (TikTok/Facebook/Instagram/YouTube/Twitter), loại buff (VIEW/LIKE/FOLLOW/COMMENT/SHARE), giá, thời hạn | ✅ Có (endpoint `findActive`) |
+| **US-BT-01** | Là khách, tôi muốn xem các campaign buff đang chạy để chọn gói phù hợp với platform và loại buff tôi cần | Danh sách gồm campaign `ACTIVE`, trong thời gian, hiển thị platform, loại buff, khoảng số lượng và giá bán cho 1.000 lượt (`pricePerThousand`). Không cần đăng nhập | ✅ Có (`GET /campaigns/active`) |
 | **US-BT-02** | Khách gửi yêu cầu sau khi chọn gói | Nhập link và số lượt, hoặc link và danh sách câu bình luận | Có code |
-| **US-BT-03** | Là khách, tôi muốn xem giá trước khi gửi yêu cầu | Backend tính giá qua PriceEngine; FE hiển thị đơn giá × số lượng | ✅ Có |
+| **US-BT-03** | Là khách, tôi muốn xem giá trước khi đăng nhập và gửi yêu cầu | FE hiển thị `pricePerThousand` và tổng tạm tính = giá × số lượng / 1.000. Bấm gửi khi chưa đăng nhập thì chuyển sang đăng nhập rồi quay lại giữ nguyên thông tin | Có code BE; FE đang làm |
 | **US-BT-04** | Là khách, tôi muốn xem danh sách request của mình với progress realtime | Chỉ xem request thuộc account; hiển thị trạng thái, progress (requested/completed/failed), external order ID | ✅ Có (cần cập nhật hiển thị progress) |
 | **US-BT-05** | Là khách, tôi muốn hủy request chưa xử lý | Chỉ hủy khi `PENDING`; chuyển `CANCELLED` | ✅ Có |
 | **US-BT-06** | Là khách, tôi muốn biết tài khoản của mình đã được buff bao nhiêu lượt | Hiển thị: requested / completed / failed | 🔧 Cần thêm fields và UI |
@@ -64,19 +67,20 @@ Nguồn controller/service: `BuffTuongTacController`, `BuffTuongTacService`.
 
 | Mã | User Story | Tiêu Chí Chấp Nhận | Hiện Trạng |
 | --- | --- | --- | --- |
-| **US-BT-ADM-01** | Admin cấu hình gói | Lưu nền tảng và mã dịch vụ, kiểm tra loại và giới hạn bên nhà cung cấp | Có code |
+| **US-BT-ADM-01** | Admin cấu hình gói | Chọn dịch vụ từ danh sách nhà cung cấp (`GET /admin/campaigns/provider-services`), không nhập giá tay. Backend kiểm tra loại, giới hạn, giá nhập; mỗi dịch vụ chỉ một gói | Có code |
 | **US-BT-ADM-02** | Là admin, tôi muốn kích hoạt/tạm dừng/kết thúc campaign | Lifecycle: DRAFT → UPCOMING/ACTIVE → PAUSED → ENDED → CLOSED | ✅ Có |
 | **US-BT-ADM-03** | Là admin, tôi muốn xem danh sách request trong campaign | Hiển thị target account (masked), account, platform, số lượng, trạng thái, progress, external order ID | ✅ Có (cần cập nhật format) |
 | **US-BT-ADM-04** | Hệ thống tự gửi yêu cầu | Lưu mã đơn khi thành công. Giữ CHECKING khi cần đối soát | Có code |
 | **US-BT-ADM-05** | Là admin, tôi muốn cập nhật trạng thái request thủ công khi cần | Chuyển trạng thái theo flow; lưu người đổi, thời gian, ghi chú | ✅ Có |
 | **US-BT-ADM-06** | Là admin, tôi muốn xem balance tài khoản tangtuongtacviet.com | Gọi API endpoint `balance` để kiểm tra số dư còn lại | ⬜ Chưa có |
+| **US-BT-ADM-07** | Là admin, tôi muốn đặt tỷ giá và % hoa hồng để giá bán tự tính | Lưu qua `PATCH /admin/campaigns/pricing-settings`; mọi gói được tính lại giá ngay và báo gói nào nhà cung cấp không còn bán | Có code |
 
 ### 4.3. User Stories Cho Giai Đoạn Hoàn Thiện
 
 | Mã | User Story | Điều Cần Xác Định |
 | --- | --- | --- |
-| **US-BT-NEXT-01** | Là admin, tôi muốn sync danh sách services từ tangtuongtacviet.com | Gọi API endpoint `services` để lấy danh sách services mới, cập nhật vào campaign config |
-| **US-BT-NEXT-02** | Là khách, tôi muốn thanh toán và bị trừ tiền khi buff hoàn thành | Tạo order, giữ tiền, thanh toán theo kết quả thực tế |
+| **US-BT-NEXT-01** | ~~Sync danh sách services~~ | Đã làm: admin chọn dịch vụ từ danh sách trực tiếp; giá tự cập nhật mỗi giờ (BR-BT-23) |
+| **US-BT-NEXT-02** | Là khách, tôi bị trừ ví khi đặt và được hoàn khi buff lỗi | Trừ ví theo `unitPrice × số lượng` lúc tạo yêu cầu; hoàn phần không chạy khi `FAILED`, `CANCELLED`, `PARTIAL_SUCCESS`. **Bắt buộc làm trước khi mở bán** |
 | **US-BT-NEXT-03** | Là admin, tôi muốn validate target account tồn tại trước khi nhận request | Gọi platform API hoặc tangtuongtacviet.com để check |
 | **US-BT-NEXT-04** | Là admin, tôi muốn request refill khi service hỗ trợ | Gọi API endpoint `refill` cho các service có `refill: true` |
 
@@ -87,7 +91,7 @@ Nguồn controller/service: `BuffTuongTacController`, `BuffTuongTacService`.
 | Mã | Quy Tắc Nghiệp Vụ | Bằng Chứng |
 | --- | --- | --- |
 | **BR-BT-01** | Shop là bên cung cấp dịch vụ. ADMIN quản lý campaign; USER gửi request | `@Roles(Role.ADMIN)`, `@Roles(Role.USER)` trong controller |
-| **BR-BT-02** | Một campaign gắn một product, một platform và một loại buff (BuffType) | `BuffCampaign.productId`, `BuffCampaign.platform`, `BuffCampaign.buffType` |
+| **BR-BT-02** | Một gói gắn một dịch vụ nhà cung cấp, một platform, một loại buff và một sản phẩm ẩn giữ giá. Mỗi dịch vụ chỉ có một gói (409 `CAMPAIGN_SERVICE_IN_USE`) | `externalServiceId`, `productId` |
 | **BR-BT-03** | Chỉ nhận request mới khi campaign `ACTIVE` và trong thời gian | `findActive()`, `createBuffRequest()` validation |
 | **BR-BT-04** | Khách gửi link HTTP(S) và thông tin theo loại dịch vụ | DTO đặt buff và cấu hình gói |
 | **BR-BT-05** | Số lượt hoặc số câu bình luận nằm trong giới hạn | Dùng mức tối thiểu của dịch vụ và mức tối đa thấp hơn giữa shop và dịch vụ |
@@ -99,13 +103,18 @@ Nguồn controller/service: `BuffTuongTacController`, `BuffTuongTacService`.
 | **BR-BT-11** | Khách chỉ xem/hủy request của mình | `accountId` lấy từ JWT, không từ client |
 | **BR-BT-12** | Chỉ hủy khi còn `PENDING`; update có điều kiện | `cancelRequest()` với WHERE status = PENDING |
 | **BR-BT-13** | Target account được hash để check trùng, lưu encrypted, API trả masked | `targetAccountHash`, `encryptedTarget`, masking logic |
-| **BR-BT-14** | Giá tính theo account từ session; không nhận `accountId` từ client | Guard lấy `req.user.accountId` |
+| **BR-BT-14** | Khi gửi yêu cầu, giá tính theo account từ session; không nhận `accountId` hay giá từ client | Guard lấy `req.user.accountId` |
 | **BR-BT-15** | Admin chuyển trạng thái request theo flow hợp lệ | `ADMIN_STATUS_TRANSITIONS` map |
 | **BR-BT-16** | Mỗi lần đổi trạng thái lưu audit: người đổi, thời gian, ghi chú | `metadata.statusHistory` array |
 | **BR-BT-17** | Worker chuyển yêu cầu PENDING sang CHECKING và gửi đơn một lần | Chuyển PROCESSING sau khi nhận mã đơn hợp lệ |
 | **BR-BT-18** | BuffStatusPoller cập nhật progress định kỳ (mỗi 30s) cho request PROCESSING | Cron job query PROCESSING → call API `status` → update completed/failed quantities |
 | **BR-BT-19** | External order ID từ tangtuongtacviet.com phải unique và không null khi status = PROCESSING | Partial unique index on `external_order_id` |
 | **BR-BT-20** | Tools results (raw response từ API) được lưu vào jsonb để audit và debug | `toolsResults` field lưu full response từ tangtuongtacviet.com |
+| **BR-BT-21** | Giá bán / 1.000 lượt = `rate` (USD) × tỷ giá × (1 + hoa hồng %), làm tròn **lên** tới đồng, tối thiểu 1 ₫ | `sellPricePerThousand` trong `buff-pricing.ts` |
+| **BR-BT-22** | Tỷ giá là số nguyên 1.000–1.000.000 VND/USD; hoa hồng 0–1.000%, tối đa 2 chữ số thập phân. Chưa cấu hình thì dùng 26.000 và 50% | `BuffPricingSettingsDto`, `DEFAULT_BUFF_PRICING` |
+| **BR-BT-23** | Lưu cấu hình và cron mỗi giờ tính lại giá mọi gói theo `rate` mới nhất. Dịch vụ nhà cung cấp không còn hoặc không có giá thì giữ giá cũ và báo admin | `repriceAll`, `refreshPrices` |
+| **BR-BT-24** | Dịch vụ không có giá nhập hợp lệ (> 0) thì không tạo hay sửa gói được | `resolveExternalService` |
+| **BR-BT-25** | API công khai trả giá bán, không trả giá nhập, mã dịch vụ hay hoa hồng | `toPublicCampaign` |
 
 ---
 
@@ -155,14 +164,22 @@ enum RequestStatus {
 
 ## 8. Tính Giá
 
-**Giá do admin setup qua ProductVariant hoặc Season pricing**.
+**Shop ăn hoa hồng theo phần trăm trên giá nhập của nhà cung cấp.** Admin không nhập giá bán tay.
+
+```
+Giá bán / 1.000 lượt (VND) = làm tròn lên( rate (USD) × tỷ giá × (100 + hoa hồng %) / 100 )
+```
+
+Ví dụ: dịch vụ 7910 có `rate = 0.0275`, tỷ giá 26.000, hoa hồng 50% → 0,0275 × 26.000 × 1,5 = 1.072,5 → **1.073 ₫ / 1.000 lượt**.
 
 Quy trình:
-1. Khách chọn số lượng → FE gọi API tính giá dự kiến
-2. Backend dùng `PriceEngineService.calculatePrice()`
-3. Giá tính theo: `productId`, `accountId`, `quantity`, `seasonId`
-4. Khi tạo request, backend tính lại và snapshot `unitPrice` vào DB
-5. Giá snapshot không đổi khi giá product thay đổi sau đó
+1. Admin đặt tỷ giá và % hoa hồng ở `/admin/buff` (khung "Cách tính giá bán"). Giá trị lưu ở `system_settings`, khóa `settings.buff_pricing`; không đổi cấu trúc DB.
+2. Khi tạo hoặc sửa gói, backend lấy `rate` của dịch vụ, tính giá bán và ghi `basePrice = giá / 1.000` vào sản phẩm ẩn `buff-<slug>` (trạng thái `INACTIVE`) của gói. Gói cũ trỏ tới sản phẩm bán thật thì được tách sang sản phẩm ẩn, không sửa giá sản phẩm kia.
+3. Lưu cấu hình hoặc cron đầu mỗi giờ sẽ tính lại giá mọi gói.
+4. Khách xem `pricePerThousand` qua `GET /campaigns/active` mà không cần đăng nhập.
+5. Khi tạo yêu cầu, backend tính lại qua `PriceEngineService.calculatePrice()` và snapshot `unitPrice` vào yêu cầu. Giá đổi sau đó không ảnh hưởng yêu cầu đã tạo.
+
+**Giả định chưa xác nhận:** `rate` của nhà cung cấp là giá cho 1.000 lượt (chuẩn API SMM). Cần đối chiếu trên trang nhà cung cấp trước khi mở bán.
 
 **Không có ưu đãi seller** (seller role đã tạm ngừng).
 
@@ -235,3 +252,4 @@ Xác minh kiểu dữ liệu và chính sách giá trước khi mở `Package`, 
 - **05/12/2026**: Cập nhật naming conventions
 - **06/12/2026**: Refactor nghiệp vụ từ "mã mời game" sang "buff tương tác"
 - **07/12/2026**: Thêm API integration spec chi tiết với tangtuongtacviet.com, platform-specific validation, glossary chuẩn
+- **15/12/2026**: Admin chọn dịch vụ từ danh sách nhà cung cấp; giá bán tự tính theo tỷ giá và % hoa hồng (BR-BT-21..25, US-BT-ADM-07); khách xem giá không cần đăng nhập

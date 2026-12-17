@@ -344,7 +344,7 @@ dark SaaS được giữ, và route/nav khớp `APP_CONSTANTS.ROUTES`.
   trải nghiệm và MUST NOT vượt quyền (`BIZ-05`).
 - **FR-006**: Admin thử mua qua API cá nhân MUST chỉ dùng dữ liệu cá nhân, giá khách hàng
   và cùng ràng buộc tiền/kho (`BIZ-06`).
-- **FR-007**: Product, variant và inventory MUST thuộc shop; admin quản lý kho chung và
+- **FR-007**: Product (Kho) và inventory MUST thuộc shop (không có variant, spec 008); admin quản lý kho chung và
   MUST NOT có kho riêng của admin hay kho seller (`BIZ-07`).
 - **FR-008**: Mỗi ô TikTok MUST đại diện cho một tài khoản cụ thể theo REQ-02, và đơn hàng
   MUST ghi nhận đúng tài khoản đó (`BIZ-08`).
@@ -474,20 +474,19 @@ dark SaaS được giữ, và route/nav khớp `APP_CONSTANTS.ROUTES`.
 - **AuthSession**: Phiên đăng nhập của một account; lưu hash refresh token, thời hạn,
   thời điểm thu hồi, và session thay thế khi rotate token; phục vụ logout và logout-all.
 - **Product**: Sản phẩm bán của shop; thuộc shop chung, không có trường seller; có
-  danh sách `ProductVariant` và liên kết `ProductCategory`.
-- **ProductVariant**: SKU bán được của một product; xác định mặt hàng và giá, có kiểu
-  fulfillment (`AUTO`/`MANUAL`/`EXTERNAL`), thời hạn và thời hạn bảo hành; là đơn vị mà
-  `CartItem` trỏ tới.
-- **InventoryItem**: Một đơn vị hàng số có thể giao của một variant; payload được mã hoá
+  danh sách `InventoryItem` và liên kết `ProductCategory`; là Kho có thời hạn bảo hành chung
+  `warrantyDurationDays`. `ProductVariant` đã bị bỏ theo spec 008 (chốt 17/12/2026).
+- **InventoryItem**: Một tài khoản có thể giao, thuộc một `Product` (Kho) qua `productId`, có
+  giá bán riêng `price`; payload được mã hoá
   khi lưu, có trạng thái `AVAILABLE`/`RESERVED`/`SOLD`/`VOID`, và thuộc tối đa một đơn.
 - **Cart**: Giỏ hàng của một account; quan hệ 1-1 với account, chứa nhiều `CartItem`.
-- **CartItem**: Một dòng giỏ; trỏ tới `ProductVariant`, `quantity > 0`, và không trùng
-  variant trong cùng một cart.
+- **CartItem**: Một dòng giỏ; trỏ tới một `InventoryItem`, không có `quantity`, và không trùng
+  tài khoản trong cùng một cart (spec 008).
 - **Order**: Đơn hàng của khách; có `orderNumber` duy nhất, `orderType`
   (`STANDARD`; `SUPPORT_CODE` là giá trị legacy, không còn tạo mới), trạng thái đơn, tổng tiền, và các ràng buộc
   `discount_amount <= subtotal`, `total_amount = subtotal - discount_amount`.
-- **OrderItem**: Dòng đơn chứa snapshot của product/variant/giá/bảo hành tại thời điểm
-  mua, `quantity > 0` và `total_amount = unit_price * quantity`.
+- **OrderItem**: Dòng đơn chứa snapshot của product (Kho)/giá/bảo hành tại thời điểm
+  mua và tham chiếu `productId`; đơn cũ giữ tên biến thể/SKU đã chụp (`quantity > 0`) và `total_amount = unit_price * quantity`.
 - **Voucher**: Mã giảm giá của shop; có mã duy nhất, loại giảm giá, giá trị, khoảng
   thời gian hiệu lực và số lượt dùng.
 - **Wallet**: Ví VND của một account; quan hệ 1-1 với account, `balance >= 0`, và là

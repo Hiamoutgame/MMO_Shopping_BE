@@ -5,8 +5,10 @@ import {
   IsObject,
   IsOptional,
   IsUUID,
+  Matches,
   ValidateNested,
 } from 'class-validator';
+import { COST_PRICE_REGEX } from './create-inventory-item.dto';
 import { UpdatePublicMetadataDto } from './public-metadata.dto';
 import { InventoryItemStatus } from '../enums/inventory-item-status.enum';
 
@@ -14,7 +16,28 @@ export class UpdateInventoryItemDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsUUID()
-  productVariantId?: string;
+  productId?: string;
+
+  @ApiPropertyOptional({
+    example: '120000.0000',
+    description: 'Giá bán decimal string >= 0',
+  })
+  @IsOptional()
+  @Matches(COST_PRICE_REGEX, {
+    message: 'price must be a non-negative decimal string',
+  })
+  price?: string;
+
+  @ApiPropertyOptional({
+    example: '25000.0000',
+    description: 'Giá vốn decimal string >= 0, null để xóa giá vốn',
+    nullable: true,
+  })
+  @IsOptional()
+  @Matches(COST_PRICE_REGEX, {
+    message: 'costPrice must be a non-negative decimal string',
+  })
+  costPrice?: string | null;
 
   @ApiPropertyOptional({ type: Object })
   @IsOptional()

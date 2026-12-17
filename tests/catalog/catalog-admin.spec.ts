@@ -3,88 +3,100 @@ import { expectEnvelope, expectNoSensitiveFields } from '../helpers/api-client';
 import { dbQuery } from '../helpers/db';
 import {
   createProduct,
-  createVariant,
+  createSellableProduct,
   inventoryStatuses,
   PUBLIC_METADATA,
+  randomId,
   uniq,
 } from '../helpers/test-data';
 
 test.describe('C. Catalog - admin creates sellable products', () => {
-  test('admin creates product -> variant -> inventory; user sees the product', async ({
+  test('admin creates Kho -> accounts with their own price; user sees the Kho without variants', async ({
     admin,
     anon,
     userA,
   }) => {
-    // 1. product
+    // 1. Kho (Product) with the warranty days
     const slug = uniq('prod').replace(/_/g, '-');
     const productResult = await admin.api.post('v1/admin/products', {
       name: uniq('prod'),
       slug,
       description: 'e2e product',
       status: 'ACTIVE',
+      warrantyDurationDays: 7,
     });
     const product = expectEnvelope(productResult, 201).product;
-    expect(product).toMatchObject({ slug, status: 'ACTIVE' });
-
-    // 2. active variant
-    const sku = uniq('sku');
-    const variantResult = await admin.api.post(
-      `v1/admin/products/${product.id}/variants`,
-      {
-        sku,
-        name: 'e2e variant',
-        price: '125000.5',
-        fulfillmentType: 'AUTO',
-        warrantyDays: 7,
-      },
-    );
-    const variant = expectEnvelope(variantResult, 201).variant;
-    expect(variant).toMatchObject({
-      sku,
-      currency: 'VND',
+    expect(product).toMatchObject({
+      slug,
       status: 'ACTIVE',
-      fulfillmentType: 'AUTO',
-      warrantyDays: 7,
+      warrantyDurationDays: 7,
     });
+    expect(product).not.toHaveProperty('variants');
 
-    expect(Number(variant.price)).toBe(125000.5);
+    // The variant routes are gone.
+    const variantRoute = await admin.api.post(
+      `v1/admin/products/${product.id}/variants`,
+      { sku: uniq('sku'), name: 'x', price: '1000', fulfillmentType: 'AUTO' },
+    );
+    expect(variantRoute.status).toBe(404);
 
-    // 3. inventory item
+    // 2. inventory item with its own price
     const payload = { code: uniq('secret') };
     const inventoryResult = await admin.api.post('v1/admin/inventory-items', {
-      productVariantId: variant.id,
+      productId: product.id,
+      price: '125000.5',
+      costPrice: '60000',
       payload,
       publicMetadata: PUBLIC_METADATA,
     });
     const inventory = expectEnvelope(inventoryResult, 201).inventoryItem;
     expect(inventory).toMatchObject({
-      productVariantId: variant.id,
+      productId: product.id,
+      price: '125000.5000',
       status: 'AVAILABLE',
       orderItemId: null,
     });
+    expect(inventory).not.toHaveProperty('productVariantId');
     expectNoSensitiveFields(inventoryResult.body);
     expect(JSON.stringify(inventoryResult.body)).not.toContain(payload.code);
 
     // Database state: payload is stored encrypted, never in clear text.
-    const [row] = await dbQuery<{ encrypted_payload: string; status: string }>(
-      'SELECT encrypted_payload, status FROM inventory_items WHERE id = $1',
+    const [row] = await dbQuery<{
+      encrypted_payload: string;
+      status: string;
+      price: string;
+    }>(
+      'SELECT encrypted_payload, status, price FROM inventory_items WHERE id = $1',
       [inventory.id],
     );
     expect(row.status).toBe('AVAILABLE');
+    expect(Number(row.price)).toBe(125000.5);
     expect(row.encrypted_payload.startsWith('v1:')).toBe(true);
     expect(row.encrypted_payload).not.toContain(payload.code);
 
-    // 4. anonymous and logged-in users see the product with its variant
+    // 3. anonymous and logged-in users see the Kho with a price summary, no variants
     for (const client of [anon, userA.api]) {
       const result = await client.get(`v1/products/${product.id}`);
       const publicProduct = expectEnvelope(result, 200).product;
       expect(publicProduct.id).toBe(product.id);
-      const serialized = JSON.stringify(publicProduct);
-      expect(serialized).toContain(variant.id);
-      expect(serialized).not.toContain(payload.code);
+      expect(publicProduct).not.toHaveProperty('variants');
+      expect(publicProduct).toMatchObject({
+        minPrice: '125000.5000',
+        totalAvailable: 1,
+        warrantyDurationDays: 7,
+      });
+      expect(JSON.stringify(publicProduct)).not.toContain(payload.code);
+      expect(JSON.stringify(publicProduct)).not.toContain('costPrice');
     }
 
-    expect(await inventoryStatuses(admin.api, variant.id)).toEqual({
+    // 4. the account shows on the grid as one cell
+    const grid = expectEnvelope(
+      await anon.get('v1/listings', { params: { productId: product.id } }),
+      200,
+    );
+    expect(grid.items.map((entry: any) => entry.id)).toEqual([inventory.id]);
+
+    expect(await inventoryStatuses(admin.api, product.id)).toEqual({
       AVAILABLE: 1,
     });
   });
@@ -105,28 +117,25 @@ test.describe('C. Catalog - admin creates sellable products', () => {
     expect((await anon.get(`v1/products/${active.id}`)).status).toBe(404);
   });
 
-  test('only ADMIN can create products, variants and inventory', async ({
+  test('only ADMIN can create products and inventory', async ({
     admin,
     anon,
     userA,
     userB,
   }) => {
     const product = await createProduct(admin.api);
-    const variant = await createVariant(admin.api, product.id);
 
     const attempts: [string, unknown][] = [
       ['v1/admin/products', { name: uniq('x') }],
       [
-        `v1/admin/products/${product.id}/variants`,
-        { sku: uniq('x'), name: 'x', price: '1', fulfillmentType: 'AUTO' },
-      ],
-      [
         'v1/admin/inventory-items',
-        { productVariantId: variant.id, payload: { code: 'x' } },
+        { productId: product.id, price: '1000', payload: { code: 'x' } },
       ],
     ];
     for (const [path, body] of attempts) {
-      expect.soft((await anon.post(path, body)).status, `anon ${path}`).toBe(401);
+      expect
+        .soft((await anon.post(path, body)).status, `anon ${path}`)
+        .toBe(401);
       expect
         .soft((await userA.api.post(path, body)).status, `user ${path}`)
         .toBe(403);
@@ -134,74 +143,132 @@ test.describe('C. Catalog - admin creates sellable products', () => {
         .soft((await userB.api.post(path, body)).status, `second user ${path}`)
         .toBe(403);
     }
-    expect(await inventoryStatuses(admin.api, variant.id)).toEqual({});
+    expect(await inventoryStatuses(admin.api, product.id)).toEqual({});
   });
 
-  test('variant validation: price, sku uniqueness, fulfillment type', async ({
+  test('product and account validation: warranty days, price, legacy fields', async ({
     admin,
   }) => {
     const product = await createProduct(admin.api);
-    const variant = await createVariant(admin.api, product.id);
-    const path = `v1/admin/products/${product.id}/variants`;
-    const base = { name: 'x', price: '1000', fulfillmentType: 'AUTO' };
+    const base = {
+      productId: product.id,
+      payload: { code: uniq('c') },
+      publicMetadata: PUBLIC_METADATA,
+    };
 
-    const negative = await admin.api.post(path, {
-      ...base,
-      sku: uniq('neg'),
-      price: '-1',
+    const negativeWarranty = await admin.api.post('v1/admin/products', {
+      name: uniq('x'),
+      warrantyDurationDays: -1,
     });
-    expect.soft(negative.status, 'negative price').toBe(400);
+    expect.soft(negativeWarranty.status, 'negative warranty').toBe(400);
 
-    const notNumber = await admin.api.post(path, {
+    const fractionalWarranty = await admin.api.patch(
+      `v1/admin/products/${product.id}`,
+      { warrantyDurationDays: 1.5 },
+    );
+    expect.soft(fractionalWarranty.status, 'fractional warranty').toBe(400);
+
+    const clearWarranty = await admin.api.patch(
+      `v1/admin/products/${product.id}`,
+      { warrantyDurationDays: null },
+    );
+    expect(
+      expectEnvelope(clearWarranty, 200).product.warrantyDurationDays,
+    ).toBeNull();
+
+    for (const price of ['-1', 'free', '', '1e3', '1.23456']) {
+      const result = await admin.api.post('v1/admin/inventory-items', {
+        ...base,
+        price,
+      });
+      expect.soft(result.status, `price "${price}"`).toBe(400);
+    }
+
+    const missingPrice = await admin.api.post('v1/admin/inventory-items', base);
+    expect.soft(missingPrice.status, 'missing price').toBe(400);
+
+    const legacy = await admin.api.post('v1/admin/inventory-items', {
       ...base,
-      sku: uniq('nan'),
-      price: 'free',
+      price: '1000',
+      productVariantId: randomId(),
     });
-    expect.soft(notNumber.status, 'non numeric price').toBe(400);
+    expect
+      .soft(legacy.status, 'productVariantId is no longer accepted')
+      .toBe(400);
 
-    const duplicate = await admin.api.post(path, { ...base, sku: variant.sku });
-    expect.soft([400, 409], 'duplicate sku').toContain(duplicate.status);
-
-    const badType = await admin.api.post(path, {
-      ...base,
-      sku: uniq('type'),
-      fulfillmentType: 'TELEPORT',
-    });
-    expect.soft(badType.status, 'bad fulfillment type').toBe(400);
-
-    const currency = await admin.api.post(path, {
-      ...base,
-      sku: uniq('usd'),
-      currency: 'USD',
-    });
-    expect.soft(currency.status, 'non VND currency').toBe(400);
+    expect(await inventoryStatuses(admin.api, product.id)).toEqual({});
   });
 
-  test('inventory cannot be created for an unknown or inactive variant', async ({
+  test('inventory cannot be created for an unknown or inactive Kho', async ({
     admin,
   }) => {
-    const product = await createProduct(admin.api);
-    const variant = await createVariant(admin.api, product.id, {
-      status: 'INACTIVE',
-    });
+    const product = await createProduct(admin.api, { status: 'INACTIVE' });
     const inactive = await admin.api.post('v1/admin/inventory-items', {
-      productVariantId: variant.id,
+      productId: product.id,
+      price: '1000',
       payload: { code: 'x' },
       publicMetadata: PUBLIC_METADATA,
     });
     expect(inactive.status).toBe(404);
 
+    const unknown = await admin.api.post('v1/admin/inventory-items', {
+      productId: randomId(),
+      price: '1000',
+      payload: { code: 'x' },
+      publicMetadata: PUBLIC_METADATA,
+    });
+    expect(unknown.status).toBe(404);
+
     const missingPayload = await admin.api.post('v1/admin/inventory-items', {
-      productVariantId: variant.id,
+      productId: product.id,
+      price: '1000',
     });
     expect(missingPayload.status).toBe(400);
   });
 
+  test('moving an account to another Kho or changing its price is blocked once it is held', async ({
+    admin,
+    userA,
+  }) => {
+    const item = await createSellableProduct(admin.api, { stock: 2 });
+    const other = await createProduct(admin.api);
+    const [first, second] = item.inventoryItemIds;
+
+    // AVAILABLE: free to move and re-price.
+    const moved = await admin.api.patch(`v1/admin/inventory-items/${first}`, {
+      productId: other.id,
+      price: '150000',
+    });
+    expect(expectEnvelope(moved, 200).inventoryItem).toMatchObject({
+      productId: other.id,
+      price: '150000.0000',
+    });
+
+    // RESERVED (QR checkout): price and Kho are frozen.
+    expectEnvelope(
+      await userA.api.post('v1/cart/items', { inventoryItemId: second }),
+      201,
+    );
+    expectEnvelope(
+      await userA.api.post(
+        'v1/checkout/direct',
+        { email: 'buyer@example.test', paymentMethod: 'SEPAY_DIRECT' },
+        { headers: { 'Idempotency-Key': uniq('direct') } },
+      ),
+      201,
+    );
+    const frozen = await admin.api.patch(`v1/admin/inventory-items/${second}`, {
+      price: '1',
+    });
+    expect(frozen.status).toBe(409);
+    expect(frozen.body.errorCode).toBe('CONFLICT');
+  });
+
   test('inventory status transitions are enforced', async ({ admin }) => {
     const product = await createProduct(admin.api);
-    const variant = await createVariant(admin.api, product.id);
     const created = await admin.api.post('v1/admin/inventory-items', {
-      productVariantId: variant.id,
+      productId: product.id,
+      price: '1000',
       payload: { code: uniq('c') },
       publicMetadata: PUBLIC_METADATA,
     });

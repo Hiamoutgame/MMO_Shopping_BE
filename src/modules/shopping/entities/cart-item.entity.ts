@@ -1,11 +1,10 @@
-import { Check, Column, Entity, JoinColumn, ManyToOne, Unique } from 'typeorm';
+import { Column, Entity, JoinColumn, ManyToOne, Unique } from 'typeorm';
 import { AuditableEntity } from '../../../common/base/auditable.entity';
-import { ProductVariant } from '../../catalog/entities/product-variant.entity';
+import { InventoryItem } from '../../inventory/entities/inventory-item.entity';
 import { Cart } from './cart.entity';
 
 @Entity('cart_items')
-@Check('chk_cart_items_quantity', 'quantity > 0')
-@Unique('uq_cart_items_cart_variant', ['cartId', 'productVariantId'])
+@Unique('uq_cart_items_cart_inventory_item', ['cartId', 'inventoryItemId'])
 export class CartItem extends AuditableEntity {
   @Column({ name: 'cart_id', type: 'uuid' })
   cartId!: string;
@@ -14,13 +13,10 @@ export class CartItem extends AuditableEntity {
   @JoinColumn({ name: 'cart_id' })
   cart!: Cart;
 
-  @Column({ name: 'product_variant_id', type: 'uuid' })
-  productVariantId!: string;
+  @Column({ name: 'inventory_item_id', type: 'uuid' })
+  inventoryItemId!: string;
 
-  @ManyToOne(() => ProductVariant)
-  @JoinColumn({ name: 'product_variant_id' })
-  productVariant!: ProductVariant;
-
-  @Column({ type: 'int' })
-  quantity!: number;
+  @ManyToOne(() => InventoryItem, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'inventory_item_id' })
+  inventoryItem!: InventoryItem;
 }

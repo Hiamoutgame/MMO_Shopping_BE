@@ -1,4 +1,6 @@
 ﻿import { INestApplication, ValidationPipe } from '@nestjs/common';
+import type { Server } from 'http';
+import { BuffCampaign } from '../entities/buff-campaign.entity';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -31,11 +33,26 @@ describe('Buff order HTTP contract', () => {
     maxQuantityPerOrder: 20,
     externalServiceType: 'Default',
   };
-  const campaignRepo = { findOne: jest.fn(), save: jest.fn() };
+  const campaignRepo = {
+    findOne: jest.fn(),
+    save: jest.fn<Promise<unknown>, [object]>(),
+    manager: {
+      transaction: (run: (manager: unknown) => unknown) =>
+        run({
+          findOne: () => Promise.resolve(null),
+          create: (_entity: unknown, data: object) => data,
+          save: (entity: unknown, data: object) =>
+            entity === BuffCampaign
+              ? campaignRepo.save(data)
+              : Promise.resolve({ id: 'product-1', ...data }),
+        }),
+    },
+  };
+  const settings = { getGroup: jest.fn().mockResolvedValue({}) };
   const repo = {
     findOne: jest.fn(),
     find: jest.fn(),
-    create: jest.fn(),
+    create: jest.fn((data: Record<string, unknown>) => data),
     save: jest.fn(),
     update: jest.fn(),
   };
@@ -45,8 +62,9 @@ describe('Buff order HTTP contract', () => {
     encryptJson: jest.fn(
       (value: unknown) => `encrypted:${JSON.stringify(value)}`,
     ),
-    decryptJson: jest.fn((value: string) =>
-      JSON.parse(value.slice('encrypted:'.length)),
+    decryptJson: jest.fn(
+      (value: string) =>
+        JSON.parse(value.slice('encrypted:'.length)) as unknown,
     ),
   };
   const queue = { add: jest.fn() };
@@ -63,6 +81,7 @@ describe('Buff order HTTP contract', () => {
     crypto as never,
     api,
     queue as never,
+    settings as never,
   );
   const worker = new BuffWorkerProcessor(repo as never, api, crypto as never);
   const poller = new BuffStatusPollerService(repo as never, api);
@@ -80,7 +99,11 @@ describe('Buff order HTTP contract', () => {
       .overrideGuard(JwtAuthGuard)
       .useValue({
         canActivate: (context: import('@nestjs/common').ExecutionContext) => {
-          context.switchToHttp().getRequest().user = { subject: accountId };
+          context
+            .switchToHttp()
+            .getRequest<{ user?: { subject: string } }>().user = {
+            subject: accountId,
+          };
           return true;
         },
       })
@@ -121,26 +144,32 @@ describe('Buff order HTTP contract', () => {
   });
 
   it('accepts the two-field body and sends the quantity in a provider form', async () => {
-    await request(app.getHttpServer())
+    await request(app.getHttpServer() as Server)
       .post(url)
       .send({ targetAccount: link, requestedQuantity: 5 })
       .expect(201)
-      .expect(({ body }) => {
-        expect(body.success).toBe(true);
-        expect(body.data.requestedQuantity).toBe(5);
-        expect(Object.keys(body.data).sort()).toEqual([
-          'campaignId',
-          'cancelledAt',
-          'currency',
-          'id',
-          'joinedAt',
-          'requestedQuantity',
-          'status',
-          'targetMasked',
-          'unitPrice',
-        ]);
-        expect(JSON.stringify(body)).not.toContain(link);
-      });
+      .expect(
+        ({
+          body,
+        }: {
+          body: { success: boolean; data: Record<string, unknown> };
+        }) => {
+          expect(body.success).toBe(true);
+          expect(body.data.requestedQuantity).toBe(5);
+          expect(Object.keys(body.data).sort()).toEqual([
+            'campaignId',
+            'cancelledAt',
+            'currency',
+            'id',
+            'joinedAt',
+            'requestedQuantity',
+            'status',
+            'targetMasked',
+            'unitPrice',
+          ]);
+          expect(JSON.stringify(body)).not.toContain(link);
+        },
+      );
     expect(queue.add).toHaveBeenCalledWith(
       'create-buff-order',
       { buffRequestId: 'request-1' },
@@ -151,7 +180,11 @@ describe('Buff order HTTP contract', () => {
     await worker.handleCreateBuffOrder({
       data: { buffRequestId: 'request-1' },
     } as never);
-    const [, body, options] = http.post.mock.calls[0];
+    const [, body, options] = http.post.mock.calls[0] as [
+      string,
+      string,
+      { headers: Record<string, string> },
+    ];
     expect(Object.fromEntries(new URLSearchParams(body))).toEqual({
       key: 'test-key',
       action: 'add',
@@ -173,28 +206,30 @@ describe('Buff order HTTP contract', () => {
       ...campaign,
       externalServiceType: 'Custom Comments',
     });
-    await request(app.getHttpServer())
+    await request(app.getHttpServer() as Server)
       .post(url)
       .send({ targetAccount: link, comments: [' First ', 'Second'] })
       .expect(201)
-      .expect(({ body }) => {
+      .expect(({ body }: { body: { data: { requestedQuantity: number } } }) => {
         expect(body.data.requestedQuantity).toBe(2);
         expect(JSON.stringify(body)).not.toContain('First');
       });
     expect(price.calculatePrice).toHaveBeenCalledWith(
       expect.objectContaining({ quantity: 2 }),
     );
-    const saved = repo.create.mock.calls[0][0];
-    expect(saved.externalSubmission.encryptedComments).toBe(
+    const saved = repo.create.mock.calls[0][0] as {
+      externalSubmission?: { encryptedComments?: string };
+      [key: string]: unknown;
+    };
+    expect(saved.externalSubmission?.encryptedComments).toBe(
       'encrypted:["First","Second"]',
     );
     repo.findOne.mockResolvedValue({ id: 'request-1', ...saved, campaign });
     await worker.handleCreateBuffOrder({
       data: { buffRequestId: 'request-1' },
     } as never);
-    expect(
-      Object.fromEntries(new URLSearchParams(http.post.mock.calls[0][1])),
-    ).toEqual({
+    const [, formBody] = http.post.mock.calls[0] as [string, string];
+    expect(Object.fromEntries(new URLSearchParams(formBody))).toEqual({
       key: 'test-key',
       action: 'add',
       service: '42',
@@ -210,7 +245,7 @@ describe('Buff order HTTP contract', () => {
     { requestedQuantity: 5, comments: ['Wrong type'] },
     { requestedQuantity: 5, campaignId: accountId },
   ])('rejects an invalid order body %j', async (fields) => {
-    await request(app.getHttpServer())
+    await request(app.getHttpServer() as Server)
       .post(url)
       .send({ targetAccount: link, ...fields })
       .expect(400);
@@ -222,7 +257,7 @@ describe('Buff order HTTP contract', () => {
       ...campaign,
       externalServiceType: 'Custom Comments',
     });
-    await request(app.getHttpServer())
+    await request(app.getHttpServer() as Server)
       .post(url)
       .send({ targetAccount: link, comments: [' ', 'a\nb'] })
       .expect(400);
@@ -230,7 +265,7 @@ describe('Buff order HTTP contract', () => {
       ...campaign,
       externalServiceId: null,
     });
-    await request(app.getHttpServer())
+    await request(app.getHttpServer() as Server)
       .post(url)
       .send({ targetAccount: link, requestedQuantity: 5 })
       .expect(400);
@@ -239,16 +274,25 @@ describe('Buff order HTTP contract', () => {
 
   it('permits the same link in a second campaign and rejects it within the original campaign', async () => {
     const secondCampaignId = '33333333-3333-4333-8333-333333333333';
-    campaignRepo.findOne.mockImplementation(async ({ where }) => ({
-      ...campaign,
-      id: where.id,
-    }));
-    repo.findOne.mockImplementation(async ({ where }) =>
-      where.campaignId === campaignId ? { id: 'already-open' } : null,
+    campaignRepo.findOne.mockImplementation(
+      ({ where }: { where: { id: string } }) =>
+        Promise.resolve({
+          ...campaign,
+          id: where.id,
+        }),
+    );
+    repo.findOne.mockImplementation(
+      ({ where }: { where: { campaignId: string } }) =>
+        Promise.resolve(
+          where.campaignId === campaignId ? { id: 'already-open' } : null,
+        ),
     );
     const payload = { targetAccount: link, requestedQuantity: 5 };
-    await request(app.getHttpServer()).post(url).send(payload).expect(409);
-    await request(app.getHttpServer())
+    await request(app.getHttpServer() as Server)
+      .post(url)
+      .send(payload)
+      .expect(409);
+    await request(app.getHttpServer() as Server)
       .post(url.replace(campaignId, secondCampaignId))
       .send(payload)
       .expect(201);
@@ -260,7 +304,15 @@ describe('Buff order HTTP contract', () => {
   it('saves the provider configuration and rejects unsupported service types', async () => {
     http.post.mockReturnValueOnce(
       of({
-        data: [{ service: 43, type: 'Custom Comments', min: '3', max: '80' }],
+        data: [
+          {
+            service: 43,
+            type: 'Custom Comments',
+            rate: '0.5',
+            min: '3',
+            max: '80',
+          },
+        ],
       }),
     );
     const saved = await service.updateCampaign(campaignId, {
@@ -289,7 +341,7 @@ describe('Buff order HTTP contract', () => {
 
   it('recovers a saved request after the queue is temporarily unavailable', async () => {
     queue.add.mockRejectedValueOnce(new Error('Redis unavailable'));
-    await request(app.getHttpServer())
+    await request(app.getHttpServer() as Server)
       .post(url)
       .send({ targetAccount: link, requestedQuantity: 5 })
       .expect(201);

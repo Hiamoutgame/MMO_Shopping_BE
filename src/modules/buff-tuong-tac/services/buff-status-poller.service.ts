@@ -49,7 +49,7 @@ export class BuffStatusPollerService {
       } catch (error) {
         this.logger.error(
           `Failed to poll status for request ${request.id}`,
-          error.stack,
+          error instanceof Error ? error.stack : String(error),
         );
       }
     }

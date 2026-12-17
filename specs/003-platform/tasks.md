@@ -85,3 +85,11 @@ Hệ mã tiếp sức đã gỡ khỏi code ngày 2026-12-13. Các task T018–T
 
 - [ ] T038 Chạy `npm run build` và `npm run lint`
 - [ ] T039 Chạy lại `node scripts/check-specs-links.mjs specs/003-platform` sau mỗi thay đổi hợp đồng
+
+---
+
+## Phase 10: Chặng 2 — `/admin/tickets` kiểu Messenger (QĐ 6)
+
+- [X] T040 [US4] Bổ sung `account: { id, email, displayName }` vào response `GET /api/v1/admin/tickets` và `GET /api/v1/admin/tickets/:id` (không lộ `passwordHash`/secret), hỗ trợ `search?` trong `QueryTicketsDto` & `SupportService.listAdminTickets`, và hỗ trợ `reason?` optional trong `UpdateTicketStatusDto` (`src/modules/support/`). _(Done: cập nhật `support.dto.ts` + `support.service.ts`; query `account.name` và serialize thành `displayName`)_
+- [X] T041 [P] [US4] Bổ sung unit test trong `src/modules/support/services/support.service.spec.ts` kiểm tra `listAdminTickets` (filter `search`, trả `account` an toàn), `getAdminTicket` (trả `account` + `messages` tăng dần), `updateTicketStatus` (transition hợp lệ/bất hợp lệ + audit) và `replyTicket`. _(Done: 8 test mới + 2 test DTO trim/validate trong `support.service.spec.ts`, pass 100%)_
+- [X] T042 [US4] Refactor `MMO_Shopping_FE/src/pages/admin/AdminTicketsPage.tsx` (kèm `models/admin.ts`, `adminExtendedApi.ts`, `docs/admin-api-mapping.md`) thành giao diện chat 2 cột kiểu Messenger (`QĐ 6`): cột trái tìm kiếm + pills lọc trạng thái + danh sách hội thoại; cột phải header avatar + tên/email khách + `<select>` đổi trạng thái cạnh avatar gọi PATCH ngay + nút "Tải tin nhắn" + ghi chú không realtime. (Verified: `pnpm lint` + `pnpm build` PASS)

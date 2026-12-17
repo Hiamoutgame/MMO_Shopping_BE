@@ -1,6 +1,6 @@
 # GET /api/v1/partner/orders/{id}/delivery
 
-Trạng thái dự thảo. Xem [quy ước chung](README.md).
+Xem [quy ước chung](README.md).
 
 ## Endpoint
 
@@ -8,36 +8,36 @@ Trạng thái dự thảo. Xem [quy ước chung](README.md).
 
 ## Mô tả
 
-Bàn giao tài khoản đã mua cho backend đối tác.
+Giải mã và bàn giao thông tin tài khoản TikTok đã mua cho đúng chủ sở hữu đơn hàng đối tác qua scope `orders:read`.
 
 ## Request
 
-`X-API-Key`, scope `orders:delivery`. Path `id` là MMO order ID.
+Header `X-API-Key` hợp lệ, scope `orders:read`. Path `id` (UUID đơn hàng).
 
 ## Validation
 
-UUID hợp lệ. Đơn API thuộc account; còn lại `404 NOT_FOUND`.
+`id` UUID hợp lệ.
 
 ## Response
 
-`200` với `{ orderId, deliveryPayload }` theo định dạng payload TikTok hiện hành. `409 DELIVERY_NOT_AVAILABLE` nếu đơn thuộc owner và trạng thái chưa cho giao.
+`200` với header `Cache-Control: no-store` và body `createApiResponse({ orderId, orderNumber, deliveredAt, items: [{ orderItemId, productId, productName, quantity, deliveredAccounts }] })`. Trả `404 NOT_FOUND` nếu không tồn tại hoặc khác owner; trả `409 ORDER_NOT_DELIVERABLE` nếu đơn không ở trạng thái `PAID` + `COMPLETED`.
 
 ## Ràng buộc nghiệp vụ
 
-Chỉ bàn giao sau commit của đơn đã thanh toán/giao. Đơn hoàn một phần áp dụng ràng buộc Commerce. Hoàn toàn phần chặn lần đọc sau. Key mới có scope và cùng owner đọc được đơn cũ.
+Chỉ bàn giao khi `order.accountId === req.partnerAuth.accountId`, `order.partnerApiKeyId != null`, `order.paymentStatus === 'PAID'`, và `order.status === 'COMPLETED'`. Hoàn tiền hoặc hủy (`REFUNDED`/`CANCELLED`) sẽ bị từ chối truy cập payload.
 
 ## Idempotency
 
-Đọc lặp không trừ ví và không xuất kho mới.
+Read-only, an toàn khi lấy lại nhiều lần chừng nào đơn còn ở trạng thái cho phép giao.
 
 ## Transaction & concurrency
 
-Đọc trạng thái hiện hành nhất quán với inventory đã gán, rồi giải mã từ kho.
+Đọc `Order` + `OrderItem` + `InventoryItem` được gán và giải mã `encryptedPayload` qua `InventoryService.decryptDeliveryPayload`.
 
 ## Dữ liệu nhạy cảm
 
-`Cache-Control: no-store`. Không log response, không lưu payload trong idempotency, audit hoặc cache.
+Chứa thông tin đăng nhập tài khoản (`payload`), vì vậy trả header `Cache-Control: no-store`, redact khỏi mọi `LoggingInterceptor` (`deliveryPayload`/`payload`), và không lưu nội dung giải mã vào `partner_request_logs`.
 
 ## Audit
 
-Ghi lần đọc thành công theo account, key ID, order ID và thời gian.
+Ghi `partner_request_logs` chỉ gồm `accountId`, `apiKeyId`, `path`, `statusCode`, `ipAddress`, `durationMs` (tuyệt đối không ghi payload).

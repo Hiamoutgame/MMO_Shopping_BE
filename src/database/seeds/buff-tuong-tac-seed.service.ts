@@ -1,16 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
-import { Season } from '../../modules/seasons/entities/season.entity';
-import { Package } from '../../modules/packages/entities/package.entity';
-import { PackageProduct } from '../../modules/packages/entities/package-product.entity';
 import { PriceTier } from '../../modules/pricing/entities/price-tier.entity';
 import { PriceRule } from '../../modules/pricing/entities/price-rule.entity';
 import { Voucher } from '../../modules/commerce/entities/voucher.entity';
 import { Product } from '../../modules/catalog/entities/product.entity';
 import { Account } from '../../modules/identity/entities/account.entity';
 import { Role } from '../../modules/identity/entities/role.entity';
-import { SeasonStatus } from '../../modules/seasons/enums/season-status.enum';
 import { PriceRuleType } from '../../modules/pricing/enums/price-rule-type.enum';
 import { DiscountType } from '../../modules/commerce/enums/discount-type.enum';
 import * as bcrypt from 'bcryptjs';
@@ -21,12 +17,6 @@ export class BuffTuongTacSeedService {
   private readonly logger = new Logger(BuffTuongTacSeedService.name);
 
   constructor(
-    @InjectRepository(Season)
-    private seasonRepo: Repository<Season>,
-    @InjectRepository(Package)
-    private packageRepo: Repository<Package>,
-    @InjectRepository(PackageProduct)
-    private packageProductRepo: Repository<PackageProduct>,
     @InjectRepository(PriceTier)
     private priceTierRepo: Repository<PriceTier>,
     @InjectRepository(PriceRule)
@@ -110,31 +100,14 @@ export class BuffTuongTacSeedService {
         products.push(product);
       }
 
-      // 4. Create Season
       const now = new Date();
-      const seasonStart = new Date(now);
-      seasonStart.setDate(1);
-      const seasonEnd = new Date(now);
-      seasonEnd.setMonth(seasonEnd.getMonth() + 1);
-      seasonEnd.setDate(0);
+      const promoStart = new Date(now);
+      promoStart.setDate(1);
+      const promoEnd = new Date(now);
+      promoEnd.setMonth(promoEnd.getMonth() + 1);
+      promoEnd.setDate(0);
 
-      let season = await manager.findOne(Season, {
-        where: { slug: 'tet-2024' },
-      });
-      if (!season) {
-        season = manager.create(Season, {
-          name: 'Tết Nguyên Đán 2024',
-          slug: 'tet-2024',
-          description: 'Mùa mua sắm Tết với giảm giá cực sốc',
-          bannerUrl: 'https://example.com/tet-banner.jpg',
-          startDate: seasonStart,
-          endDate: seasonEnd,
-          status: SeasonStatus.ACTIVE,
-        });
-        await manager.save(Season, season);
-      }
-
-      // 5. Create Price Tiers (Role-based pricing)
+      // 4. Create Price Tiers (Role-based pricing)
       for (const product of products) {
         // USER price
         const userTierExists = await manager.findOne(PriceTier, {
@@ -143,7 +116,6 @@ export class BuffTuongTacSeedService {
         if (!userTierExists) {
           const userTier = manager.create(PriceTier, {
             productId: product.id,
-            seasonId: season.id,
             roleCode: 'USER',
             quantityFrom: 1,
             quantityTo: null,
@@ -160,7 +132,6 @@ export class BuffTuongTacSeedService {
         if (!qty10Exists) {
           const qty10Tier = manager.create(PriceTier, {
             productId: product.id,
-            seasonId: season.id,
             roleCode: 'USER',
             quantityFrom: 10,
             quantityTo: 49,
@@ -177,7 +148,6 @@ export class BuffTuongTacSeedService {
         if (!qty50Exists) {
           const qty50Tier = manager.create(PriceTier, {
             productId: product.id,
-            seasonId: season.id,
             roleCode: 'USER',
             quantityFrom: 50,
             quantityTo: null,
@@ -188,86 +158,27 @@ export class BuffTuongTacSeedService {
         }
       }
 
-      // 6. Create Seasonal Price Rule
-      const seasonalRuleExists = await manager.findOne(PriceRule, {
+      // 5. Create Promotional Price Rule
+      const promoRuleExists = await manager.findOne(PriceRule, {
         where: { name: 'Tết Sale 10%' },
       });
-      if (!seasonalRuleExists) {
-        const seasonalRule = manager.create(PriceRule, {
+      if (!promoRuleExists) {
+        const promoRule = manager.create(PriceRule, {
           name: 'Tết Sale 10%',
-          description: 'Giảm giá 10% cho tất cả sản phẩm trong mùa Tết',
-          ruleType: PriceRuleType.SEASONAL,
+          description: 'Giảm giá 10% cho tất cả sản phẩm khuyến mãi',
+          ruleType: PriceRuleType.PROMOTION,
           priority: 100,
           isStackable: true,
           discountType: DiscountType.PERCENTAGE,
           discountValue: '10.0000',
-          applicableSeasonIds: [season.id],
-          startDate: seasonStart,
-          endDate: seasonEnd,
+          startDate: promoStart,
+          endDate: promoEnd,
           isActive: true,
         });
-        await manager.save(PriceRule, seasonalRule);
+        await manager.save(PriceRule, promoRule);
       }
 
-      // 7. Create Packages
-      const packageData = [
-        {
-          name: 'Gói Starter',
-          slug: 'goi-starter',
-          quantity: 5,
-          displayPrice: '250000.0000',
-          unitPrice: '45000.0000',
-          products: [{ productId: products[0].id, quantity: 5 }],
-        },
-        {
-          name: 'Gói Pro',
-          slug: 'goi-pro',
-          quantity: 20,
-          displayPrice: '900000.0000',
-          unitPrice: '42000.0000',
-          products: [{ productId: products[0].id, quantity: 20 }],
-        },
-        {
-          name: 'Gói Premium',
-          slug: 'goi-premium',
-          quantity: 50,
-          displayPrice: '2000000.0000',
-          unitPrice: '38000.0000',
-          products: [{ productId: products[0].id, quantity: 50 }],
-        },
-      ];
-
-      for (const pkgData of packageData) {
-        let pkg = await manager.findOne(Package, {
-          where: { slug: pkgData.slug },
-        });
-        if (!pkg) {
-          pkg = manager.create(Package, {
-            seasonId: season.id,
-            name: pkgData.name,
-            slug: pkgData.slug,
-            description: `${pkgData.name} - Tiết kiệm hơn khi mua gói`,
-            quantity: pkgData.quantity,
-            displayPrice: pkgData.displayPrice,
-            unitPrice: pkgData.unitPrice,
-            applicableRoles: ['USER'],
-            sortOrder: 0,
-            isActive: true,
-          });
-          await manager.save(Package, pkg);
-
-          for (const productLink of pkgData.products) {
-            const pkgProduct = manager.create(PackageProduct, {
-              packageId: pkg.id,
-              productId: productLink.productId,
-              quantity: productLink.quantity,
-            });
-            await manager.save(PackageProduct, pkgProduct);
-          }
-        }
-      }
-
-      // 9. Create Vouchers
+      // 6. Create Vouchers
       const voucherData = [
         {
           code: 'TET2024',
@@ -301,8 +212,8 @@ export class BuffTuongTacSeedService {
         if (!voucher) {
           voucher = manager.create(Voucher, {
             ...voucherInfo,
-            startsAt: seasonStart,
-            endsAt: seasonEnd,
+            startsAt: promoStart,
+            endsAt: promoEnd,
             isActive: true,
             usedCount: 0,
             applicableRoles: ['USER'],
@@ -314,8 +225,6 @@ export class BuffTuongTacSeedService {
       this.logger.log('✅ shop seed completed!');
       this.logger.log('Demo accounts:');
       this.logger.log('  - User: user@demo.com / Demo@123456');
-      this.logger.log(`  - Season: ${season.name}`);
-      this.logger.log('  - 3 Packages created');
       this.logger.log('  - 2 Vouchers created');
     });
   }

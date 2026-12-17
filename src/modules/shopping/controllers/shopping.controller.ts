@@ -6,17 +6,18 @@ import {
   HttpCode,
   HttpStatus,
   Param,
-  Patch,
   Post,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../../common/guards/optional-jwt-auth.guard';
 import { SWAGGER_TAGS } from '../../../common/swagger/swagger-tags';
 import { createApiResponse } from '../../../common/utils/api-response';
-import { AddCartItemDto, UpdateCartItemDto } from '../dto/cart-item.dto';
+import { AddCartItemDto } from '../dto/cart-item.dto';
 import { CreateFavoriteDto } from '../dto/favorite.dto';
 import { CreateProductViewDto } from '../dto/product-view.dto';
 import { ShoppingService } from '../services/shopping.service';
@@ -35,31 +36,20 @@ export class ShoppingController {
   }
 
   @Post('cart/items')
-  @HttpCode(HttpStatus.CREATED)
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Add cart item' })
   async addCartItem(
     @CurrentUser('subject') accountId: string,
     @Body() dto: AddCartItemDto,
+    @Res({ passthrough: true }) res: Response,
   ) {
-    return createApiResponse(
-      await this.shoppingService.addCartItem(accountId, dto),
+    const { created, ...data } = await this.shoppingService.addCartItem(
+      accountId,
+      dto,
     );
-  }
-
-  @Patch('cart/items/:id')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
-  @ApiOperation({ summary: 'Update cart item' })
-  async updateCartItem(
-    @CurrentUser('subject') accountId: string,
-    @Param('id') id: string,
-    @Body() dto: UpdateCartItemDto,
-  ) {
-    return createApiResponse(
-      await this.shoppingService.updateCartItem(accountId, id, dto),
-    );
+    res.status(created ? HttpStatus.CREATED : HttpStatus.OK);
+    return createApiResponse(data);
   }
 
   @Delete('cart/items/:id')

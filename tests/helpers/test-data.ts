@@ -2,7 +2,11 @@ import { randomBytes, randomUUID } from 'crypto';
 import { expect } from '@playwright/test';
 import { ApiClient, expectEnvelope } from './api-client';
 
-export const PUBLIC_METADATA = { followerCount: 100, videoCount: 5, niche: 'e2e' };
+export const PUBLIC_METADATA = {
+  followerCount: 100,
+  videoCount: 5,
+  niche: 'e2e',
+};
 
 /** Every row created by the suite carries this prefix. */
 export const E2E_PREFIX = 'e2e';
@@ -39,11 +43,11 @@ export function isoFromNow(ms: number): string {
 export const HOUR = 60 * 60 * 1000;
 export const DAY = 24 * HOUR;
 
-export interface SellableVariant {
+export interface SellableProduct {
   productId: string;
-  variantId: string;
-  sku: string;
+  /** Giá bán mỗi tài khoản (decimal string đã nhập). */
   price: string;
+  /** inventoryItemId của từng tài khoản, theo thứ tự tạo (cũ nhất trước). */
   inventoryItemIds: string[];
   payloads: Record<string, unknown>[];
 }
@@ -63,36 +67,23 @@ export async function createProduct(
   return { id: data.product.id, slug: data.product.slug };
 }
 
-export async function createVariant(
-  admin: ApiClient,
-  productId: string,
-  overrides: Record<string, unknown> = {},
-): Promise<{ id: string; sku: string; price: string }> {
-  const sku = uniq('sku');
-  const result = await admin.post(`v1/admin/products/${productId}/variants`, {
-    sku,
-    name: uniq('variant'),
-    price: '100000',
-    fulfillmentType: 'AUTO',
-    ...overrides,
-  });
-  const data = expectEnvelope(result, 201);
-  return { id: data.variant.id, sku, price: data.variant.price };
-}
-
+/** Tạo `count` tài khoản TikTok trong Kho `productId`, mỗi tài khoản có `price`. */
 export async function createInventory(
   admin: ApiClient,
-  variantId: string,
+  productId: string,
   count: number,
+  options: { price?: string; costPrice?: string | null } = {},
 ): Promise<{ ids: string[]; payloads: Record<string, unknown>[] }> {
   const ids: string[] = [];
   const payloads: Record<string, unknown>[] = [];
   for (let index = 0; index < count; index += 1) {
     const payload = { code: uniq(`code${index}`) };
     const result = await admin.post('v1/admin/inventory-items', {
-      productVariantId: variantId,
+      productId,
+      price: options.price ?? '100000',
       payload,
       publicMetadata: PUBLIC_METADATA,
+      ...(options.costPrice == null ? {} : { costPrice: options.costPrice }),
     });
     const data = expectEnvelope(result, 201);
     ids.push(data.inventoryItem.id);
@@ -101,46 +92,49 @@ export async function createInventory(
   return { ids, payloads };
 }
 
-/** Active product + active AUTO variant + `stock` AVAILABLE inventory items. */
-export async function createSellableVariant(
+/** Kho ACTIVE + `stock` tài khoản AVAILABLE, mỗi tài khoản bán giá `price`. */
+export async function createSellableProduct(
   admin: ApiClient,
   options: {
     price?: string;
     stock?: number;
-    variant?: Record<string, unknown>;
     product?: Record<string, unknown>;
   } = {},
-): Promise<SellableVariant> {
+): Promise<SellableProduct> {
   const product = await createProduct(admin, options.product);
-  const variant = await createVariant(admin, product.id, {
-    price: options.price ?? '100000',
-    ...(options.variant || {}),
-  });
+  const price = options.price ?? '100000';
   const inventory = await createInventory(
     admin,
-    variant.id,
+    product.id,
     options.stock ?? 1,
+    {
+      price,
+    },
   );
   return {
     productId: product.id,
-    variantId: variant.id,
-    sku: variant.sku,
-    price: variant.price,
+    price,
     inventoryItemIds: inventory.ids,
     payloads: inventory.payloads,
   };
 }
 
-export async function addToCart(
+/** Thêm đúng một tài khoản vào giỏ; `201` dòng mới, `200` đã có. */
+export async function addToCart(user: ApiClient, inventoryItemId: string) {
+  const result = await user.post('v1/cart/items', { inventoryItemId });
+  return expectEnvelope(result, [200, 201]).cart;
+}
+
+/** Thêm nhiều tài khoản vào giỏ, trả giỏ cuối cùng. */
+export async function addAllToCart(
   user: ApiClient,
-  variantId: string,
-  quantity = 1,
+  inventoryItemIds: string[],
 ) {
-  const result = await user.post('v1/cart/items', {
-    productVariantId: variantId,
-    quantity,
-  });
-  return expectEnvelope(result, 201).cart;
+  let cart: any;
+  for (const id of inventoryItemIds) {
+    cart = await addToCart(user, id);
+  }
+  return cart;
 }
 
 export async function createVoucher(
@@ -167,10 +161,10 @@ export async function createVoucher(
 
 export async function inventoryStatuses(
   admin: ApiClient,
-  variantId: string,
+  productId: string,
 ): Promise<Record<string, number>> {
   const result = await admin.get('v1/admin/inventory-items', {
-    params: { productVariantId: variantId, pageSize: 100 },
+    params: { productId, pageSize: 100 },
   });
   const data = expectEnvelope(result, 200);
   const counts: Record<string, number> = {};
@@ -189,8 +183,9 @@ export async function cartItems(user: ApiClient) {
   const result = await user.get('v1/cart');
   return expectEnvelope(result, 200).cart.items as {
     id: string;
-    productVariantId: string;
-    quantity: number;
+    inventoryItemId: string;
+    price: string | null;
+    isPurchasable: boolean;
   }[];
 }
 

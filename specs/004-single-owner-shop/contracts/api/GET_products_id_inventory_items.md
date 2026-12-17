@@ -1,5 +1,7 @@
 # GET /v1/products/:productId/inventory-items
 
+> **Đã thay bởi [`GET /api/v1/listings`](../../../008-remove-product-variant/contracts/GET_listings.md) (spec 008, 17/12/2026).** Endpoint này chưa từng được triển khai và sẽ không được triển khai. Lưới công khai dùng `GET /listings?productId=` (xem thêm [`GET /listings/:inventoryItemId`](../../../008-remove-product-variant/contracts/GET_listings_id.md)). Nội dung bên dưới chỉ còn là lịch sử thiết kế; query `variantId` và `productVariantId` không còn tồn tại.
+
 Danh sách các inventory items (tài khoản TikTok) khả dụng của một Product, 
 hiển thị dưới dạng grid/marketplace.
 

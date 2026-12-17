@@ -12,5 +12,5 @@ export class QueryInventoryItemsDto extends PaginationQueryDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsUUID()
-  productVariantId?: string;
+  productId?: string;
 }

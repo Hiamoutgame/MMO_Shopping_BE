@@ -1,6 +1,6 @@
 # DELETE /api/v1/me/api-keys/{id}
 
-Trạng thái dự thảo. Xem [quy ước chung](README.md).
+Xem [quy ước chung](README.md).
 
 ## Endpoint
 
@@ -8,36 +8,36 @@ Trạng thái dự thảo. Xem [quy ước chung](README.md).
 
 ## Mô tả
 
-Thu hồi key đang dùng.
+User tự thu hồi vĩnh viễn một `PartnerApiKey` của chính mình.
 
 ## Request
 
-JWT USER. Path `id` là API key ID.
+JWT `USER`. Path `id` (UUID key).
 
 ## Validation
 
-UUID hợp lệ. `404 NOT_FOUND` khi không thuộc account hoặc không tồn tại.
+`id` UUID hợp lệ.
 
 ## Response
 
-`200` với `{ id, status, revokedAt }`.
+`200` `createApiResponse({ revoked: true, keyId })`. Trả `404 KEY_NOT_FOUND` nếu không tồn tại hoặc thuộc tài khoản khác.
 
 ## Ràng buộc nghiệp vụ
 
-Đặt trạng thái `REVOKED` vĩnh viễn, giữ lịch sử đơn. Lần xác thực bắt đầu sau commit nhận `401` qua key cũ.
+Nếu key đã thu hồi sẵn, trả `revokedAt` hiện có. Ngay khi commit, mọi request dùng key đó trả `401`.
 
 ## Idempotency
 
-Thu hồi lại trả mốc revoke cũ.
+An toàn khi gọi lại (`DELETE` mang tính idempotent với kết quả cuối cùng là key bị thu hồi).
 
 ## Transaction & concurrency
 
-Khóa account rồi key. Chỉ ghi timestamp và audit lần đầu.
+Khóa dòng key (`pessimistic_write`) trong transaction để cập nhật `revokedAt`, `revokedBy = accountId`.
 
 ## Dữ liệu nhạy cảm
 
-Không trả secret hoặc hash.
+Không trả secret hoặc `keyHash`.
 
 ## Audit
 
-`API_KEY_REVOKED` với account, key ID và mốc thời gian.
+Lưu `revokedAt` và `revokedBy` trên `partner_api_keys`.

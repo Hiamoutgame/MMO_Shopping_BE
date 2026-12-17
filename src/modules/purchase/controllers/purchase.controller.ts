@@ -44,13 +44,9 @@ export class PurchaseController {
   @ApiOperation({ summary: 'Danh sách lô nhập hàng' })
   async findAllBatches(
     @Query('productId') productId?: string,
-    @Query('seasonId') seasonId?: string,
   ): Promise<PurchaseBatch[]> {
     if (productId) {
       return this.purchaseService.findBatchesByProduct(productId);
-    }
-    if (seasonId) {
-      return this.purchaseService.findBatchesBySeason(seasonId);
     }
     return this.purchaseService.findAllBatches();
   }

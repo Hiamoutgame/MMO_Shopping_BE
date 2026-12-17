@@ -12,13 +12,15 @@
 | Danh sách gói đã cấu hình và đang mở | `GET /api/v1/campaigns/active` |
 | Tạo một yêu cầu cho gói đã chọn | `POST /api/v1/buff-tuong-tac/campaigns/:campaignId/requests` |
 | Admin xem toàn bộ gói | `GET /api/v1/admin/campaigns` |
+| Admin xem dịch vụ nhà cung cấp đặt được | `GET /api/v1/admin/campaigns/provider-services` |
+| Admin xem / lưu tỷ giá và hoa hồng | `GET` / `PATCH /api/v1/admin/campaigns/pricing-settings` |
 | Xem yêu cầu cá nhân | `GET /api/v1/buff-tuong-tac/my-requests` |
 | Xem chi tiết yêu cầu cá nhân | `GET /api/v1/buff-tuong-tac/requests/:requestId` |
 | Hủy yêu cầu còn PENDING | `POST /api/v1/campaigns/requests/:requestId/cancel` |
 | Admin tạo hoặc cập nhật gói | `POST /api/v1/campaigns` hoặc `PATCH /api/v1/campaigns/:id` |
 | Admin đối soát mã đơn | `PATCH /api/v1/campaigns/requests/:requestId/status` |
 
-API công khai trả `inputType` (`QUANTITY` hoặc `COMMENTS`), `minQuantity` và `maxQuantity` đã tính sẵn. Mã dịch vụ nhà cung cấp, loại dịch vụ gốc, `completionConditions` và giá tối thiểu của sản phẩm chỉ có ở API admin.
+API công khai trả `inputType` (`QUANTITY` hoặc `COMMENTS`), `minQuantity`, `maxQuantity` và `pricePerThousand` (giá bán VND cho 1.000 lượt). Mã dịch vụ nhà cung cấp, loại dịch vụ gốc, giá nhập và giá tối thiểu của sản phẩm chỉ có ở API admin. Tạo và sửa gói không nhận giá: backend tự tính, xem [PATCH pricing-settings](PATCH_admin_campaigns_pricing_settings.md).
 
 Gói thường:
 
@@ -38,7 +40,7 @@ API trả HTTP 201 trong envelope chuẩn. Dữ liệu yêu cầu gồm `id`, `c
 
 ### 2.1. User Endpoints
 
-#### `GET /api/v1/products/:id/inventory-items` (New)
+#### `GET /api/v1/products/:id/inventory-items` (New; đã thay bởi `GET /api/v1/listings`, spec 008)
 - **Description**: List available inventory items with preview images and metadata
 - **Query params**:
   - `page` (int, default 1)
@@ -158,7 +160,8 @@ API trả HTTP 201 trong envelope chuẩn. Dữ liệu yêu cầu gồm `id`, `c
 - **Example request**:
 ```json
 {
-  "productVariantId": "uuid",
+  "productId": "uuid",
+  "price": "120000.0000",
   "payload": {
     "username": "user123",
     "password": "SecureP@ss",

@@ -112,3 +112,21 @@ Quy ước chung ở [000-foundation](../000-foundation/plan.md); nghiệp vụ 
 ## Complexity Tracking
 
 Không có vi phạm; bảng để trống có chủ đích.
+
+## Cập nhật Chặng 1 (15/12/2026 — Sửa bug `/admin/orders` & chuẩn hóa `createApiResponse`)
+
+- **Bug `/admin/orders`**:
+  - `CommerceService.serializeOrder()` bổ sung `paymentMethod`, `paidAt`, `email`, `deliveredAt`, `expiresAt`, `paymentCode` (không lộ dữ liệu nhạy cảm) để FE không phải đoán bằng `orderType`.
+  - `QueryOrdersDto` hỗ trợ `accountId` dạng string (bao gồm email guest checkout) + `search`, `paymentStatus`, `paymentMethod`; tối ưu `listOrdersInternal` tránh N+1 query `OrderItem`.
+  - `CommerceService.updateOrderStatus()` dùng DB transaction + `pessimistic_write` lock, kiểm tra state transition hợp lệ, nhả reservation `InventoryItem` nếu chuyển `PENDING -> CANCELLED`, và ghi audit diff `before`/`after`.
+- **Chuẩn hóa envelope**: các endpoint giữ lại của `coupons` và `analytics` bọc `createApiResponse` đồng bộ với FE `httpClient`.
+
+## Cập nhật Chặng 3 (15/12/2026 — QĐ 3: `costPrice`, `InventoryImportPreset`, Import kho TikTok `.txt`/`.xlsx`)
+
+- **Schema (`1796800100000-AddInventoryCostPriceAndImportPresets.ts`)**:
+  - Thêm `cost_price numeric(19,4) NULL` (+ check `>= 0`) vào `inventory_items`.
+  - Gỡ ràng buộc `chk_inventory_items_preview_images_not_empty` để import hàng loạt acc TikTok không bị chặn khi chưa có ảnh preview (khôi phục lại dạng `NOT VALID` ở `down()`).
+  - Tạo bảng `inventory_import_presets` (`name` unique, `source_name`, `file_type`, `config` jsonb, `created_by_account_id`).
+- **Tách cứng `payload` vs `publicMetadata` (`BIZ-09`, `BIZ-TIKTOK-02`)**: Backend kiểm tra chặn mọi key nhạy cảm (`password`, `emailPassword`, `cookie`, `2fa`, `secret`, `token`, ...) rơi vào `publicMetadata`; `costPrice` chỉ xuất hiện ở API admin (`InventoryService.toAdminResponse`).
+- **Chỉ áp dụng Sản phẩm TikTok (`BIZ-UI-03`)**: `InventoryService` (list/create/update/import) và `PurchaseService` chặn và lọc bỏ sản phẩm nội bộ `buff-*`.
+- **FE parse `.xlsx` bằng `read-excel-file`**: Thư viện nhẹ, không phụ thuộc nặng phía trình duyệt, đọc được danh sách sheet & các dòng của `.xlsx` trực tiếp trên client trước khi gửi JSON chuẩn hóa sang preview/import BE.

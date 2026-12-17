@@ -4,6 +4,8 @@ Thư mục này lưu đặc tả thiết kế API V1 cho MMO Shopping. Backend �
 
 > **Đọc trước — 23/10/2026:** [API shop một chủ](single-owner-shop.md) giải thích admin là chủ shop có quyền quản lý kho, API seller cũ cần ngừng và các khác biệt code/docs. Thiết kế đích chỉ có `USER`/`ADMIN`; xem [nghiệp vụ](../business/single-owner-shop.md), [plan](../plan/single-owner-shop.md), [rule](../rule/business.md). Đợt này sửa docs, chưa thay hành vi API.
 
+> **Cập nhật 17/12/2026 (spec 008):** bỏ biến thể sản phẩm. Các endpoint `/admin/products/{id}/variants`, `/admin/variants/{id}` và `PATCH /cart/items/{id}` bị xóa khỏi mục lục; thêm `GET /listings` và `GET /listings/{inventoryItemId}`. Xem [bản ghi thay đổi](../changes/remove-product-variant-2026-12-17.md). Triển khai code đang thực hiện.
+
 ## Nguồn tham chiếu
 
 - [User stories](../database/userStory.md)
@@ -45,22 +47,21 @@ Thư mục này lưu đặc tả thiết kế API V1 cho MMO Shopping. Backend �
 
 | Method   | URL                                    | File                                                                             | Mô tả                     | User stories           |
 | :------- | :------------------------------------- | :------------------------------------------------------------------------------- | :------------------------ | :--------------------- |
-| `GET`    | `/api/v1/categories`                   | [GET_categories.md](catalog/GET_categories.md)                                   | Danh sách category public | `US-USR-05, US-USR-07` |
+| `GET`    | `/api/v1/categories`                   | [GET_categories.md](catalog/GET_categories.md)                                   | Danh sách 2 category cố định (hardcoded) | `US-USR-05, US-USR-07` |
 | `GET`    | `/api/v1/products`                     | [GET_products.md](catalog/GET_products.md)                                       | Danh sách sản phẩm public | `US-USR-05, US-USR-07` |
 | `GET`    | `/api/v1/products/{id}`                | [GET_products_id.md](catalog/GET_products_id.md)                                 | Chi tiết sản phẩm public  | `US-USR-06`            |
-| `GET`    | `/api/v1/admin/categories`             | [GET_admin_categories.md](catalog/GET_admin_categories.md)                       | Admin liệt kê category    | `US-ADM-01`            |
-| `POST`   | `/api/v1/admin/categories`             | [POST_admin_categories.md](catalog/POST_admin_categories.md)                     | Admin tạo category        | `US-ADM-01`            |
+| `GET`    | `/api/v1/listings`                     | [GET_listings.md](../../specs/008-remove-product-variant/contracts/GET_listings.md) | Lưới tài khoản TikTok đang bán (spec 008) | `US-USR-05, US-USR-06` |
+| `GET`    | `/api/v1/listings/{inventoryItemId}`   | [GET_listings_id.md](../../specs/008-remove-product-variant/contracts/GET_listings_id.md) | Chi tiết một tài khoản đang bán (spec 008) | `US-USR-06` |
+| `GET`    | `/api/v1/admin/categories`             | [GET_admin_categories.md](catalog/GET_admin_categories.md)                       | Admin xem 2 category cố định | `US-ADM-01`            |
+| `POST`   | `/api/v1/admin/categories`             | [POST_admin_categories.md](catalog/POST_admin_categories.md)                     | *(Retired 15/12/2026 — `BIZ-UI-01`)* | `US-ADM-01`            |
 | `GET`    | `/api/v1/admin/categories/{id}`        | [GET_admin_categories_id.md](catalog/GET_admin_categories_id.md)                 | Admin xem category        | `US-ADM-01`            |
-| `PATCH`  | `/api/v1/admin/categories/{id}`        | [PATCH_admin_categories_id.md](catalog/PATCH_admin_categories_id.md)             | Admin cập nhật category   | `US-ADM-01`            |
-| `DELETE` | `/api/v1/admin/categories/{id}`        | [DELETE_admin_categories_id.md](catalog/DELETE_admin_categories_id.md)           | Admin xóa category        | `US-ADM-01`            |
+| `PATCH`  | `/api/v1/admin/categories/{id}`        | [PATCH_admin_categories_id.md](catalog/PATCH_admin_categories_id.md)             | *(Retired 15/12/2026 — `BIZ-UI-01`)* | `US-ADM-01`            |
+| `DELETE` | `/api/v1/admin/categories/{id}`        | [DELETE_admin_categories_id.md](catalog/DELETE_admin_categories_id.md)           | *(Retired 15/12/2026 — `BIZ-UI-01`)* | `US-ADM-01`            |
 | `GET`    | `/api/v1/admin/products`               | [GET_admin_products.md](catalog/GET_admin_products.md)                           | Admin liệt kê product     | `US-ADM-01`            |
 | `POST`   | `/api/v1/admin/products`               | [POST_admin_products.md](catalog/POST_admin_products.md)                         | Admin tạo product         | `US-ADM-01`            |
 | `GET`    | `/api/v1/admin/products/{id}`          | [GET_admin_products_id.md](catalog/GET_admin_products_id.md)                     | Admin xem product         | `US-ADM-01`            |
 | `PATCH`  | `/api/v1/admin/products/{id}`          | [PATCH_admin_products_id.md](catalog/PATCH_admin_products_id.md)                 | Admin cập nhật product    | `US-ADM-01`            |
 | `DELETE` | `/api/v1/admin/products/{id}`          | [DELETE_admin_products_id.md](catalog/DELETE_admin_products_id.md)               | Admin xóa product         | `US-ADM-01`            |
-| `POST`   | `/api/v1/admin/products/{id}/variants` | [POST_admin_products_id_variants.md](catalog/POST_admin_products_id_variants.md) | Admin tạo variant         | `US-ADM-01`            |
-| `PATCH`  | `/api/v1/admin/variants/{id}`          | [PATCH_admin_variants_id.md](catalog/PATCH_admin_variants_id.md)                 | Admin cập nhật variant    | `US-ADM-01`            |
-| `DELETE` | `/api/v1/admin/variants/{id}`          | [DELETE_admin_variants_id.md](catalog/DELETE_admin_variants_id.md)               | Admin xóa variant         | `US-ADM-01`            |
 
 ### inventory
 
@@ -77,7 +78,6 @@ Thư mục này lưu đặc tả thiết kế API V1 cho MMO Shopping. Backend �
 | :------- | :------------------------------ | :------------------------------------------------------------------------ | :------------------ | :----------- |
 | `GET`    | `/api/v1/cart`                  | [GET_cart.md](shopping/GET_cart.md)                                       | Xem giỏ hàng        | `US-USR-10`  |
 | `POST`   | `/api/v1/cart/items`            | [POST_cart_items.md](shopping/POST_cart_items.md)                         | Thêm item vào cart  | `US-USR-10`  |
-| `PATCH`  | `/api/v1/cart/items/{id}`       | [PATCH_cart_items_id.md](shopping/PATCH_cart_items_id.md)                 | Cập nhật cart item  | `US-USR-10`  |
 | `DELETE` | `/api/v1/cart/items/{id}`       | [DELETE_cart_items_id.md](shopping/DELETE_cart_items_id.md)               | Xóa cart item       | `US-USR-10`  |
 | `GET`    | `/api/v1/favorites`             | [GET_favorites.md](shopping/GET_favorites.md)                             | Danh sách yêu thích | `US-USR-08`  |
 | `POST`   | `/api/v1/favorites`             | [POST_favorites.md](shopping/POST_favorites.md)                           | Thêm favorite       | `US-USR-08`  |
@@ -114,7 +114,7 @@ Thư mục này lưu đặc tả thiết kế API V1 cho MMO Shopping. Backend �
 | `GET`  | `/api/v1/admin/payment-transactions/{id}`        | [GET_admin_payment_transactions_id.md](finance/GET_admin_payment_transactions_id.md) | Admin xem payment transaction     | `US-ADM-05`            |
 | `GET`  | `/api/v1/admin/wallet-ledgers`                   | [GET_admin_wallet_ledgers.md](finance/GET_admin_wallet_ledgers.md)                   | Admin liệt kê wallet ledger       | `US-ADM-05`            |
 
-### integration
+### integration *(Legacy — chuyển sang Partner API Integration ở spec 007, `BIZ-UI-08`)*
 
 | Method   | URL                                                           | File                                                                                                                               | Mô tả                        | User stories |
 | :------- | :------------------------------------------------------------ | :--------------------------------------------------------------------------------------------------------------------------------- | :--------------------------- | :----------- |
@@ -222,7 +222,7 @@ Planned (005): chưa triển khai. Đặc tả: [spec 005](../../specs/005-admin
 | `GET/POST/DELETE` | `/api/v1/admin/blocked-ips` | Thêm, liệt kê, gỡ IP (đơn và hàng loạt) | US7 |
 | `GET/POST/PATCH/DELETE` | `/api/v1/admin/deposit-promotions` | CRUD mốc khuyến mãi nạp | US8 |
 | `POST` | `/api/v1/admin/inventory-items/bulk-delete` | Xoá mềm hàng loạt item `AVAILABLE` (tối đa 500) | US9 |
-| `POST` | `/api/v1/admin/inventory-items/bulk-move` | Chuyển item `AVAILABLE` sang biến thể khác | US9 |
+| `POST` | `/api/v1/admin/inventory-items/bulk-move` | Chuyển item `AVAILABLE` sang Kho khác | US9 |
 | `GET` | `/api/v1/admin/inventory-items/export?format=txt\|csv` | Xuất kho, che payload mặc định, `includePayload=true` có audit | US9 |
 | `GET` | `/api/v1/admin/products/export` | Xuất CSV sản phẩm, không chứa payload | US9 |
 | `GET` | `/api/v1/admin/reports/top-products` | Top bán chạy theo `period`, `limit` | US10 |
@@ -245,7 +245,7 @@ Planned (005): chưa triển khai. Đặc tả: [spec 005](../../specs/005-admin
 | `US-USR-07` | catalog/GET_products.md                                                                                                                             |
 | `US-USR-08` | shopping/GET_favorites.md, shopping/POST_favorites.md, shopping/DELETE_favorites_product_id.md                                                      |
 | `US-USR-09` | shopping/POST_product_views.md                                                                                                                      |
-| `US-USR-10` | shopping/GET_cart.md, shopping/POST_cart_items.md, shopping/PATCH_cart_items_id.md, shopping/DELETE_cart_items_id.md                                |
+| `US-USR-10` | shopping/GET_cart.md, shopping/POST_cart_items.md, shopping/DELETE_cart_items_id.md                                |
 | `US-USR-11` | finance/GET_wallet.md, finance/POST_deposits.md, finance/POST_callbacks_payment_provider.md                                                         |
 | `US-USR-12` | commerce/POST_checkout.md                                                                                                                           |
 | `US-USR-13` | commerce/POST_vouchers_validate.md, commerce/POST_checkout.md, commerce/GET_admin_vouchers.md                                                       |

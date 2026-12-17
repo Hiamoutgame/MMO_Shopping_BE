@@ -4,8 +4,6 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { Product } from '../../modules/catalog/entities/product.entity';
 import { Account } from '../../modules/identity/entities/account.entity';
 import { PriceTier } from '../../modules/pricing/entities/price-tier.entity';
-import { PriceRule } from '../../modules/pricing/entities/price-rule.entity';
-import { Package } from '../../modules/packages/entities/package.entity';
 import { Voucher } from '../../modules/commerce/entities/voucher.entity';
 import { DiscountType } from '../../modules/commerce/enums/discount-type.enum';
 import Decimal from 'decimal.js';
@@ -44,20 +42,6 @@ describe('PriceEngineService', () => {
     }),
   };
 
-  const mockPriceRuleRepo = {
-    createQueryBuilder: jest.fn().mockReturnValue({
-      where: jest.fn().mockReturnThis(),
-      andWhere: jest.fn().mockReturnThis(),
-      orderBy: jest.fn().mockReturnThis(),
-      getMany: jest.fn().mockResolvedValue([]),
-    }),
-    find: jest.fn().mockResolvedValue([]),
-  };
-
-  const mockPackageRepo = {
-    findOne: jest.fn().mockResolvedValue(null),
-  };
-
   const mockVoucherRepo = {
     findOne: jest.fn().mockResolvedValue(null),
   };
@@ -78,14 +62,6 @@ describe('PriceEngineService', () => {
         {
           provide: getRepositoryToken(PriceTier),
           useValue: mockPriceTierRepo,
-        },
-        {
-          provide: getRepositoryToken(PriceRule),
-          useValue: mockPriceRuleRepo,
-        },
-        {
-          provide: getRepositoryToken(Package),
-          useValue: mockPackageRepo,
         },
         {
           provide: getRepositoryToken(Voucher),

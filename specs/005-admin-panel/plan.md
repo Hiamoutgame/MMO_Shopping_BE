@@ -263,3 +263,14 @@ sau khi migration chạy.
 | Ledger tham chiếu `ref_type/ref_id` | Cần gắn dòng thưởng, điều chỉnh, nạp thủ công vào nguồn mà không tái dùng `payment_transaction_id` (unique) | Tái dùng `description`: không truy vết và không ràng buộc được |
 
 Không có vi phạm hiến pháp.
+
+## Cập nhật Chặng 1 (15/12/2026 — QĐ 1, 2, 5 & sửa nền Jest/Lint)
+
+- **Gỡ bỏ hoàn toàn (`BIZ-UI-06`, QĐ 1)**: Xóa `seasons`, `packages`, `ProductTestCampaign`, `coupon_seasons`, `coupon_packages` và mọi cột/tham chiếu `seasonId`/`packageId`/`applicableSeasonIds`/`applicablePackageIds` ở BE (`pricing`, `purchase`, `analytics`, `coupons`, `buff-tuong-tac`, `seeds`, `swagger-tags`, `app.module`), FE (`AdminSeasonsPage`, `AdminPackagesPage`, `AdminTestCampaignsPage`, routes, menu, APIs, modals) và DB qua migration mới `1796800000000-RemoveSeasonsPackagesAndTestCampaigns.ts` (kèm upsert 2 danh mục cố định trong `categories`).
+- **Quy ước UI & Sửa nền (QĐ 5, `BIZ-UI-04`, `BIZ-UI-05`, `BIZ-UI-07`)**: Tạo component dùng lại `ShortId` (`5 ký tự đầu + .... + 4 ký tự cuối` + nút copy), ẩn chữ "SePay" khỏi toàn bộ giao diện khách, tách rẽ nhánh `loading -> error -> empty -> data` trên mọi trang admin (sửa lỗi ở `/admin/orders`), tự sinh mã voucher + placeholder Tên.
+- **Sửa nền BE**: Sửa cấu hình Jest cho `@nestjs/bull` (`npm test` pass 100%) và dọn lỗi eslint trong `src/` (`npm run lint` pass 0 errors).
+
+## Cập nhật Chặng 3 (15/12/2026 — QĐ 3, `FR-004`, `BIZ-UI-03`)
+
+- Triển khai `InventoryItem.costPrice`, `InventoryImportPreset`, và luồng Import hàng loạt kho TikTok (`.txt`/`.xlsx`) tại `specs/002-shopping-commerce-finance/` (Phase 14: `T126–T133`).
+- Quyết định thư viện FE: dùng `read-excel-file` (nhẹ, zero heavy runtime overhead, đủ đọc tên sheet và dữ liệu hàng/cột `.xlsx` phía client).

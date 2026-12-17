@@ -1,6 +1,6 @@
 # POST /api/v1/partner/orders
 
-Trạng thái dự thảo. Xem [quy ước chung](README.md).
+Xem [quy ước chung](README.md).
 
 ## Endpoint
 
@@ -8,36 +8,36 @@ Trạng thái dự thảo. Xem [quy ước chung](README.md).
 
 ## Mô tả
 
-Mua một inventory item bằng ví của account.
+Đối tác đặt mua 1 tài khoản TikTok tự động bằng số dư ví VND nội bộ theo đúng giá niêm yết của tài khoản đó trên shop (`InventoryItem.price`). Hợp đồng theo spec 008; việc triển khai đang thực hiện.
 
 ## Request
 
-`X-API-Key`, scope `orders:write`, header `Idempotency-Key` dài 1 đến 100 ký tự. JSON `{ inventoryItemId, externalOrderRef, maxUnitPrice }`.
+Header bắt buộc: `X-API-Key` (scope `orders:write`), `Idempotency-Key` (dài 8–120 ký tự). Body JSON: `{ inventoryItemId: string (UUID, bắt buộc), partnerReference?: string }`. Không còn `productVariantId`, `quantity`; gửi các trường này bị từ chối `400 VALIDATION_ERROR` (`forbidNonWhitelisted`).
 
 ## Validation
 
-Inventory UUID, mã tham chiếu 1 đến 100 ký tự, tiền decimal string dương thuộc `numeric(19,4)`. Mã đối tác là mã giao dịch nội bộ, không chứa PII.
+`Idempotency-Key` dài 8–120 ký tự (thiếu trả `400 INVALID_IDEMPOTENCY_KEY`). `inventoryItemId` bắt buộc, đúng định dạng UUID; `partnerReference` tối đa 120 ký tự nếu có.
 
 ## Response
 
-`201` với `{ orderId, orderNumber, externalOrderRef, inventoryItemId, chargedAmount, currency, paidAt }`. Replay thành công trả cùng status/body. `400 INSUFFICIENT_BALANCE` khi thiếu ví. `409 INVENTORY_NOT_AVAILABLE`, `PRICE_CHANGED`, `EXTERNAL_ORDER_REF_CONFLICT` hoặc `IDEMPOTENCY_CONFLICT` theo nguyên nhân. Thiếu header trả `400 IDEMPOTENCY_KEY_REQUIRED`.
+`201` `createApiResponse({ order: { id, orderNumber, partnerReference, partnerApiKeyId, subtotal, discountAmount, totalAmount, refundedAmount, currency, status, paymentStatus, paymentMethod, placedAt, paidAt, deliveredAt, items } })`. Replay cùng `Idempotency-Key` & body trả nguyên metadata đã lưu (không trừ ví lần 2). Lỗi thường gặp: `400 INSUFFICIENT_BALANCE`, `409 IDEMPOTENCY_CONFLICT`, `409 DUPLICATE_PARTNER_REFERENCE`, `400 INVENTORY_NOT_AVAILABLE` (tài khoản không còn bán, giá 0, Kho ngừng bán hoặc Kho Buff `buff-*`). `items[]` có `productId`; `variantName`, `sku` là `null`.
 
 ## Ràng buộc nghiệp vụ
 
-Account và key lấy từ guard. Backend chốt giá từ variant, kiểm giá không vượt `maxUnitPrice`, ghi snapshot và mua đúng inventory đã chọn. Một đơn là một tài khoản. Mã đối tác unique theo account.
+Giá thanh toán lấy trực tiếp từ `InventoryItem.price` đọc lại trong giao dịch (> 0); tài khoản không còn đang bán → `400 INVENTORY_NOT_AVAILABLE` (cùng mã với checkout website), không cấp tài khoản khác. Một đơn đối tác mua đúng 1 tài khoản TikTok, trừ ví qua `FinanceService.debit` và đánh dấu `Order.status = COMPLETED`, `paymentStatus = PAID`, `paymentMethod = WALLET`, `orders.idempotency_key = null` (tránh đụng global unique, dùng `idempotency_records`). `partnerReference` duy nhất trên phạm vi `accountId`.
 
 ## Idempotency
 
-Scope `partner-checkout` theo account, không phụ thuộc key ID. Cùng body chuẩn hóa và key chống lặp trả cùng đơn sau commit. Thay body trả `409`. Dùng key chống lặp mới với mã đối tác đã dùng trả `409`; có thể tra đơn theo mã đó trong report.
+`IdempotencyService.begin(manager, 'partner-checkout:' + accountId, idempotencyKey, hash, accountId)` bằng `INSERT ... ON CONFLICT DO NOTHING`. Lưu `responseBody` chỉ chứa metadata an toàn.
 
 ## Transaction & concurrency
 
-Claim idempotency atomic, xác thực lại quyền trong transaction và khóa giá/kho/ví. Order, ledger, SOLD và metadata replay cùng commit. Rollback khi thất bại.
+Toàn bộ chạy trong **1 ACID transaction**: `IdempotencyService.begin` → khóa `Account -> PartnerAccess -> PartnerApiKey` (`pessimistic_write`) xác thực lại trạng thái/scope → kiểm tra trùng `partnerReference` → khóa `InventoryItem` (`pessimistic_write`) và chuyển `SOLD` → tạo `Order` & `OrderItem` → `FinanceService.debit` → `IdempotencyService.complete`.
 
 ## Dữ liệu nhạy cảm
 
-Response và bản ghi replay chỉ có metadata. Bàn giao dùng endpoint riêng.
+Response `POST /orders` và `idempotency_records.response_body` **tuyệt đối không chứa payload giải mã hay `costPrice`**. Bàn giao payload thực hiện qua `GET /api/v1/partner/orders/{id}/delivery`.
 
 ## Audit
 
-Ghi đơn, key nguồn và ledger. Log chỉ gồm ID, kết quả và request ID.
+Lưu `partnerApiKeyId`, `partnerReference`, ledger `WalletTransaction` (`ORDER_PAYMENT`) và `partner_request_logs` không chứa secret.

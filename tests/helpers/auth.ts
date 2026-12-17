@@ -80,7 +80,7 @@ export async function loginAdmin(anon: ApiClient): Promise<Session> {
 export async function createAccountWithRole(
   anon: ApiClient,
   admin: ApiClient,
-  roleCode: 'USER' | 'SELLER' | 'ADMIN',
+  roleCode: 'USER' | 'ADMIN',
 ): Promise<Session> {
   const email = uniqEmail(roleCode.toLowerCase());
   const password = newPassword();

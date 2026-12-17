@@ -10,22 +10,19 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { DirectPaymentConfig } from '../../../config/direct-payment.config';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { RedisService } from '../../../common/services/redis.service';
 import {
   addMoney,
   formatMoney,
   minMoney,
   money,
-  multiplyMoney,
   subtractMoney,
 } from '../../../common/utils/money';
-import { FulfillmentType } from '../../catalog/enums/fulfillment-type.enum';
-import { ProductStatus } from '../../catalog/enums/product-status.enum';
-import { VariantStatus } from '../../catalog/enums/variant-status.enum';
 import { FinanceService } from '../../finance/services/finance.service';
 import { SepayClientService } from '../../finance/services/sepay-client.service';
 import { InventoryItem } from '../../inventory/entities/inventory-item.entity';
+import { InventoryItemStatus } from '../../inventory/enums/inventory-item-status.enum';
 import { InventoryService } from '../../inventory/services/inventory.service';
 import { ShoppingService } from '../../shopping/services/shopping.service';
 import { AuditService } from '../../system/services/audit.service';
@@ -46,6 +43,22 @@ import { OrderStatus } from '../enums/order-status.enum';
 import { OrderType } from '../enums/order-type.enum';
 import { PaymentStatus } from '../enums/payment-status.enum';
 import { PaymentMethod } from '../enums/payment-method.enum';
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const ALLOWED_ORDER_STATUS_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
+  [OrderStatus.PENDING]: [
+    OrderStatus.PROCESSING,
+    OrderStatus.COMPLETED,
+    OrderStatus.CANCELLED,
+  ],
+  [OrderStatus.PROCESSING]: [OrderStatus.COMPLETED, OrderStatus.CANCELLED],
+  [OrderStatus.COMPLETED]: [],
+  [OrderStatus.CANCELLED]: [],
+  [OrderStatus.PARTIALLY_REFUNDED]: [],
+  [OrderStatus.REFUNDED]: [],
+};
 
 @Injectable()
 export class CommerceService {
@@ -77,7 +90,9 @@ export class CommerceService {
         manager,
         accountId,
       );
-      const subtotal = this.calculateSubtotal(items);
+      const subtotal = this.calculateSubtotal(
+        items.map((item) => item.inventoryItem),
+      );
       const result = await this.getVoucherResult(
         manager,
         dto.code,
@@ -141,26 +156,11 @@ export class CommerceService {
         );
       }
 
-      for (const item of items) {
-        const variant = item.productVariant;
-        if (
-          !variant ||
-          variant.status !== VariantStatus.ACTIVE ||
-          variant.product?.status !== ProductStatus.ACTIVE
-        ) {
-          throw new BadRequestException('Cart contains inactive product.');
-        }
-        if (variant.fulfillmentType !== FulfillmentType.AUTO) {
-          throw new BadRequestException({
-            success: false,
-            data: null,
-            message: 'Only AUTO fulfillment is supported in V1 checkout.',
-            errorCode: 'UNSUPPORTED_FULFILLMENT',
-          });
-        }
-      }
-
-      const subtotal = this.calculateSubtotal(items);
+      const lockedItems = await this.inventoryService.lockSellableItems(
+        manager,
+        items.map((item) => item.inventoryItemId),
+      );
+      const subtotal = this.calculateSubtotal(lockedItems);
       const voucherResult = dto.voucherCode
         ? await this.getVoucherResult(
             manager,
@@ -191,39 +191,12 @@ export class CommerceService {
         }),
       );
 
-      const savedItems: OrderItem[] = [];
-      for (const cartItem of items) {
-        const variant = cartItem.productVariant;
-        const line = await manager.save(
-          OrderItem,
-          manager.create(OrderItem, {
-            orderId: order.id,
-            productVariantId: cartItem.productVariantId,
-            productName: variant.product.name,
-            variantName: variant.name,
-            sku: variant.sku,
-            unitPrice: formatMoney(variant.price),
-            quantity: cartItem.quantity,
-            totalAmount: multiplyMoney(variant.price, cartItem.quantity),
-            warrantyExpiresAt: variant.warrantyDurationDays
-              ? new Date(Date.now() + variant.warrantyDurationDays * 86400000)
-              : null,
-          }),
-        );
-        savedItems.push(line);
-        for (let index = 0; index < cartItem.quantity; index += 1) {
-          const reserved = await this.inventoryService.reserveForOrderItem(
-            manager,
-            cartItem.productVariantId,
-            line.id,
-          );
-          await this.inventoryService.sellReserved(
-            manager,
-            reserved.id,
-            line.id,
-          );
-        }
-      }
+      const savedItems = await this.createOrderLines(
+        manager,
+        order.id,
+        lockedItems,
+        InventoryItemStatus.SOLD,
+      );
 
       if (voucherResult) {
         await manager.save(
@@ -246,7 +219,11 @@ export class CommerceService {
         orderId: order.id,
         description: `Order ${order.orderNumber}`,
       });
-      await this.shoppingService.clearCart(manager, cart.id);
+      await this.shoppingService.removePurchasedItems(
+        manager,
+        accountId,
+        lockedItems.map((item) => item.id),
+      );
 
       // Store redacted order metadata in idempotency_records (never persist deliveryPayload).
       const safeStoredResponse = {
@@ -349,26 +326,11 @@ export class CommerceService {
         );
       }
 
-      for (const item of items) {
-        const variant = item.productVariant;
-        if (
-          !variant ||
-          variant.status !== VariantStatus.ACTIVE ||
-          variant.product?.status !== ProductStatus.ACTIVE
-        ) {
-          throw new BadRequestException('Cart contains inactive product.');
-        }
-        if (variant.fulfillmentType !== FulfillmentType.AUTO) {
-          throw new BadRequestException({
-            success: false,
-            data: null,
-            message: 'Only AUTO fulfillment is supported in direct checkout.',
-            errorCode: 'UNSUPPORTED_FULFILLMENT',
-          });
-        }
-      }
-
-      const subtotal = this.calculateSubtotal(items);
+      const lockedItems = await this.inventoryService.lockSellableItems(
+        manager,
+        items.map((item) => item.inventoryItemId),
+      );
+      const subtotal = this.calculateSubtotal(lockedItems);
       const voucherResult = dto.voucherCode
         ? await this.getVoucherResult(
             manager,
@@ -408,35 +370,13 @@ export class CommerceService {
         }),
       );
 
-      const savedItems: OrderItem[] = [];
-      for (const cartItem of items) {
-        const variant = cartItem.productVariant;
-        const line = await manager.save(
-          OrderItem,
-          manager.create(OrderItem, {
-            orderId: order.id,
-            productVariantId: cartItem.productVariantId,
-            productName: variant.product.name,
-            variantName: variant.name,
-            sku: variant.sku,
-            unitPrice: formatMoney(variant.price),
-            quantity: cartItem.quantity,
-            totalAmount: multiplyMoney(variant.price, cartItem.quantity),
-            warrantyExpiresAt: variant.warrantyDurationDays
-              ? new Date(Date.now() + variant.warrantyDurationDays * 86400000)
-              : null,
-          }),
-        );
-        savedItems.push(line);
-        for (let index = 0; index < cartItem.quantity; index += 1) {
-          await this.inventoryService.reserveForOrderItem(
-            manager,
-            cartItem.productVariantId,
-            line.id,
-            expiresAt,
-          );
-        }
-      }
+      await this.createOrderLines(
+        manager,
+        order.id,
+        lockedItems,
+        InventoryItemStatus.RESERVED,
+        expiresAt,
+      );
 
       if (voucherResult) {
         await manager.save(
@@ -525,21 +465,96 @@ export class CommerceService {
     adminAccountId: string,
     ipAddress?: string,
   ) {
-    const order = await this.orderRepository.findOne({ where: { id } });
-    if (!order) {
-      throw this.notFound('Order not found.');
+    if (
+      status === OrderStatus.REFUNDED ||
+      status === OrderStatus.PARTIALLY_REFUNDED
+    ) {
+      throw new ConflictException({
+        success: false,
+        data: null,
+        message: 'Refund statuses must be updated via the /refund endpoint.',
+        errorCode: 'ORDER_STATUS_TRANSITION_NOT_ALLOWED',
+      });
     }
-    order.status = status;
-    const saved = await this.orderRepository.save(order);
-    await this.auditService.log({
-      adminAccountId,
-      action: 'ORDER_STATUS_UPDATE',
-      targetType: 'Order',
-      targetId: id,
-      metadata: { status },
-      ipAddress,
+
+    return this.dataSource.transaction(async (manager) => {
+      const order = await manager.findOne(Order, {
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!order) {
+        throw this.notFound('Order not found.');
+      }
+
+      const allowed = ALLOWED_ORDER_STATUS_TRANSITIONS[order.status] ?? [];
+      if (order.status !== status && !allowed.includes(status)) {
+        throw new ConflictException({
+          success: false,
+          data: null,
+          message: `Cannot transition order status from ${order.status} to ${status}.`,
+          errorCode: 'ORDER_STATUS_TRANSITION_NOT_ALLOWED',
+        });
+      }
+
+      const before = {
+        status: order.status,
+        paymentStatus: order.paymentStatus,
+        deliveredAt: order.deliveredAt ?? null,
+      };
+
+      const items = await manager.find(OrderItem, {
+        where: { orderId: order.id },
+        order: { id: 'ASC' },
+      });
+
+      if (
+        order.status === OrderStatus.PENDING &&
+        status === OrderStatus.CANCELLED
+      ) {
+        await this.inventoryService.releaseReservedForOrderItems(
+          manager,
+          items.map((item) => item.id),
+        );
+      }
+
+      if (
+        status === OrderStatus.COMPLETED &&
+        order.paymentStatus === PaymentStatus.PAID &&
+        !order.deliveredAt
+      ) {
+        order.deliveredAt = new Date();
+      }
+
+      order.status = status;
+      const saved = await manager.save(Order, order);
+
+      const after = {
+        status: saved.status,
+        paymentStatus: saved.paymentStatus,
+        deliveredAt: saved.deliveredAt ?? null,
+      };
+
+      await this.auditService.log({
+        adminAccountId,
+        action: 'ORDER_STATUS_UPDATE',
+        targetType: 'Order',
+        targetId: id,
+        metadata: { before, after },
+        ipAddress,
+        manager,
+      });
+
+      return {
+        order: await this.serializeOrder(
+          saved,
+          items,
+          null,
+          false,
+          manager,
+          true,
+        ),
+      };
     });
-    return { order: await this.serializeOrder(saved, [], null, false) };
   }
 
   async refundOrder(
@@ -809,14 +824,51 @@ export class CommerceService {
     };
   }
 
-  private calculateSubtotal(
-    items: { quantity: number; productVariant: { price: string } }[],
-  ) {
-    return items.reduce(
-      (sum, item) =>
-        addMoney(sum, multiplyMoney(item.productVariant.price, item.quantity)),
-      '0.0000',
-    );
+  /** Tổng tiền = tổng giá từng tài khoản (decimal string, không dùng float). */
+  private calculateSubtotal(items: { price: string }[]) {
+    return items.reduce((sum, item) => addMoney(sum, item.price), '0.0000');
+  }
+
+  /**
+   * Một OrderItem mỗi tài khoản (quantity 1). Tài khoản đã khóa bởi
+   * lockSellableItems; ví -> SOLD, QR -> RESERVED tới reservedUntil.
+   */
+  private async createOrderLines(
+    manager: EntityManager,
+    orderId: string,
+    lockedItems: InventoryItem[],
+    status: InventoryItemStatus.RESERVED | InventoryItemStatus.SOLD,
+    reservedUntil?: Date,
+  ): Promise<OrderItem[]> {
+    const lines: OrderItem[] = [];
+    for (const item of lockedItems) {
+      const warrantyDays = item.product.warrantyDurationDays;
+      const line = await manager.save(
+        OrderItem,
+        manager.create(OrderItem, {
+          orderId,
+          productId: item.productId,
+          productName: item.product.name,
+          variantName: null,
+          sku: null,
+          unitPrice: formatMoney(item.price),
+          quantity: 1,
+          totalAmount: formatMoney(item.price),
+          warrantyExpiresAt: warrantyDays
+            ? new Date(Date.now() + warrantyDays * 86400000)
+            : null,
+        }),
+      );
+      await this.inventoryService.assignToOrderItem(
+        manager,
+        item,
+        line.id,
+        status,
+        reservedUntil,
+      );
+      lines.push(line);
+    }
+    return lines;
   }
 
   private async listOrdersInternal(query: QueryOrdersDto) {
@@ -828,17 +880,65 @@ export class CommerceService {
       .skip((page - 1) * pageSize)
       .take(pageSize);
     if (query.accountId) {
-      qb.andWhere('order.accountId = :accountId', {
-        accountId: query.accountId,
-      });
+      const accountFilter = query.accountId.trim();
+      if (UUID_REGEX.test(accountFilter)) {
+        qb.andWhere('order.accountId = :accountId', {
+          accountId: accountFilter,
+        });
+      } else if (accountFilter) {
+        qb.andWhere('order.email ILIKE :accountEmail', {
+          accountEmail: `%${accountFilter}%`,
+        });
+      }
     }
     if (query.status) {
       qb.andWhere('order.status = :status', { status: query.status });
     }
+    if (query.paymentStatus) {
+      qb.andWhere('order.paymentStatus = :paymentStatus', {
+        paymentStatus: query.paymentStatus,
+      });
+    }
+    if (query.paymentMethod) {
+      qb.andWhere('order.paymentMethod = :paymentMethod', {
+        paymentMethod: query.paymentMethod,
+      });
+    }
+    if (query.search) {
+      const search = `%${query.search}%`;
+      qb.andWhere(
+        '(order.orderNumber ILIKE :search OR order.email ILIKE :search OR order.paymentCode ILIKE :search)',
+        { search },
+      );
+    }
+
     const [items, total] = await qb.getManyAndCount();
+    const orderIds = items.map((item) => item.id);
+    const allOrderItems =
+      orderIds.length > 0
+        ? await this.orderItemRepository.find({
+            where: { orderId: In(orderIds) },
+          })
+        : [];
+    const itemsByOrderId = new Map<string, OrderItem[]>();
+    for (const oi of allOrderItems) {
+      const list = itemsByOrderId.get(oi.orderId) ?? [];
+      list.push(oi);
+      itemsByOrderId.set(oi.orderId, list);
+    }
+
     return this.paginated(
       await Promise.all(
-        items.map((item) => this.serializeOrder(item, [], null, false)),
+        items.map((item) =>
+          this.serializeOrder(
+            item,
+            itemsByOrderId.get(item.id) ?? [],
+            null,
+            false,
+            undefined,
+            true,
+          ),
+        ),
       ),
       total,
       page,
@@ -852,9 +952,10 @@ export class CommerceService {
     ownerAccountId: string | null,
     includeDelivery: boolean,
     manager?: EntityManager,
+    itemsPreloaded = false,
   ) {
     const orderItems =
-      items.length > 0
+      itemsPreloaded || items.length > 0
         ? items
         : await (manager || this.dataSource).getRepository(OrderItem).find({
             where: { orderId: order.id },
@@ -872,7 +973,7 @@ export class CommerceService {
           : undefined;
       responseItems.push({
         id: item.id,
-        productVariantId: item.productVariantId,
+        productId: item.productId,
         productName: item.productName,
         variantName: item.variantName,
         sku: item.sku,
@@ -891,12 +992,18 @@ export class CommerceService {
       orderType: order.orderType,
       status: order.status,
       paymentStatus: order.paymentStatus,
+      paymentMethod: order.paymentMethod ?? null,
+      paymentCode: order.paymentCode ?? null,
+      email: order.email ?? null,
       subtotal: order.subtotal,
       discountAmount: order.discountAmount,
       totalAmount: order.totalAmount,
       refundedAmount: order.refundedAmount,
       currency: order.currency,
       placedAt: order.placedAt,
+      paidAt: order.paidAt ?? null,
+      deliveredAt: order.deliveredAt ?? null,
+      expiresAt: order.expiresAt ?? null,
       items: responseItems,
     };
   }

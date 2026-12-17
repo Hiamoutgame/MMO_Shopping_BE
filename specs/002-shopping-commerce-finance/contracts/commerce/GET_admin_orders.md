@@ -24,9 +24,11 @@ Tìm kiếm/lọc order toàn hệ thống.
 
 - `page`: theo kiểu dữ liệu phù hợp; `page >= 1`, `pageSize` trong giới hạn hệ thống.
 - `pageSize`: theo kiểu dữ liệu phù hợp; `page >= 1`, `pageSize` trong giới hạn hệ thống.
-- `status?`: theo kiểu dữ liệu phù hợp; optional nếu có dấu `?`.
-- `paymentStatus?`: theo kiểu dữ liệu phù hợp; optional nếu có dấu `?`.
-- `accountId?`: theo kiểu dữ liệu phù hợp; optional nếu có dấu `?`.
+- `status?`: `PENDING | PROCESSING | COMPLETED | CANCELLED | PARTIALLY_REFUNDED | REFUNDED`.
+- `paymentStatus?`: `PENDING | PAID | PARTIALLY_REFUNDED | REFUNDED | FAILED`.
+- `paymentMethod?`: `WALLET | SEPAY_DIRECT`.
+- `accountId?`: string (UUID hoặc email guest trên đơn direct).
+- `search?`: tìm theo `orderNumber`, `email`, hoặc `paymentCode`.
 
 ### Body
 

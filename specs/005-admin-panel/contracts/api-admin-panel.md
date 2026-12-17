@@ -173,7 +173,7 @@ Giữ nguyên khối `overview.last24Hours`, `last30Days`, `current`; **thêm** 
 **E02 `POST /admin/inventory-items`**, **E03 `PATCH /admin/inventory-items/:id`** (Thay đổi)
 Thêm trường `costPrice?: string | null` (decimal string `>= 0`, tối đa 4 chữ số thập phân; bỏ trống khi tạo là `null`, nghĩa là chưa biết giá vốn); response admin trả `costPrice`. API công khai và giỏ hàng **không** trả `costPrice`. Lỗi: 422 khi `costPrice` âm hoặc sai định dạng.
 
-**E02b `POST /admin/inventory-items/bulk`** (Mới): nhập nhiều nick cùng biến thể với một `costPrice` chung cho cả lô, trong một transaction (một nick lỗi thì không tạo nick nào). Hợp đồng chi tiết viết ở T026.
+**E02b `POST /admin/inventory-items/bulk`** (Mới): nhập nhiều nick cùng một Kho với một `costPrice` chung cho cả lô, trong một transaction (một nick lỗi thì không tạo nick nào). Hợp đồng chi tiết viết ở T026.
 
 ### US2 - Điều chỉnh số dư
 
@@ -331,7 +331,7 @@ Quy tắc: nhiều mốc cùng thoả thì áp mốc cao nhất (chờ #6), ti�
 **E35 `POST /admin/inventory-items/bulk-delete`**: body `{ "ids": ["uuid"] }` (1..500). Chỉ item `AVAILABLE` chuyển sang `VOID`.
 Response `{ "processed": 4, "skipped": [{ "id": "uuid", "reason": "SOLD"|"RESERVED"|"NOT_FOUND"|"VOID" }] }`. Không bao giờ chạm `SOLD` (BIZ-10).
 
-**E36 `POST /admin/inventory-items/bulk-move`**: body `{ "ids": [..], "targetVariantId": "uuid" }`. Chỉ item `AVAILABLE`. Response `{ "moved": n, "skipped": [{ "id", "reason" }] }`. Lỗi: 404 biến thể đích, 422.
+**E36 `POST /admin/inventory-items/bulk-move`**: body `{ "ids": [..], "targetProductId": "uuid" }`. Chỉ item `AVAILABLE`. Response `{ "moved": n, "skipped": [{ "id", "reason" }] }`. Lỗi: 404 Kho đích, 422.
 
 **E37 `GET /admin/inventory-items/export`**
 
@@ -339,7 +339,7 @@ Response `{ "processed": 4, "skipped": [{ "id": "uuid", "reason": "SOLD"|"RESERV
 | :-- | :-- | :-- |
 | `format` | `txt` \| `csv` | bắt buộc |
 | `includePayload?` | boolean | mặc định `false`; `true` trả payload thật |
-| `productVariantId?`, `status?` | | bộ lọc |
+| `productId?`, `status?` | | bộ lọc |
 
 Response: tệp tải về (`Content-Disposition: attachment`), không bọc envelope; xuất theo luồng, tối đa số dòng cấu hình (vượt thì `422`). Khi `includePayload=true` ghi audit (ai, số lượng, bộ lọc, không ghi nội dung) **trước** khi trả dữ liệu; có thêm yêu cầu xác nhận hay giới hạn tần suất không chờ quyết định #10. CSV chống công thức độc.
 

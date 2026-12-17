@@ -1,76 +1,81 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../fixtures/auth.fixture';
+import { expectEnvelope, type ApiClient } from '../helpers/api-client';
+import {
+  addToCart,
+  createSellableProduct,
+  idempotencyKey,
+} from '../helpers/test-data';
 
-const BASE_URL = process.env.API_BASE_URL || 'http://localhost:3000';
+/**
+ * Payment status polling for direct (QR) checkout. Each test places its own
+ * order through the real API: a sellable account, the buyer's cart, then
+ * POST v1/checkout/direct. No external provider is called.
+ */
+async function placeDirectOrder(admin: ApiClient, buyer: ApiClient) {
+  const item = await createSellableProduct(admin, {
+    price: '100000',
+    stock: 1,
+  });
+  await addToCart(buyer, item.inventoryItemIds[0]);
+  const result = await buyer.post(
+    'v1/checkout/direct',
+    { email: 'buyer@example.test', paymentMethod: 'SEPAY_DIRECT' },
+    { headers: { 'Idempotency-Key': idempotencyKey('direct') } },
+  );
+  const data = expectEnvelope(result, 201);
+  // Contract POST_checkout_direct_payment.md: a single envelope with data.orderId.
+  expect(
+    data.orderId,
+    'checkout/direct must not double-wrap the envelope',
+  ).toEqual(expect.any(String));
+  return {
+    orderId: data.orderId as string,
+    paymentCode: data.paymentCode as string,
+  };
+}
 
 test.describe('Payment Status Polling', () => {
-  let authToken: string;
-  let orderId: string;
-  let paymentCode: string;
-
-  test.beforeAll(async ({ request }) => {
-    const login = await request.post(`${BASE_URL}/v1/auth/login`, {
-      data: { email: 'admin@example.com', password: 'Admin@123' },
-    });
-    const body = await login.json();
-    authToken = body.data.tokens.accessToken;
-
-    const orderResponse = await request.post(
-      `${BASE_URL}/v1/checkout/direct`,
-      {
-        headers: {
-          Authorization: `Bearer ${authToken}`,
-          'idempotency-key': `test-${Date.now()}`,
-        },
-        data: {
-          email: 'test@example.com',
-          cartItems: [
-            { productVariantId: 'variant-id', quantity: 1 },
-          ],
-          paymentMethod: 'SEPAY_DIRECT',
-        },
-      },
-    );
-    const orderBody = await orderResponse.json();
-    orderId = orderBody.data.order.id;
-    paymentCode = orderBody.data.order.paymentCode;
-  });
-
   test('GET /v1/orders/:orderId/payment-status - owner access', async ({
-    request,
+    admin,
+    userA,
   }) => {
-    const response = await request.get(
-      `${BASE_URL}/v1/orders/${orderId}/payment-status`,
-      {
-        headers: { Authorization: `Bearer ${authToken}` },
-      },
+    const { orderId } = await placeDirectOrder(admin.api, userA.api);
+    const data = expectEnvelope(
+      await userA.api.get(`v1/orders/${orderId}/payment-status`),
+      200,
     );
-    expect(response.ok()).toBeTruthy();
-    const body = await response.json();
-    expect(body.success).toBe(true);
-    expect(body.data.orderId).toBe(orderId);
-    expect(body.data.paymentStatus).toBeDefined();
-    expect(body.data.orderStatus).toBeDefined();
-    expect(body.data.remainingSeconds).toBeGreaterThanOrEqual(0);
+    expect(data.orderId).toBe(orderId);
+    expect(data.paymentStatus).toBeDefined();
+    expect(data.orderStatus).toBeDefined();
+    expect(data.remainingSeconds).toBeGreaterThanOrEqual(0);
   });
 
   test('GET /v1/orders/:orderId/payment-status - payment code access (guest)', async ({
-    request,
+    admin,
+    anon,
+    userA,
   }) => {
-    const response = await request.get(
-      `${BASE_URL}/v1/orders/${orderId}/payment-status?paymentCode=${paymentCode}`,
+    const { orderId, paymentCode } = await placeDirectOrder(
+      admin.api,
+      userA.api,
     );
-    expect(response.ok()).toBeTruthy();
-    const body = await response.json();
-    expect(body.success).toBe(true);
-    expect(body.data.orderId).toBe(orderId);
+    const data = expectEnvelope(
+      await anon.get(`v1/orders/${orderId}/payment-status`, {
+        params: { paymentCode },
+      }),
+      200,
+    );
+    expect(data.orderId).toBe(orderId);
   });
 
   test('GET /v1/orders/:orderId/payment-status - access denied without auth', async ({
-    request,
+    admin,
+    anon,
+    userA,
   }) => {
-    const response = await request.get(
-      `${BASE_URL}/v1/orders/${orderId}/payment-status`,
+    const { orderId } = await placeDirectOrder(admin.api, userA.api);
+    expect((await anon.get(`v1/orders/${orderId}/payment-status`)).status).toBe(
+      403,
     );
-    expect(response.status()).toBe(403);
   });
 });

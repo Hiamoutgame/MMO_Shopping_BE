@@ -10,7 +10,7 @@
 
 ## Mô tả
 
-Trả mô tả, ảnh, category, variant, tồn kho khả dụng và chính sách bảo hành.
+Trả mô tả, ảnh, category, giá thấp nhất, số tài khoản khả dụng và thời hạn bảo hành của Kho (không còn variant, spec 008).
 
 ## Request
 
@@ -59,14 +59,7 @@ Trả mô tả, ảnh, category, variant, tồn kho khả dụng và chính sác
       "categories": [
         { "id": "cat-ai-uuid", "name": "Tài khoản AI", "slug": "tai-khoan-ai" }
       ],
-      "variants": [
-        {
-          "id": "variant-uuid",
-          "name": "1 tháng",
-          "price": "190000",
-          "availableQuantity": 12
-        }
-      ]
+      "warrantyDurationDays": 30
     }
   },
   "message": "OK",
@@ -74,7 +67,7 @@ Trả mô tả, ảnh, category, variant, tồn kho khả dụng và chính sác
 }
 ```
 
-`variants` chỉ chứa variant `ACTIVE` + fulfillment `AUTO`, chưa soft delete; `price` là decimal string. `minPrice` là giá thấp nhất trong các variant còn bán được.
+Không còn `variants` (spec 008). `minPrice` (decimal string, `null` khi hết hàng) là giá thấp nhất trong các tài khoản đang bán (khả dụng, giá lớn hơn 0) của Kho; `totalAvailable` là số tài khoản đó; `warrantyDurationDays` là thời hạn bảo hành chung của Kho (`null` = không bảo hành). Từng tài khoản và giá riêng lấy qua `GET /api/v1/listings?productId=`.
 
 ### Error example
 
@@ -99,9 +92,9 @@ Trả mô tả, ảnh, category, variant, tồn kho khả dụng và chính sác
 
 ## Ràng buộc nghiệp vụ
 
-- Public list chỉ trả `Product`/`ProductVariant` `ACTIVE`, chưa soft delete và còn khả năng bán.
+- Public list chỉ trả `Product` (Kho) `ACTIVE`, chưa soft delete và còn tài khoản đang bán (spec 008: không còn biến thể).
 - V1 không có domain đánh giá, nên không nhận filter theo điểm đánh giá.
-- Admin thay đổi product/category/variant phải ghi `AdminAuditLog`.
+- Admin thay đổi product/category phải ghi `AdminAuditLog`.
 - Response phải dùng envelope chuẩn và chỉ trả dữ liệu thuộc quyền truy cập của caller.
 
 ## Idempotency
@@ -116,7 +109,7 @@ GET endpoint là read-only và có thể retry an toàn.
 
 ## Dữ liệu nhạy cảm
 
-- Không trả SKU, trạng thái nội bộ, kiểu bàn giao, giá bán tối thiểu và mốc tạo/cập nhật.
+- Không trả trạng thái nội bộ, giá vốn, giá bán tối thiểu và mốc tạo/cập nhật.
 - Không trả `passwordHash`, refresh-token hash, `encryptedPayload`, tool credentials hoặc payload giao hàng của user khác.
 - Secret/config nhạy cảm phải redacted trong response và audit diff.
 

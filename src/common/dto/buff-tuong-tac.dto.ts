@@ -14,55 +14,6 @@ import {
   IsDateString,
 } from 'class-validator';
 
-// ========== Season DTOs ==========
-export class CreateSeasonDto {
-  @IsString()
-  @IsNotEmpty()
-  name!: string;
-
-  @IsString()
-  @IsNotEmpty()
-  slug!: string;
-
-  @IsString()
-  @IsNotEmpty()
-  description!: string;
-
-  @IsString()
-  @IsOptional()
-  bannerUrl?: string;
-
-  @IsDateString()
-  @IsNotEmpty()
-  startDate!: string;
-
-  @IsDateString()
-  @IsNotEmpty()
-  endDate!: string;
-}
-
-export class UpdateSeasonDto {
-  @IsString()
-  @IsOptional()
-  name?: string;
-
-  @IsString()
-  @IsOptional()
-  description?: string;
-
-  @IsString()
-  @IsOptional()
-  bannerUrl?: string;
-
-  @IsDateString()
-  @IsOptional()
-  startDate?: string;
-
-  @IsDateString()
-  @IsOptional()
-  endDate?: string;
-}
-
 // ========== Pricing DTOs ==========
 export class CalculatePriceDto {
   @ApiProperty({ format: 'uuid', description: 'Product ID' })
@@ -83,16 +34,6 @@ export class CalculatePriceDto {
   @Min(1)
   quantity!: number;
 
-  @ApiPropertyOptional({ format: 'uuid', description: 'Season ID' })
-  @IsUUID()
-  @IsOptional()
-  seasonId?: string;
-
-  @ApiPropertyOptional({ format: 'uuid', description: 'Package ID' })
-  @IsUUID()
-  @IsOptional()
-  packageId?: string;
-
   @ApiPropertyOptional({ example: 'SUMMER2026', description: 'Coupon code' })
   @IsString()
   @IsOptional()
@@ -103,10 +44,6 @@ export class CreatePriceTierDto {
   @IsUUID()
   @IsNotEmpty()
   productId!: string;
-
-  @IsUUID()
-  @IsOptional()
-  seasonId?: string;
 
   @IsString()
   @IsNotEmpty()
@@ -135,13 +72,7 @@ export class CreatePriceRuleDto {
   @IsOptional()
   description?: string;
 
-  @IsEnum([
-    'SEASONAL',
-    'ROLE_BASED',
-    'QUANTITY_BASED',
-    'PACKAGE',
-    'PROMOTIONAL',
-  ])
+  @IsEnum(['ROLE_BASED', 'QUANTITY_BASED', 'PROMOTIONAL'])
   @IsNotEmpty()
   ruleType!: string;
 
@@ -169,10 +100,6 @@ export class CreatePriceRuleDto {
   @IsOptional()
   applicableRoles?: string[];
 
-  @IsArray()
-  @IsOptional()
-  applicableSeasonIds?: string[];
-
   @IsDateString()
   @IsOptional()
   startDate?: string;
@@ -180,80 +107,6 @@ export class CreatePriceRuleDto {
   @IsDateString()
   @IsOptional()
   endDate?: string;
-}
-
-// ========== Package DTOs ==========
-export class CreatePackageDto {
-  @IsUUID()
-  @IsOptional()
-  seasonId?: string;
-
-  @IsString()
-  @IsNotEmpty()
-  name!: string;
-
-  @IsString()
-  @IsNotEmpty()
-  slug!: string;
-
-  @IsString()
-  @IsOptional()
-  description?: string;
-
-  @IsNumber()
-  @Min(1)
-  quantity!: number;
-
-  @IsString()
-  @IsNotEmpty()
-  displayPrice!: string;
-
-  @IsString()
-  @IsNotEmpty()
-  unitPrice!: string;
-
-  @IsArray()
-  @IsOptional()
-  applicableRoles?: string[];
-
-  @IsNumber()
-  @IsOptional()
-  sortOrder?: number;
-}
-
-export class UpdatePackageDto {
-  @IsString()
-  @IsOptional()
-  name?: string;
-
-  @IsString()
-  @IsOptional()
-  description?: string;
-
-  @IsNumber()
-  @IsOptional()
-  @Min(1)
-  quantity?: number;
-
-  @IsString()
-  @IsOptional()
-  displayPrice?: string;
-
-  @IsString()
-  @IsOptional()
-  unitPrice?: string;
-
-  @IsArray()
-  @IsOptional()
-  applicableRoles?: string[];
-
-  @IsNumber()
-  @IsOptional()
-  sortOrder?: number;
-
-  @IsBoolean()
-  @IsOptional()
-  isActive?: boolean;
 }
 
 // ========== Seller DTOs ==========
@@ -368,14 +221,6 @@ export class ValidateCouponDto {
   @IsOptional()
   productIds?: string[];
 
-  @IsUUID()
-  @IsOptional()
-  seasonId?: string;
-
-  @IsUUID()
-  @IsOptional()
-  packageId?: string;
-
   @IsString()
   @IsNotEmpty()
   orderTotal!: string;
@@ -404,10 +249,6 @@ export class CreatePurchaseBatchDto {
   @IsUUID()
   @IsNotEmpty()
   productId!: string;
-
-  @IsUUID()
-  @IsOptional()
-  seasonId?: string;
 
   @IsString()
   @IsNotEmpty()
@@ -465,10 +306,6 @@ export class CreateProfitRecordDto {
 
   @IsUUID()
   @IsOptional()
-  seasonId?: string;
-
-  @IsUUID()
-  @IsOptional()
   sellerId?: string;
 
   @IsNumber()
@@ -482,34 +319,4 @@ export class CreateProfitRecordDto {
   @IsString()
   @IsNotEmpty()
   cost!: string;
-}
-
-export class CreateTestCampaignDto {
-  @IsUUID()
-  @IsNotEmpty()
-  productId!: string;
-
-  @IsUUID()
-  @IsOptional()
-  seasonId?: string;
-
-  @IsString()
-  @IsNotEmpty()
-  name!: string;
-
-  @IsString()
-  @IsNotEmpty()
-  testBudget!: string;
-
-  @IsNumber()
-  @Min(1)
-  testQuantity!: number;
-
-  @IsString()
-  @IsNotEmpty()
-  costPerUnit!: string;
-
-  @IsDateString()
-  @IsNotEmpty()
-  startDate!: string;
 }

@@ -116,7 +116,7 @@ describe('AdjustBalanceDto & FinanceService.adjustBalance', () => {
   });
 
   it('throws 422 INSUFFICIENT_FUNDS when debiting more than balance', async () => {
-    const { service, wallet, manager } = createService('1000');
+    const { service, manager } = createService('1000');
     manager.findOne
       .mockResolvedValueOnce({ id: 'user-1' })
       .mockResolvedValueOnce(null)

@@ -149,6 +149,17 @@ export class Order extends AuditableEntity {
   })
   email?: string | null;
 
+  @Column({ name: 'partner_api_key_id', type: 'uuid', nullable: true })
+  partnerApiKeyId?: string | null;
+
+  @Column({
+    name: 'partner_reference',
+    type: 'varchar',
+    length: 120,
+    nullable: true,
+  })
+  partnerReference?: string | null;
+
   @OneToMany(() => OrderItem, (item) => item.order)
   items!: OrderItem[];
 

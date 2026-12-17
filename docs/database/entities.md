@@ -3,7 +3,7 @@
 > Stack: PostgreSQL + TypeORM code-first trên NestJS.
 > Domain: shop hàng số, ví nội bộ, voucher, Buff tương tác, ticket hỗ trợ và bảo hành.
 
-> **Phạm vi đích — 23/10/2026:** Shop có một chủ thể bán hàng; `ADMIN` là chủ shop, `USER` là khách. Product/variant/inventory thuộc shop, không thêm `sellerId` hoặc bảng shop để chia kho. Đây là thiết kế dữ liệu cốt lõi, chưa liệt kê toàn bộ entity mở rộng trong source. Seller cũ và chênh lệch giữa migration với entity `Order` phải kiểm kê trước khi dọn; không được suy ra DB đang chạy chỉ có các bảng trong tài liệu này. Xem [nghiệp vụ](../business/single-owner-shop.md), [plan chuyển dữ liệu](../plan/single-owner-shop.md), [rule](../rule/business.md).
+> **Phạm vi đích — 23/10/2026:** Shop có một chủ thể bán hàng; `ADMIN` là chủ shop, `USER` là khách. Product (Kho)/inventory thuộc shop (đã bỏ variant theo spec 008, chốt 17/12/2026; `Product` có `warrantyDurationDays`, `InventoryItem` có `productId` và `price`), không thêm `sellerId` hoặc bảng shop để chia kho. Đây là thiết kế dữ liệu cốt lõi, chưa liệt kê toàn bộ entity mở rộng trong source. Seller cũ và chênh lệch giữa migration với entity `Order` phải kiểm kê trước khi dọn; không được suy ra DB đang chạy chỉ có các bảng trong tài liệu này. Xem [nghiệp vụ](../business/single-owner-shop.md), [plan chuyển dữ liệu](../plan/single-owner-shop.md), [rule](../rule/business.md).
 
 ## 1. Kết Luận Thiết Kế
 
@@ -34,7 +34,6 @@ Rating/review chưa thuộc V1, nên filter theo rating chuyển sang V2.
 | :------------------------- | :-------------------------------------------------------------------------- |
 | `AccountStatus`            | `ACTIVE`, `INACTIVE`, `SUSPENDED`                                           |
 | `ProductStatus`            | `DRAFT`, `ACTIVE`, `INACTIVE`, `ARCHIVED`                                   |
-| `VariantStatus`            | `ACTIVE`, `INACTIVE`                                                        |
 | `FulfillmentType`          | `AUTO`, `MANUAL`, `EXTERNAL`                                                |
 | `InventoryStatus`          | `AVAILABLE`, `RESERVED`, `SOLD`, `VOID`                                     |
 | `OrderType`                | `STANDARD`, `SUPPORT_CODE` (legacy, không còn tạo mới)                      |

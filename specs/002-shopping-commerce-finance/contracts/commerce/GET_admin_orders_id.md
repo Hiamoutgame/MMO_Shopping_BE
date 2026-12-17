@@ -51,7 +51,26 @@ Xem chi tiết order, ledger liên quan và fulfillment state.
   "success": true,
   "data": {
     "order": {
-      "id": "8f8f7a6e-62c7-4c2f-95bc-33d8312e7a7a"
+      "id": "8f8f7a6e-62c7-4c2f-95bc-33d8312e7a7a",
+      "accountId": "7a8f7a6e-62c7-4c2f-95bc-33d8312e7a7b",
+      "voucherId": null,
+      "orderNumber": "ORD-20261215-0001",
+      "orderType": "STANDARD",
+      "status": "COMPLETED",
+      "paymentStatus": "PAID",
+      "paymentMethod": "WALLET",
+      "paymentCode": null,
+      "email": "customer@example.com",
+      "paidAt": "2026-12-15T08:00:00.000Z",
+      "deliveredAt": "2026-12-15T08:00:01.000Z",
+      "expiresAt": null,
+      "subtotal": "100000.0000",
+      "discountAmount": "0.0000",
+      "totalAmount": "100000.0000",
+      "refundedAmount": "0.0000",
+      "currency": "VND",
+      "placedAt": "2026-12-15T08:00:00.000Z",
+      "items": []
     }
   },
   "message": "OK",
@@ -82,6 +101,7 @@ Xem chi tiết order, ledger liên quan và fulfillment state.
 
 ## Ràng buộc nghiệp vụ
 
+- Dòng đơn (`items[]`) có `productId` (Kho) và là một tài khoản mỗi dòng với đơn mới (`quantity = 1`). `variantName`, `sku` có thể `null` với đơn tạo sau spec 008; đơn cũ giữ nguyên giá trị đã chụp, `quantity` có thể lớn hơn 1.
 - Checkout lock wallet và inventory, snapshot giá/bảo hành, áp voucher qua `VoucherRedemption`, ghi ledger và chống bán trùng trong cùng transaction.
 - Voucher phải active, trong thời gian hiệu lực, đạt minimum amount, còn global limit và per-account limit.
 - Checkout/refund/status update của admin phải có audit; checkout/refund/retry cần `Idempotency-Key`.

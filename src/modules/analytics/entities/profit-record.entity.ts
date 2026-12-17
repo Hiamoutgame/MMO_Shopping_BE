@@ -2,12 +2,10 @@ import { Column, Entity, JoinColumn, ManyToOne, Index } from 'typeorm';
 import { UuidEntity } from '../../../common/base/uuid.entity';
 import { Order } from '../../commerce/entities/order.entity';
 import { Product } from '../../catalog/entities/product.entity';
-import { Season } from '../../seasons/entities/season.entity';
 
 @Entity('profit_records')
 @Index(['orderId'])
 @Index(['productId', 'recordedAt'])
-@Index(['seasonId', 'recordedAt'])
 @Index(['sellerId', 'recordedAt'])
 export class ProfitRecord extends UuidEntity {
   @Column({ name: 'order_id', type: 'uuid' })
@@ -15,9 +13,6 @@ export class ProfitRecord extends UuidEntity {
 
   @Column({ name: 'product_id', type: 'uuid' })
   productId!: string;
-
-  @Column({ name: 'season_id', type: 'uuid', nullable: true })
-  seasonId?: string | null;
 
   @Column({ name: 'seller_id', type: 'uuid', nullable: true })
   sellerId?: string | null;
@@ -51,8 +46,4 @@ export class ProfitRecord extends UuidEntity {
   @ManyToOne(() => Product)
   @JoinColumn({ name: 'product_id' })
   product!: Product;
-
-  @ManyToOne(() => Season, { nullable: true })
-  @JoinColumn({ name: 'season_id' })
-  season?: Season | null;
 }

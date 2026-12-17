@@ -83,9 +83,9 @@ Tạo category mới.
 
 ## Ràng buộc nghiệp vụ
 
-- Public list chỉ trả `Product`/`ProductVariant` `ACTIVE`, chưa soft delete và còn khả năng bán.
+- Public list chỉ trả `Product` (Kho) `ACTIVE`, chưa soft delete và còn tài khoản đang bán (spec 008: không còn biến thể).
 - V1 không có domain đánh giá, nên không nhận filter theo điểm đánh giá.
-- Admin thay đổi product/category/variant phải ghi `AdminAuditLog`.
+- Admin thay đổi product/category phải ghi `AdminAuditLog`.
 - Response phải dùng envelope chuẩn và chỉ trả dữ liệu thuộc quyền truy cập của caller.
 
 ## Idempotency

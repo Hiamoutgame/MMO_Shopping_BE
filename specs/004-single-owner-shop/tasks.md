@@ -79,7 +79,13 @@ chưa có bằng chứng chạy thật.
 - [ ] T032 [US3] Gọi `checkAndUpdateStatuses()` theo lịch hoặc ghi quyết định bỏ (nguồn: mục “Giới hạn đã kiểm tra” trong tài liệu nghiệp vụ)
 - [ ] T033 [US3] Chốt chính sách tính tiền/gọi tools (FR-030) rồi triển khai `US-CS-NEXT-01..04` trong `src/modules/buff-tuong-tac/services/buff-tuong-tac.service.ts`
 - [ ] T034 [US3] So sánh snapshot giá `joinCampaign` trước/sau khi tháo seller (plan giai đoạn 2)
-- [ ] T035 [US3] Cập nhật tên gọi cũ *Chung Sức* / *Bán tài nguyên* còn sót trong FE (`MMO_Shopping_FE/src/pages/chung-suc/`)
+- [x] T035 [US3] Cập nhật tên gọi cũ *Chung Sức* / *Bán tài nguyên* còn sót trong FE (`MMO_Shopping_FE/src/pages/chung-suc/`) — đã xóa trang; tên file `chungSuc*` còn lại giao Gemini (`MMO_Shopping_FE/docs/gemini-header-buff-tasks.md`, B2)
+- [x] T060 [US3] Admin chọn dịch vụ từ danh sách nhà cung cấp: `GET /admin/campaigns/provider-services`, form `AdminBuffPackageModal.tsx`
+- [x] T061 [US3] Giá theo hoa hồng (FR-031): `src/modules/buff-tuong-tac/buff-pricing.ts`, `GET`/`PATCH /admin/campaigns/pricing-settings`, cron `refreshPrices`, test `buff-package-config.spec.ts`; FE `AdminBuffPricingCard.tsx`
+- [x] T062 [US3] `GET /campaigns/active` trả `pricePerThousand` cho khách chưa đăng nhập
+- [ ] T063 [US3] Xác nhận `rate` của nhà cung cấp là giá cho 1.000 lượt; thử lưu cấu hình giá trên DB thật
+- [ ] T064 [US3] Trang `/buff` của khách: xem giá không đăng nhập, đăng nhập khi gửi (giao Gemini, H1/H2/B1/B2)
+- [ ] T065 [US3] Trừ ví khi tạo yêu cầu, hoàn tiền khi `FAILED`/`CANCELLED`/`PARTIAL_SUCCESS` — bắt buộc trước khi mở bán (US-BT-NEXT-02)
 
 ---
 
@@ -97,7 +103,7 @@ chưa có bằng chứng chạy thật.
 - [ ] T040 [P] [US5] Chạy `src/test/pricing/price-engine.service.spec.ts` và `src/modules/pricing/controllers/pricing.controller.spec.ts` (FR-015, FR-019)
 - [ ] T041 [P] [US5] Chạy `tests/commerce/checkout.spec.ts`; xác nhận không nhận `sellerCode`/giá từ client (FR-020)
 - [ ] T042 [P] [US5] Chạy `src/modules/finance/services/sepay-client.service.spec.ts` và `deposit.integration.spec.ts` với `TEST_DATABASE_URL` trỏ DB thử (FR-021, FR-022)
-- [ ] T043 [US5] Truy vấn chỉ đọc: `PriceTier.roleCode`, `PriceRule.applicableRoles`, package, voucher có `SELLER`; xử lý theo quy tắc “không để danh sách rỗng nếu rỗng nghĩa là mọi người”
+- [ ] T043 [US5] Truy vấn chỉ đọc: voucher có `SELLER`; xử lý theo quy tắc “không để danh sách rỗng nếu rỗng nghĩa là mọi người”
 - [ ] T044 [US5] Kiểm chứng chuyển khoản SePay tiền thật (10.000đ) và giao diện `/wallet` trên trình duyệt thật (bản ghi SePay mục “Chưa kiểm chứng”)
 
 ---

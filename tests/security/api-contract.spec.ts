@@ -35,12 +35,14 @@ test.describe('I. API contract - success envelope', () => {
   });
 
   test('BUG-019: newer modules use the same envelope', async ({ anon }) => {
-    for (const path of ['v1/seasons', 'v1/campaigns', 'v1/packages']) {
+    for (const path of ['v1/campaigns']) {
       const result = await anon.get(path);
       expect.soft(result.status, path).toBe(200);
       expect
         .soft(
-          result.body && typeof result.body === 'object' && 'success' in result.body,
+          result.body &&
+            typeof result.body === 'object' &&
+            'success' in result.body,
           `${path} is wrapped in the envelope`,
         )
         .toBe(true);
@@ -107,14 +109,18 @@ test.describe('I. Validation', () => {
       await admin.api.get('v1/admin/accounts/not-a-uuid'),
       await admin.api.get('v1/admin/inventory-items/not-a-uuid'),
       await anon.get('v1/products/not-a-uuid'),
-      await anon.get('v1/seasons/not-a-uuid'),
       await anon.get('v1/campaigns/not-a-uuid'),
     ];
     for (const [index, result] of calls.entries()) {
       expect.soft([400, 404], `call #${index}`).toContain(result.status);
       const serialized = JSON.stringify(result.body ?? null);
       expect
-        .soft(/invalid input syntax|QueryFailedError|Database Query Failed/i.test(serialized), `call #${index} leaks DB error`)
+        .soft(
+          /invalid input syntax|QueryFailedError|Database Query Failed/i.test(
+            serialized,
+          ),
+          `call #${index} leaks DB error`,
+        )
         .toBe(false);
     }
   });
@@ -149,23 +155,18 @@ test.describe('I. Validation', () => {
     expect(inventoryFilter.status).toBe(400);
   });
 
-  test('quantities are validated', async ({ userA }) => {
-    for (const quantity of [0, -1, 1.5, 'abc', null]) {
-      const result = await userA.api.post('v1/cart/items', {
-        productVariantId: randomId(),
-        quantity,
-      });
-      expect.soft(result.status, `quantity=${String(quantity)}`).toBe(400);
+  test('cart items take exactly one inventoryItemId', async ({ userA }) => {
+    const bodies: unknown[] = [
+      { inventoryItemId: randomId(), quantity: 1 },
+      { productVariantId: randomId() },
+      { inventoryItemId: 'not-a-uuid' },
+      { inventoryItemId: null },
+      {},
+    ];
+    for (const body of bodies) {
+      const result = await userA.api.post('v1/cart/items', body);
+      expect.soft(result.status, JSON.stringify(body)).toBe(400);
     }
-    const missing = await userA.api.post('v1/cart/items', {
-      productVariantId: randomId(),
-    });
-    expect(missing.status).toBe(400);
-    const badVariant = await userA.api.post('v1/cart/items', {
-      productVariantId: 'not-a-uuid',
-      quantity: 1,
-    });
-    expect(badVariant.status).toBe(400);
   });
 
   test('amounts are validated', async ({ userA }) => {
@@ -227,8 +228,7 @@ test.describe('I. Validation', () => {
     expect(login.status).toBe(400);
 
     const cart = await userA.api.post('v1/cart/items', {
-      productVariantId: randomId(),
-      quantity: 1,
+      inventoryItemId: randomId(),
       price: '1',
     });
     expect(cart.status).toBe(400);
@@ -264,11 +264,5 @@ test.describe('I. Validation', () => {
       targetQuantity: 'ten',
     });
     expect.soft(campaign.status, 'campaigns').toBe(400);
-
-    const click = await admin.api.post('v1/sellers/referral-clicks', {
-      code: { $ne: null },
-      sessionId: 1,
-    });
-    expect.soft(click.status, 'sellers/referral-clicks').toBe(400);
   });
 });

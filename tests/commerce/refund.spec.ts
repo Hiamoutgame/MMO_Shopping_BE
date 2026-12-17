@@ -126,7 +126,7 @@ test.describe('D. Refunds', () => {
     admin,
     anon,
     userA,
-    seller,
+    userB,
   }) => {
     const { order } = await placeOrder(admin.api, anon, userA.api);
 
@@ -139,7 +139,7 @@ test.describe('D. Refunds', () => {
     expect((await refund(anon, order.id)).status).toBe(401);
     // The buyer cannot refund their own order.
     expect((await refund(userA.api, order.id)).status).toBe(403);
-    expect((await refund(seller.api, order.id)).status).toBe(403);
+    expect((await refund(userB.api, order.id)).status).toBe(403);
 
     expect((await refund(admin.api, randomId())).status).toBe(404);
     expect(await walletBalance(userA.api)).toBe('0.0000');

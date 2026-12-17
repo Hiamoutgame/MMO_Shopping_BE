@@ -9,7 +9,7 @@
 
 ## Mô tả
 
-Trả mọi campaign chưa xóa, gồm bản nháp và cấu hình dịch vụ nhà cung cấp. API công khai `GET /api/v1/campaigns` không trả các dữ liệu này.
+Trả mọi gói buff chưa xóa, gồm bản nháp, cấu hình dịch vụ nhà cung cấp và giá bán đã tính (`pricePerThousand`). API công khai `GET /api/v1/campaigns` không trả các dữ liệu này.
 
 ## Request
 
@@ -46,8 +46,7 @@ Không có dữ liệu đầu vào.
       "startTime": "2026-12-01T00:00:00.000Z",
       "endTime": "2026-12-31T00:00:00.000Z",
       "status": "DRAFT",
-      "completionConditions": null,
-      "rewards": null,
+      "pricePerThousand": "1073",
       "createdAt": "2026-12-01T00:00:00.000Z",
       "updatedAt": "2026-12-01T00:00:00.000Z",
       "deletedAt": null
@@ -65,7 +64,7 @@ Không có dữ liệu đầu vào.
 
 ## Ràng buộc nghiệp vụ
 
-Sắp xếp theo `startTime` giảm dần. Campaign đã xóa mềm không xuất hiện.
+Sắp xếp theo `createdAt` giảm dần. `pricePerThousand` là VND cho 1.000 lượt dạng chuỗi số nguyên, `null` khi gói chưa có giá. Campaign đã xóa mềm không xuất hiện.
 
 ## Idempotency
 
@@ -77,7 +76,7 @@ Không mở transaction.
 
 ## Dữ liệu nhạy cảm
 
-`externalServiceId`, giới hạn của nhà cung cấp và `completionConditions` chỉ dành cho admin. Không trả khóa API của nhà cung cấp.
+`externalServiceId` và giới hạn của nhà cung cấp chỉ dành cho admin. Không trả khóa API của nhà cung cấp.
 
 ## Audit
 

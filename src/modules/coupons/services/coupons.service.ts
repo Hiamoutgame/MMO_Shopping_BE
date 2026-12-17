@@ -9,8 +9,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { CouponUsage } from '../entities/coupon-usage.entity';
 import { CouponProduct } from '../entities/coupon-product.entity';
-import { CouponSeason } from '../entities/coupon-season.entity';
-import { CouponPackage } from '../entities/coupon-package.entity';
 import { Voucher } from '../../commerce/entities/voucher.entity';
 import { Account } from '../../identity/entities/account.entity';
 import { Order } from '../../commerce/entities/order.entity';
@@ -20,8 +18,6 @@ export interface ValidateCouponDto {
   code: string;
   accountId?: string;
   productIds?: string[];
-  seasonId?: string;
-  packageId?: string;
   orderTotal: string;
 }
 
@@ -41,10 +37,6 @@ export class CouponsService {
     private usageRepo: Repository<CouponUsage>,
     @InjectRepository(CouponProduct)
     private couponProductRepo: Repository<CouponProduct>,
-    @InjectRepository(CouponSeason)
-    private couponSeasonRepo: Repository<CouponSeason>,
-    @InjectRepository(CouponPackage)
-    private couponPackageRepo: Repository<CouponPackage>,
     @InjectRepository(Voucher)
     private voucherRepo: Repository<Voucher>,
     @InjectRepository(Account)
@@ -139,38 +131,6 @@ export class CouponsService {
           return {
             valid: false,
             reason: 'Coupon not applicable to any products in cart',
-          };
-        }
-      }
-    }
-
-    if (dto.seasonId) {
-      const couponSeasons = await this.couponSeasonRepo.find({
-        where: { voucherId: voucher.id },
-      });
-
-      if (couponSeasons.length > 0) {
-        const applicableSeasonIds = couponSeasons.map((cs) => cs.seasonId);
-        if (!applicableSeasonIds.includes(dto.seasonId)) {
-          return {
-            valid: false,
-            reason: 'Coupon not applicable to this season',
-          };
-        }
-      }
-    }
-
-    if (dto.packageId) {
-      const couponPackages = await this.couponPackageRepo.find({
-        where: { voucherId: voucher.id },
-      });
-
-      if (couponPackages.length > 0) {
-        const applicablePackageIds = couponPackages.map((cp) => cp.packageId);
-        if (!applicablePackageIds.includes(dto.packageId)) {
-          return {
-            valid: false,
-            reason: 'Coupon not applicable to this package',
           };
         }
       }
@@ -308,70 +268,10 @@ export class CouponsService {
     }
   }
 
-  async linkSeasonsToCoupon(
-    voucherId: string,
-    seasonIds: string[],
-  ): Promise<void> {
-    const voucher = await this.voucherRepo.findOne({
-      where: { id: voucherId },
-    });
-
-    if (!voucher) {
-      throw new NotFoundException(`Voucher with ID "${voucherId}" not found`);
-    }
-
-    await this.couponSeasonRepo.delete({ voucherId });
-
-    for (const seasonId of seasonIds) {
-      const link = this.couponSeasonRepo.create({
-        voucherId,
-        seasonId,
-      });
-      await this.couponSeasonRepo.save(link);
-    }
-  }
-
-  async linkPackagesToCoupon(
-    voucherId: string,
-    packageIds: string[],
-  ): Promise<void> {
-    const voucher = await this.voucherRepo.findOne({
-      where: { id: voucherId },
-    });
-
-    if (!voucher) {
-      throw new NotFoundException(`Voucher with ID "${voucherId}" not found`);
-    }
-
-    await this.couponPackageRepo.delete({ voucherId });
-
-    for (const packageId of packageIds) {
-      const link = this.couponPackageRepo.create({
-        voucherId,
-        packageId,
-      });
-      await this.couponPackageRepo.save(link);
-    }
-  }
-
   async getCouponProducts(voucherId: string): Promise<CouponProduct[]> {
     return this.couponProductRepo.find({
       where: { voucherId },
       relations: { product: true },
-    });
-  }
-
-  async getCouponSeasons(voucherId: string): Promise<CouponSeason[]> {
-    return this.couponSeasonRepo.find({
-      where: { voucherId },
-      relations: { season: true },
-    });
-  }
-
-  async getCouponPackages(voucherId: string): Promise<CouponPackage[]> {
-    return this.couponPackageRepo.find({
-      where: { voucherId },
-      relations: { package: true },
     });
   }
 }

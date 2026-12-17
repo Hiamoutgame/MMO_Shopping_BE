@@ -17,11 +17,6 @@ export class CreatePurchaseBatchDto {
   @IsUUID()
   productId!: string;
 
-  @ApiPropertyOptional({ format: 'uuid', description: 'Season ID' })
-  @IsOptional()
-  @IsUUID()
-  seasonId?: string;
-
   @ApiProperty({ example: 'BATCH-2026-001' })
   @IsString()
   @IsNotEmpty()
@@ -33,7 +28,10 @@ export class CreatePurchaseBatchDto {
   @Min(1)
   quantity!: number;
 
-  @ApiProperty({ example: '25000.0000', description: 'Cost per unit decimal string' })
+  @ApiProperty({
+    example: '25000.0000',
+    description: 'Cost per unit decimal string',
+  })
   @IsNumberString()
   costPerUnit!: string;
 
@@ -42,7 +40,11 @@ export class CreatePurchaseBatchDto {
   @IsString()
   supplier?: string;
 
-  @ApiProperty({ type: String, format: 'date-time', example: '2026-12-07T00:00:00.000Z' })
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    example: '2026-12-07T00:00:00.000Z',
+  })
   @Type(() => Date)
   @IsDate()
   purchaseDate!: Date;
@@ -106,7 +108,10 @@ export class CreateCostTierDto {
   @Min(1)
   quantityTo?: number;
 
-  @ApiProperty({ example: '25000.0000', description: 'Cost per unit decimal string' })
+  @ApiProperty({
+    example: '25000.0000',
+    description: 'Cost per unit decimal string',
+  })
   @IsNumberString()
   costPerUnit!: string;
 }

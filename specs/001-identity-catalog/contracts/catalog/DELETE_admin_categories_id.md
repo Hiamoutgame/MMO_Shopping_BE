@@ -1,4 +1,6 @@
-# Admin xóa category
+# Admin xóa category *(RETIRED 15/12/2026 — `BIZ-UI-01`)*
+
+> **Trạng thái: ĐÃ GỠ BỎ (RETIRED).** Theo `BIZ-UI-01`, hệ thống chỉ có đúng 2 danh mục cố định (**Sản phẩm TikTok** và **Sản phẩm Buff tương tác**). Endpoint `DELETE /api/v1/admin/categories/{id}` đã được gỡ bỏ khỏi `AdminCatalogController`.
 
 ## Endpoint
 
@@ -80,9 +82,9 @@ Soft delete category nếu không còn ràng buộc bán hàng cản trở.
 
 ## Ràng buộc nghiệp vụ
 
-- Public list chỉ trả `Product`/`ProductVariant` `ACTIVE`, chưa soft delete và còn khả năng bán.
+- Public list chỉ trả `Product` (Kho) `ACTIVE`, chưa soft delete và còn tài khoản đang bán (spec 008: không còn biến thể).
 - V1 không có domain đánh giá, nên không nhận filter theo điểm đánh giá.
-- Admin thay đổi product/category/variant phải ghi `AdminAuditLog`.
+- Admin thay đổi product/category phải ghi `AdminAuditLog`.
 - Response phải dùng envelope chuẩn và chỉ trả dữ liệu thuộc quyền truy cập của caller.
 
 ## Idempotency

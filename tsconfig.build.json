@@ -10,6 +10,7 @@
     "tests",
     "playwright.config.ts",
     "playwright.verify.config.ts",
+    "playwright.staging.config.ts",
     "dist",
     "**/*spec.ts"
   ]

@@ -1,6 +1,6 @@
 # GET /api/v1/partner/orders/{id}
 
-Trạng thái dự thảo. Xem [quy ước chung](README.md).
+Xem [quy ước chung](README.md).
 
 ## Endpoint
 
@@ -8,23 +8,23 @@ Trạng thái dự thảo. Xem [quy ước chung](README.md).
 
 ## Mô tả
 
-Đọc trạng thái đơn và số tiền sau hoàn.
+Đối tác tra cứu chi tiết một đơn hàng đối tác theo UUID đơn hàng.
 
 ## Request
 
-`X-API-Key`, scope `orders:read`. Path `id` là MMO order ID.
+Header `X-API-Key` hợp lệ, scope `orders:read`. Path `id` (UUID đơn hàng).
 
 ## Validation
 
-UUID hợp lệ. Đơn API thuộc account; còn lại `404 NOT_FOUND`.
+`id` là UUID hợp lệ.
 
 ## Response
 
-`200` với `{ orderId, orderNumber, externalOrderRef, inventoryItemId, productName, variantName, apiKeyId, status, paymentStatus, totalAmount, refundedAmount, currency, paidAt, deliveredAt }`.
+`200` `createApiResponse({ orderId, orderNumber, partnerApiKeyId, partnerReference, status, paymentStatus, subtotal, discountAmount, totalAmount, refundedAmount, currency, paidAt, deliveredAt, createdAt, items })`. Trả `404 NOT_FOUND` nếu không tìm thấy đơn đối tác thuộc tài khoản sở hữu key.
 
 ## Ràng buộc nghiệp vụ
 
-Key cùng owner và scope đọc được đơn API lịch sử, kể cả khi key tạo đơn đã thu hồi.
+Kiểm tra quyền sở hữu `order.accountId === req.partnerAuth.accountId && order.partnerApiKeyId != null`.
 
 ## Idempotency
 
@@ -32,12 +32,12 @@ Read-only.
 
 ## Transaction & concurrency
 
-Đọc trạng thái hiện hành của order và snapshot.
+Truy vấn đọc theo khóa chính `orders.id` và join `order_items`.
 
 ## Dữ liệu nhạy cảm
 
-Không có payload bàn giao, key secret hoặc hash.
+Không trả `encryptedPayload` hoặc `deliveryPayload` ở endpoint này; phải dùng `/delivery`.
 
 ## Audit
 
-Access log theo account, key và order ID.
+Ghi `partner_request_logs`.

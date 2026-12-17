@@ -10,7 +10,9 @@
 
 ## Mô tả
 
-Trả cây/danh sách category đang hoạt động.
+Trả danh sách đúng 2 danh mục cố định đang hoạt động của hệ thống (`BIZ-UI-01`):
+1. `san-pham-tiktok` — **Sản phẩm TikTok**
+2. `san-pham-buff-tuong-tac` — **Sản phẩm Buff tương tác**
 
 ## Request
 
@@ -83,9 +85,9 @@ Trả cây/danh sách category đang hoạt động.
 
 ## Ràng buộc nghiệp vụ
 
-- Public list chỉ trả `Product`/`ProductVariant` `ACTIVE`, chưa soft delete và còn khả năng bán.
+- Public list chỉ trả `Product` (Kho) `ACTIVE`, chưa soft delete và còn tài khoản đang bán (spec 008: không còn biến thể).
 - V1 không có domain đánh giá, nên không nhận filter theo điểm đánh giá.
-- Admin thay đổi product/category/variant phải ghi `AdminAuditLog`.
+- Admin thay đổi product/category phải ghi `AdminAuditLog`.
 - Endpoint list phải phân trang theo envelope chuẩn và không trả dữ liệu ngoài quyền truy cập.
 
 ## Idempotency

@@ -1,46 +1,57 @@
-# Hợp đồng API bán lại
+# Hợp đồng API Partner V1 (`007-user-partner-api`)
 
-Trạng thái dự thảo. API dùng [envelope và kiểu dữ liệu của dự án](../../../docs/api/conventions.md). Tham chiếu [đặc tả](../spec.md) và [nguồn số liệu](../data-model.md).
+**Cập nhật:** 15/12/2026 (Chặng 4 — QĐ 4, đã gỡ bỏ retail sync).  
+Toàn bộ API tuân thủ [quy ước envelope & kiểu dữ liệu](../../../docs/api/conventions.md), [đặc tả](../spec.md) và [mô hình dữ liệu](../data-model.md). Tiền tệ dùng decimal string (`numeric(19,4)`, VND) theo đúng giá niêm yết trên shop.
 
-| Endpoint | Xác thực |
-| --- | --- |
-| [`POST /api/v1/me/api-keys`](POST_me_api_keys.md) | JWT USER |
-| [`GET /api/v1/me/api-keys`](GET_me_api_keys.md) | JWT USER |
-| [`DELETE /api/v1/me/api-keys/{id}`](DELETE_me_api_keys_id.md) | JWT USER |
-| [`GET /api/v1/partner/inventory-items`](GET_partner_inventory_items.md) | API key · `catalog:read` |
-| [`POST /api/v1/partner/orders`](POST_partner_orders.md) | API key · `orders:write` |
-| [`GET /api/v1/partner/orders/{id}`](GET_partner_orders_id.md) | API key · `orders:read` |
-| [`GET /api/v1/partner/orders/{id}/delivery`](GET_partner_orders_id_delivery.md) | API key · `orders:delivery` |
-| [`PUT /api/v1/partner/orders/{id}/retail-sale`](PUT_partner_orders_id_retail_sale.md) | API key · `sales:write` |
-| [`GET /api/v1/me/partner/report`](GET_me_partner_report.md) | JWT USER |
-| [`GET /api/v1/partner/report`](GET_partner_report.md) | API key · `reports:read` |
-| [`GET /api/v1/admin/partners/report`](GET_admin_partners_report.md) | JWT ADMIN |
+## Danh mục Endpoint
 
-## Xác thực và lỗi chung
+### 1. Admin Quản trị Đối tác (JWT `ADMIN`)
 
-- Scope cho phép là `catalog:read`, `orders:write`, `orders:read`, `orders:delivery`, `sales:write`, `reports:read`. Từng endpoint kiểm scope độc lập. Key quyền đọc/giao hàng của một account có thể truy cập đơn API lịch sử thuộc account đó. Các ứng dụng cần dữ liệu độc lập dùng account riêng.
-- Thiếu/không hợp lệ/đã thu hồi key hoặc account sở hữu bị khóa trả `401 UNAUTHORIZED`. Key hợp lệ và thiếu scope trả `403 FORBIDDEN`. JWT dùng lỗi phiên và role theo quy ước chung. Vượt rate limit trả `429 RATE_LIMITED` với `Retry-After`. Input sai định dạng trả `400 VALIDATION_ERROR`.
-- List phân trang mặc định `page=1`, `pageSize=20`, tối đa 100. Items có thứ tự ổn định với ID làm khóa phụ.
-- Key phải được gửi từ backend đối tác qua HTTPS. Cấp key qua dashboard dùng JWT. API key nằm trong header `X-API-Key`.
+| Endpoint | Contract |
+| :--- | :--- |
+| `GET /api/v1/admin/partners` | [`GET_admin_partners.md`](GET_admin_partners.md) |
+| `PUT /api/v1/admin/partners/{accountId}/access` | [`PUT_admin_partners_accountId_access.md`](PUT_admin_partners_accountId_access.md) |
+| `GET /api/v1/admin/partners/keys` | [`GET_admin_partners_keys.md`](GET_admin_partners_keys.md) |
+| `POST /api/v1/admin/partners/keys/{id}/revoke` | [`POST_admin_partners_keys_id_revoke.md`](POST_admin_partners_keys_id_revoke.md) |
+| `GET /api/v1/admin/partners/logs` | [`GET_admin_partners_logs.md`](GET_admin_partners_logs.md) |
+| `GET /api/v1/admin/partners/report` | [`GET_admin_partners_report.md`](GET_admin_partners_report.md) |
 
-## Báo cáo USER
+### 2. User Partner Portal (JWT `USER`)
 
-Query `from` và `to` là ISO 8601 có offset, cần cả hai, `from < to`, tối đa 366 ngày. Tùy chọn `keyId`, `externalOrderRef`, `page` và `pageSize`. Tra mã đơn vẫn áp khoảng ngày và owner. `data` chứa `items, total, page, pageSize, totalPages, from, to, currency, summary`. Tính `summary` trên toàn bộ tập lọc trước phân trang và sắp xếp items theo `paidAt DESC, orderId DESC`.
+| Endpoint | Contract |
+| :--- | :--- |
+| `GET /api/v1/me/partner/access` | [`GET_me_partner_access.md`](GET_me_partner_access.md) |
+| `PATCH /api/v1/me/partner/ip-whitelist` | [`PATCH_me_partner_ip_whitelist.md`](PATCH_me_partner_ip_whitelist.md) |
+| `GET /api/v1/me/api-keys` | [`GET_me_api_keys.md`](GET_me_api_keys.md) |
+| `POST /api/v1/me/api-keys` | [`POST_me_api_keys.md`](POST_me_api_keys.md) |
+| `POST /api/v1/me/api-keys/{id}/rotate` | [`POST_me_api_keys_id_rotate.md`](POST_me_api_keys_id_rotate.md) |
+| `DELETE /api/v1/me/api-keys/{id}` | [`DELETE_me_api_keys_id.md`](DELETE_me_api_keys_id.md) |
+| `GET /api/v1/me/partner/orders` | [`GET_me_partner_orders.md`](GET_me_partner_orders.md) |
+| `GET /api/v1/me/partner/logs` | [`GET_me_partner_logs.md`](GET_me_partner_logs.md) |
 
-- `summary` có `deliveredCount, soldCount, syncedCount, wholesaleGross, wholesaleRefunded, wholesaleNet, retailNet, grossMargin`. Khi chưa có bản ghi bán lẻ, `soldCount, retailNet, grossMargin` là `null`; trường hợp đã đồng bộ nhưng chưa bán thì `soldCount=0`. Khi có dữ liệu một phần, `syncedCount` và `deliveredCount` cho biết độ phủ. Khi ledger có chênh lệch, kèm `reconciliationMismatchCount`.
-- Mỗi row có `orderId, orderNumber, externalOrderRef, apiKeyId, productName, variantName, status, paidAt, deliveredAt, wholesaleGross, wholesaleRefunded, wholesaleNet, reconciliationStatus, retailSale`. `retailSale` là `null` hoặc snapshot gồm `revision, retailStatus, retailReceived, retailRefunded, updatedAt`.
+### 3. Partner API V1 (`X-API-Key` + Docs public)
 
-## Báo cáo ADMIN
+| Endpoint | Xác thực & Scope | Contract |
+| :--- | :--- | :--- |
+| `GET /api/v1/partner/products` | `X-API-Key` · `products:read` | [`GET_partner_products.md`](GET_partner_products.md) |
+| `GET /api/v1/partner/inventory` | `X-API-Key` · `inventory:read` | [`GET_partner_inventory.md`](GET_partner_inventory.md) |
+| `POST /api/v1/partner/orders` | `X-API-Key` · `orders:write` | [`POST_partner_orders.md`](POST_partner_orders.md) |
+| `GET /api/v1/partner/orders` | `X-API-Key` · `orders:read` | [`GET_partner_orders.md`](GET_partner_orders.md) |
+| `GET /api/v1/partner/orders/{id}` | `X-API-Key` · `orders:read` | [`GET_partner_orders_id.md`](GET_partner_orders_id.md) |
+| `GET /api/v1/partner/orders/{id}/delivery` | `X-API-Key` · `orders:read` | [`GET_partner_orders_id_delivery.md`](GET_partner_orders_id_delivery.md) |
+| `GET /api/v1/partner/docs` | Public (OpenAPI 3.0.3 JSON) | [`GET_partner_docs.md`](GET_partner_docs.md) |
 
-Query có cùng quy tắc khoảng ngày và phân trang. `view=accounts|keys|orders|deposits`, mặc định `accounts`. Có thể lọc `accountId` ở mọi view. `keyId` dùng ở `keys` và `orders` khi có `accountId` khớp. `view=deposits` yêu cầu `accountId`.
+### 4. Bản nháp cũ đã ngừng sử dụng (Retired)
 
-`data` dùng cùng envelope phân trang và thời gian. `summary` có `deliveredCount, wholesaleGross, wholesaleRefunded, wholesaleNet, reconciliationMismatchCount, confirmedDepositTotal`. Tổng tiền nạp chỉ tính khi chọn account và không đổi theo key. Khi lọc danh sách tiền nạp, chỉ trả giao dịch đã xác nhận và có ledger, còn chi tiết giao dịch chờ tra qua màn hình Finance hiện có.
+- [`PUT_partner_orders_id_retail_sale.md`](PUT_partner_orders_id_retail_sale.md) — **RETIRED** (không làm retail sync theo QĐ 4).
+- [`GET_partner_inventory_items.md`](GET_partner_inventory_items.md) — **RETIRED** (thay bằng `GET /api/v1/partner/inventory`).
+- [`GET_me_partner_report.md`](GET_me_partner_report.md) — **RETIRED** (thay bằng `GET /api/v1/me/partner/orders` & `logs`).
+- [`GET_partner_report.md`](GET_partner_report.md) — **RETIRED** (gỡ bỏ theo QĐ 4).
 
-| View | Trường chính trong items |
-| --- | --- |
-| `accounts` | `accountId, email, activeKeyCount, deliveredCount, wholesaleGross, wholesaleRefunded, wholesaleNet, confirmedDepositTotal`. Một dòng cho mỗi account từng tạo key. Sắp xếp theo `deliveredCount DESC, accountId ASC`. |
-| `keys` | `accountId, apiKeyId, name, prefix, status, createdAt, lastUsedAt, deliveredCount, wholesaleGross, wholesaleRefunded, wholesaleNet`, sắp xếp theo `createdAt DESC, apiKeyId DESC`. |
-| `orders` | `orderId, orderNumber, accountId, apiKeyId, inventoryItemId, productName, variantName, status, paidAt, deliveredAt, wholesaleGross, wholesaleRefunded, wholesaleNet, reconciliationStatus, orderLedger`. `orderLedger` có ID, loại, số tiền và mốc ghi sổ của các debit/refund liên quan. Sắp xếp theo `paidAt DESC, orderId DESC`. |
-| `deposits` | `paymentTransactionId, walletTransactionId, referenceCode, status, amount, completedAt`, sắp xếp theo `completedAt DESC, paymentTransactionId DESC`. |
+## Quy tắc xác thực & mã lỗi chuẩn
 
-`reconciliationStatus` là `MATCHED` hoặc `NEEDS_REVIEW`. Thiếu ledger hoặc lệch với snapshot cần hiển thị để đối soát. Các tổng theo order vẫn dùng ledger.
+- 4 scope hợp lệ: `products:read`, `inventory:read`, `orders:read`, `orders:write`.
+- Thiếu header `X-API-Key`, key không hợp lệ, đã thu hồi (`revokedAt != null`) hoặc hết hạn (`expiresAt <= now`) → `401 UNAUTHORIZED`.
+- Tài khoản không ở trạng thái `ACTIVE`, chưa được Admin bật `partner_accesses.enabled`, IP không nằm trong `ipWhitelist` (nếu có cấu hình), hoặc thiếu scope → `403 FORBIDDEN` (hoặc `IP_NOT_ALLOWED` / `INSUFFICIENT_SCOPE` tùy điều kiện).
+- Vượt ngưỡng `rateLimitPerMinute` → `429 RATE_LIMITED` kèm header `Retry-After`.
+- Tất cả response bọc bằng `createApiResponse`, secret `apiKey` chỉ trả 1 lần với `Cache-Control: no-store`.

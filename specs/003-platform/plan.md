@@ -87,3 +87,12 @@ src/modules/
 ## Complexity Tracking
 
 Không có vi phạm; bảng để trống có chủ đích.
+
+## Cập nhật Chặng 2 (15/12/2026 — QĐ 6: `/admin/tickets` kiểu Messenger)
+
+- **Backend (`src/modules/support/`)**:
+  - `GET /api/v1/admin/tickets` và `GET /api/v1/admin/tickets/:id` trả kèm thông tin khách hàng thu gọn `account: { id, email, displayName }` (redacted tuyệt đối, không lộ `passwordHash` hay refresh token).
+  - `QueryTicketsDto` bổ sung `search?` tìm kiếm theo `subject`, `account.email`, `account.displayName`, hoặc `id` (text cast an toàn, không crash khi chuỗi không phải UUID).
+  - `PATCH /api/v1/admin/tickets/:id/status` chạy trong transaction với `pessimistic_write`, kiểm tra transition hợp lệ và ghi `AdminAuditLog` (hỗ trợ lưu `reason?` nếu truyền).
+- **Frontend (`MMO_Shopping_FE/src/pages/admin/AdminTicketsPage.tsx`)**:
+  - Giao diện chat 2 cột kiểu Messenger (responsive mobile): cột trái có ô tìm kiếm + filter pills theo trạng thái + danh sách hội thoại; cột phải có header avatar + tên/email khách + `<select>` đổi trạng thái ngay cạnh avatar (chọn là gọi PATCH ngay), khung tin nhắn, nút **"Tải tin nhắn"** kèm ghi chú ngắn không realtime.

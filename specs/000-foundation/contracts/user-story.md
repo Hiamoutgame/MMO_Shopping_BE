@@ -20,12 +20,12 @@
 | `US-USR-02` | Đăng nhập vào hệ thống            | Nhận JWT access token và refresh session; cập nhật `lastLoginAt`.                                                                               |
 | `US-USR-03` | Làm mới phiên đăng nhập           | Refresh token được hash trong DB, rotate token, phát hiện reuse.                                                                                |
 | `US-USR-04` | Đăng xuất                         | Thu hồi phiên hiện tại; hỗ trợ đăng xuất tất cả thiết bị.                                                                                       |
-| `US-USR-05` | Xem danh sách sản phẩm đang bán   | Chỉ hiển thị product/variant active và còn khả năng bán.                                                                                        |
-| `US-USR-06` | Xem chi tiết sản phẩm             | Hiển thị mô tả, ảnh, variant, giá, tồn kho khả dụng, chính sách bảo hành nếu có.                                                                |
+| `US-USR-05` | Xem danh sách sản phẩm đang bán   | Chỉ hiển thị Kho (product) active và còn tài khoản đang bán.                                                                                        |
+| `US-USR-06` | Xem chi tiết sản phẩm             | Hiển thị mô tả, ảnh, giá thấp nhất, số tài khoản khả dụng, thời hạn bảo hành của Kho nếu có.                                                                |
 | `US-USR-07` | Lọc danh sách sản phẩm            | V1 lọc theo category, khoảng giá, trạng thái bán, tồn kho. Rating chuyển sang V2 vì chưa có review/rating domain.                               |
 | `US-USR-08` | Quản lý danh sách yêu thích       | Thêm/xóa/xem favorite; một user không favorite trùng một product.                                                                               |
 | `US-USR-09` | Ghi nhận lịch sử xem              | Lưu view theo account hoặc session ẩn danh để thống kê/admin reporting.                                                                         |
-| `US-USR-10` | Thêm sản phẩm vào giỏ hàng        | Cart item trỏ tới `ProductVariant`, quantity > 0, không trùng variant trong cùng cart.                                                          |
+| `US-USR-10` | Thêm sản phẩm vào giỏ hàng        | Cart item trỏ tới `InventoryItem` (một tài khoản), không có quantity, không trùng tài khoản trong cùng cart (spec 008).                                                          |
 | `US-USR-11` | Nạp tiền vào ví                   | Callback cổng thanh toán idempotent, không cộng tiền hai lần.                                                                                   |
 | `US-USR-12` | Thanh toán sản phẩm trong giỏ     | Trừ ví, tạo order/order item, giữ/giao inventory trong cùng workflow transaction an toàn.                                                       |
 | `US-USR-13` | Áp dụng voucher khi checkout      | Voucher phải active, còn hạn, còn lượt dùng và thỏa điều kiện đơn hàng.                                                                         |

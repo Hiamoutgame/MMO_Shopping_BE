@@ -9,6 +9,8 @@ nghĩa là chưa chạy/rà soát trong đợt chuẩn hoá tài liệu này.
 
 **Organization**: Tasks được nhóm theo user story trong [spec.md](spec.md).
 
+> **Ghi chú 17/12/2026 ([spec 008](../008-remove-product-variant/spec.md)):** các task liên quan variant (T031, T036, T038 và phần variant của T039, T040) đã thay thế bởi spec 008 vì variant bị bỏ; giữ nguyên dấu tick làm lịch sử rà soát, không còn là yêu cầu hiện hành.
+
 ## Format: `[ID] [P?] [Story] Description`
 
 ---
@@ -217,3 +219,11 @@ sửa link tương đối; `docs/` giữ nguyên.
 
 - Mảng này là lớp tài liệu và rà soát: không đánh dấu hoàn thành task rà soát/kiểm thử khi
   chưa chạy hoặc đọc code thật (BIZ-28).
+
+---
+
+## Phase 10: Chặng 1 — Danh mục cố định & lọc Catalog TikTok (QĐ 2, `BIZ-UI-01`, `BIZ-UI-02`)
+
+- [X] T044 [US5] Gỡ `POST/PATCH/DELETE /api/v1/admin/categories` khỏi `src/modules/catalog/controllers/admin-catalog.controller.ts` và giữ `GET /categories`, `GET /admin/categories` chỉ trả 2 danh mục cố định (`san-pham-tiktok`, `san-pham-buff-tuong-tac`) trong `src/modules/catalog/services/catalog.service.ts` (`FR-026`, `BIZ-UI-01`). _(Done: gỡ 3 route CUD category ở `AdminCatalogController`, dùng `FIXED_CATALOG_CATEGORIES` + query DB theo 2 slug cố định trong `CatalogService`)_
+- [X] T045 [US6] Cập nhật `CatalogService.listAdminProducts` lọc bỏ `product.slug NOT LIKE 'buff-%'`, `createProduct` tự gắn danh mục `san-pham-tiktok` khi không truyền `categoryIds`, và xác minh `listPublicProducts`/`getPublicProduct` ẩn `INACTIVE` (`FR-028`, `BIZ-UI-02`). _(Done: `listAdminProducts` lọc `NOT LIKE 'buff-%'`, `createProduct` fallback gắn `san-pham-tiktok`, `listPublicProducts`/`getPublicProduct` lọc `ACTIVE`)_
+- [X] T046 [P] [US5, US6] Bổ sung unit test trong `src/modules/catalog/services/catalog.service.spec.ts` cho 2 danh mục cố định, ẩn `buff-*` ở admin list và ẩn `INACTIVE` ở public list. _(Done: pass trong `catalog.service.spec.ts`)_

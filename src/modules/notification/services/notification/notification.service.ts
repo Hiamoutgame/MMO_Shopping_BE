@@ -50,7 +50,7 @@ export class NotificationService {
     return `${productName.slice(0, maxLength - 3)}...`;
   }
 
-  private async broadcastNotification(notification: unknown): Promise<void> {
+  private broadcastNotification(notification: unknown): Promise<void> {
     this.logger.debug('Broadcasting notification:', notification);
 
     // TODO: Integrate with WebSocket Gateway or SSE
@@ -62,5 +62,6 @@ export class NotificationService {
     // For now, just log. When integrated:
     // - WebSocket: this.wsGateway.broadcast('purchase-animation', notification)
     // - SSE: this.sseService.send('purchase-animation', notification)
+    return Promise.resolve();
   }
 }

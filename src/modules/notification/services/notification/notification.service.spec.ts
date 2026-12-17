@@ -111,12 +111,13 @@ describe('NotificationService', () => {
         isGuest: false,
       });
 
+      const expectedPayload: { type: string; timestamp: string } = {
+        type: 'purchase_animation',
+        timestamp: expect.any(String) as string,
+      };
       expect(debugSpy).toHaveBeenCalledWith(
         'Broadcasting notification:',
-        expect.objectContaining({
-          type: 'purchase_animation',
-          timestamp: expect.any(String),
-        }),
+        expect.objectContaining(expectedPayload),
       );
     });
   });

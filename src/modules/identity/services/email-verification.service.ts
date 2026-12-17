@@ -66,7 +66,7 @@ export class EmailVerificationService {
       throw new BadRequestException('OTP_EXPIRED_OR_NOT_FOUND');
     }
 
-    const otpData: OtpData = JSON.parse(rawData);
+    const otpData = JSON.parse(rawData) as OtpData;
 
     if (otpData.attempts >= this.MAX_ATTEMPTS) {
       await this.redisService.del(key);

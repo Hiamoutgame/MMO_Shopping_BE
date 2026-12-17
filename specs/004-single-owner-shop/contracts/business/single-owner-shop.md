@@ -8,7 +8,7 @@ Cập nhật ngày **03/12/2026** theo yêu cầu mới của khách hàng.
 
 Các điểm dưới đây dựa trên mã nguồn trong workspace.
 
-- Danh mục công khai trả danh sách và chi tiết sản phẩm qua `CatalogController`. Trong kho, `InventoryItem` liên kết với biến thể sản phẩm qua `productVariantId`. [Controller danh mục](../../../../src/modules/catalog/controllers/catalog.controller.ts), [entity kho](../../../../src/modules/inventory/entities/inventory-item.entity.ts).
+- Danh mục công khai trả danh sách và chi tiết sản phẩm qua `CatalogController`. Trong kho, `InventoryItem` thuộc một Kho (`Product`) qua `productId` và có `price` riêng (spec 008, đã bỏ biến thể). [Controller danh mục](../../../../src/modules/catalog/controllers/catalog.controller.ts), [entity kho](../../../../src/modules/inventory/entities/inventory-item.entity.ts).
 - Khi tạo hoặc cập nhật sản phẩm, `CatalogService.createProduct` và `CatalogService.updateProduct` dùng danh sách URL `imageUrls` để lưu ảnh ở cấp sản phẩm. Tải tệp ảnh cho từng tài khoản là yêu cầu mới. [Service danh mục](../../../../src/modules/catalog/services/catalog.service.ts).
 - `AppModule` vẫn đăng ký `BuffTuongTacModule` (refactor từ `ChungSucModule`) và `CashbackModule`. [AppModule](../../../../src/app.module.ts).
 
@@ -35,12 +35,12 @@ Mô hình nghiệp vụ đã chốt trước đó là shop một chủ. Chủ sh
 | Screenshot profile, stats dashboard, sample videos | `InventoryItem.previewImages` (text[]) | Public - khách xem trước mua | Ảnh minh họa account |
 | Rating, comment | `ProductReview` table | Public - khách xem trước mua | Đánh giá chất lượng từ người mua trước |
 ### REQ-02 clarified: "Mỗi ô là một tài khoản cụ thể"
-**Nghĩa**: API phải expose list từng `InventoryItem` (không chỉ Product/Variant aggregate).
+**Nghĩa**: API phải expose list từng `InventoryItem` (không chỉ Product aggregate).
 **Implementation**:
-- Endpoint mới: `GET /v1/products/:productId/inventory-items`
+- Endpoint: `GET /v1/listings` (thay `GET /v1/products/:productId/inventory-items`, [spec 008](../../../008-remove-product-variant/contracts/GET_listings.md))
 - Response: array of items, mỗi item có ID riêng
 - Frontend: render grid, mỗi ô map 1-1 với 1 item
-- Add to cart: truyền `inventoryItemId` (không phải chỉ variantId)
+- Add to cart: truyền `inventoryItemId` (`POST /cart/items { inventoryItemId }`)
 ### REQ-03 clarified: "Admin cấu hình các hình ảnh của acc"
 **Nghĩa**: Admin upload ảnh cho TỪNG InventoryItem, không phải ảnh chung Product.
 **Implementation**:

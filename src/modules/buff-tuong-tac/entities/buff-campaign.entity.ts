@@ -1,6 +1,5 @@
 import { Column, Entity, JoinColumn, ManyToOne } from 'typeorm';
 import { SoftDeletableEntity } from '../../../common/base/soft-deletable.entity';
-import { Season } from '../../seasons/entities/season.entity';
 import { Product } from '../../catalog/entities/product.entity';
 import { CampaignStatus } from '../enums/campaign-status.enum';
 import { BuffType } from '../enums/buff-type.enum';
@@ -8,9 +7,6 @@ import type { TangTuongTacOrderType } from '../../external-integrations/services
 
 @Entity('chung_suc_campaigns')
 export class BuffCampaign extends SoftDeletableEntity {
-  @Column({ name: 'season_id', type: 'uuid', nullable: true })
-  seasonId?: string | null;
-
   @Column({ name: 'product_id', type: 'uuid' })
   productId!: string;
 
@@ -72,10 +68,6 @@ export class BuffCampaign extends SoftDeletableEntity {
     default: CampaignStatus.DRAFT,
   })
   status!: CampaignStatus;
-
-  @ManyToOne(() => Season, { nullable: true })
-  @JoinColumn({ name: 'season_id' })
-  season?: Season | null;
 
   @ManyToOne(() => Product)
   @JoinColumn({ name: 'product_id' })

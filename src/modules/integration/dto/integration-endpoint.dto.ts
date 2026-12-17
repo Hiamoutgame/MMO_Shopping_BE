@@ -104,14 +104,20 @@ export class CreateIntegrationEndpointDto {
 }
 
 export class UpdateIntegrationEndpointDto {
-  @ApiPropertyOptional({ example: 'External Automation Tool v2', maxLength: 255 })
+  @ApiPropertyOptional({
+    example: 'External Automation Tool v2',
+    maxLength: 255,
+  })
   @IsOptional()
   @IsString()
   @IsNotEmpty()
   @MaxLength(255)
   name?: string;
 
-  @ApiPropertyOptional({ example: 'https://tool-v2.example.com', maxLength: 500 })
+  @ApiPropertyOptional({
+    example: 'https://tool-v2.example.com',
+    maxLength: 500,
+  })
   @IsOptional()
   @IsUrl({ require_tld: false })
   @MaxLength(500)
@@ -160,7 +166,11 @@ export class UpdateIntegrationEndpointDto {
 }
 
 export class RotateCredentialsDto {
-  @ApiProperty({ type: 'object', additionalProperties: true, example: { apiKey: 'new-secret-key' } })
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: true,
+    example: { apiKey: 'new-secret-key' },
+  })
   @IsObject()
   credentials!: Record<string, unknown>;
 }

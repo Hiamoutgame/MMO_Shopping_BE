@@ -1,7 +1,6 @@
 import { test as base } from '@playwright/test';
 import { ApiClient } from '../helpers/api-client';
 import {
-  createAccountWithRole,
   loginAdmin,
   registerUser,
   type Session,
@@ -12,8 +11,6 @@ interface Fixtures {
   anon: ApiClient;
   /** Fresh admin session (seeded admin from .env.test). */
   admin: Session;
-  /** Fresh SELLER account created through the admin API. */
-  seller: Session;
   /** Fresh USER accounts registered through the public API. */
   userA: Session;
   userB: Session;
@@ -27,9 +24,6 @@ export const test = base.extend<Fixtures>({
   },
   admin: async ({ anon }, use) => {
     await use(await loginAdmin(anon));
-  },
-  seller: async ({ anon, admin }, use) => {
-    await use(await createAccountWithRole(anon, admin.api, 'SELLER'));
   },
   userA: async ({ anon }, use) => {
     await use(await registerUser(anon, 'usera'));

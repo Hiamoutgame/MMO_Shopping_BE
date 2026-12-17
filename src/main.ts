@@ -66,7 +66,11 @@ async function bootstrap() {
           'MMO Shopping Backend API (TikTok Accounts & Buff Tuong Tac)',
       )
       .setVersion(process.env.SWAGGER_VERSION || '1.0.0')
-      .addBearerAuth();
+      .addBearerAuth()
+      .addApiKey(
+        { type: 'apiKey', name: 'X-API-Key', in: 'header' },
+        'partner-api-key',
+      );
 
     for (const tag of SWAGGER_TAG_DEFINITIONS) {
       builder.addTag(tag.name, tag.description);

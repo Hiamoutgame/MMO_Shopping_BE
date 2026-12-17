@@ -50,7 +50,8 @@
   "success": true,
   "data": {
     "ticket": {
-      "id": "8f8f7a6e-62c7-4c2f-95bc-33d8312e7a7a"
+      "id": "8f8f7a6e-62c7-4c2f-95bc-33d8312e7a7a",
+      "status": "RESOLVED"
     }
   },
   "message": "OK",
@@ -82,8 +83,8 @@
 ## Ràng buộc nghiệp vụ
 
 - Ticket V1 dùng REST polling; user chỉ xem ticket/claim của chính mình, admin xem toàn hệ thống.
-- Warranty claim phải gắn với order item thuộc user, inventory đã bán và còn hạn bảo hành snapshot.
-- Admin approve/reject/fulfill warranty phải audit; replacement inventory không được cấp trùng.
+- Chuyển trạng thái phải theo transition hợp lệ (`OPEN -> PENDING_ADMIN|PENDING_USER|RESOLVED|CLOSED`, `PENDING_ADMIN -> PENDING_USER|RESOLVED|CLOSED`, `PENDING_USER -> PENDING_ADMIN|RESOLVED|CLOSED`, `RESOLVED -> OPEN|PENDING_ADMIN|CLOSED`, `CLOSED -> OPEN`), sai transition trả `409 CONFLICT`.
+- Ghi `AdminAuditLog` kèm `previousStatus`, `status` (và `reason` nếu truyền).
 - Response phải dùng envelope chuẩn và chỉ trả dữ liệu thuộc quyền truy cập của caller.
 
 ## Idempotency

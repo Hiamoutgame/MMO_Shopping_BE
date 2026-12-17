@@ -14,11 +14,8 @@ import { join } from 'path';
 import { DataSource } from 'typeorm';
 import type { SepayConfig } from '../../../config/sepay.config';
 import { CryptoService } from '../../../common/crypto/crypto.service';
-import { ProductVariant } from '../../catalog/entities/product-variant.entity';
 import { Product } from '../../catalog/entities/product.entity';
-import { FulfillmentType } from '../../catalog/enums/fulfillment-type.enum';
 import { ProductStatus } from '../../catalog/enums/product-status.enum';
-import { VariantStatus } from '../../catalog/enums/variant-status.enum';
 import { OrderItem } from '../../commerce/entities/order-item.entity';
 import { Order } from '../../commerce/entities/order.entity';
 import { Voucher } from '../../commerce/entities/voucher.entity';
@@ -136,59 +133,65 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
     return account;
   }
 
-  /** Tạo sản phẩm + biến thể AUTO + `units` đơn vị kho có payload mã hóa. */
-  async function seedVariant(units: number, price = '50000') {
+  /** Tạo Kho (sản phẩm) + `units` tài khoản bán có giá, payload mã hóa. */
+  async function seedStock(units: number, price = '50000') {
     const tag = randomUUID().slice(0, 8);
     const product = await dataSource.getRepository(Product).save({
       name: `Product ${tag}`,
       slug: `product-${tag}`,
       status: ProductStatus.ACTIVE,
     });
-    const variant = await dataSource.getRepository(ProductVariant).save({
-      productId: product.id,
-      sku: `SKU-${tag}`,
-      name: `Variant ${tag}`,
-      price,
-      fulfillmentType: FulfillmentType.AUTO,
-      status: VariantStatus.ACTIVE,
-    });
     const payloads: { username: string; password: string }[] = [];
+    const accounts: InventoryItem[] = [];
     for (let i = 0; i < units; i += 1) {
       const payload = { username: `user-${tag}-${i}`, password: `pass-${i}` };
       payloads.push(payload);
-      await dataSource.getRepository(InventoryItem).save({
-        productVariantId: variant.id,
-        encryptedPayload: crypto.encryptJson(payload),
-        previewImages: [],
-        publicMetadata: { followerCount: 0, videoCount: 0, niche: 'it' },
-        status: InventoryItemStatus.AVAILABLE,
-      });
+      accounts.push(
+        await dataSource.getRepository(InventoryItem).save({
+          productId: product.id,
+          price,
+          encryptedPayload: crypto.encryptJson(payload),
+          previewImages: [],
+          publicMetadata: { followerCount: 0, videoCount: 0, niche: 'it' },
+          status: InventoryItemStatus.AVAILABLE,
+        }),
+      );
     }
-    return { product, variant, payloads };
+    accounts.sort((x, y) => (x.id < y.id ? -1 : 1));
+    return { product, accounts, payloads };
   }
 
-  async function fillCart(
-    accountId: string,
-    variantId: string,
-    quantity: number,
-  ) {
+  /** Bỏ đúng các tài khoản đã chọn vào giỏ (mỗi tài khoản một dòng). */
+  async function fillCartWith(accountId: string, inventoryItemIds: string[]) {
     const cartRepo = dataSource.getRepository(Cart);
     const cart =
       (await cartRepo.findOne({ where: { accountId } })) ??
       (await cartRepo.save({ accountId }));
-    await dataSource
-      .getRepository(CartItem)
-      .save({ cartId: cart.id, productVariantId: variantId, quantity });
+    for (const inventoryItemId of inventoryItemIds) {
+      await dataSource
+        .getRepository(CartItem)
+        .save({ cartId: cart.id, inventoryItemId });
+    }
     return cart;
   }
 
-  async function directCheckout(
+  /** Bỏ `count` tài khoản AVAILABLE đầu tiên (theo id) của Kho vào giỏ. */
+  async function fillCart(accountId: string, productId: string, count: number) {
+    const available = await dataSource.getRepository(InventoryItem).find({
+      where: { productId, status: InventoryItemStatus.AVAILABLE },
+      order: { id: 'ASC' },
+      take: count,
+    });
+    return fillCartWith(
+      accountId,
+      available.map((item) => item.id),
+    );
+  }
+
+  async function checkoutDirectCurrentCart(
     accountId: string,
-    variantId: string,
-    quantity: number,
     email = `buyer-${randomUUID()}@example.com`,
   ) {
-    await fillCart(accountId, variantId, quantity);
     const res = (await commerce.checkoutDirect(
       accountId,
       { email, paymentMethod: PaymentMethod.SEPAY_DIRECT },
@@ -201,6 +204,16 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
       };
     };
     return { ...res.data, email };
+  }
+
+  async function directCheckout(
+    accountId: string,
+    productId: string,
+    count: number,
+    email?: string,
+  ) {
+    await fillCart(accountId, productId, count);
+    return checkoutDirectCurrentCart(accountId, email);
   }
 
   const nextBankTx = (
@@ -245,9 +258,9 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
     return { items, units };
   }
 
-  async function unitsOfVariant(variantId: string) {
+  async function unitsOfProduct(productId: string) {
     return dataSource.getRepository(InventoryItem).find({
-      where: { productVariantId: variantId },
+      where: { productId },
       order: { id: 'ASC' },
     });
   }
@@ -386,13 +399,13 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
     await dataSource?.destroy();
   });
 
-  it('checkoutDirect by a logged-in user with quantity 2 reserves 2 units', async () => {
+  it('checkoutDirect of 2 carted accounts reserves exactly those 2 accounts', async () => {
     const buyer = await createAccount();
-    const { variant } = await seedVariant(3);
+    const { product } = await seedStock(3);
 
     const order = await directCheckout(
       buyer.id,
-      variant.id,
+      product.id,
       2,
       'who@buyer.test',
     );
@@ -408,18 +421,19 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
       totalAmount: '100000.0000',
     });
     const { items, units } = await unitsOf(order.orderId);
-    expect(items).toHaveLength(1);
-    expect(items[0].quantity).toBe(2);
+    expect(items).toHaveLength(2);
+    expect(items.every((item) => item.quantity === 1)).toBe(true);
+    expect(items.every((item) => item.variantName === null)).toBe(true);
     expect(units).toHaveLength(2);
     expect(
       units.every(
         (unit) =>
           unit.status === InventoryItemStatus.RESERVED &&
-          unit.orderItemId === items[0].id &&
+          items.some((item) => item.id === unit.orderItemId) &&
           unit.reservedUntil,
       ),
     ).toBe(true);
-    const all = await unitsOfVariant(variant.id);
+    const all = await unitsOfProduct(product.id);
     expect(
       all.filter((unit) => unit.status === InventoryItemStatus.AVAILABLE),
     ).toHaveLength(1);
@@ -428,8 +442,8 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
 
   it('pays via webhook (code only in content), delivers and exposes decrypted goods to the owner', async () => {
     const buyer = await createAccount();
-    const { variant, payloads } = await seedVariant(2);
-    const order = await directCheckout(buyer.id, variant.id, 2);
+    const { product, payloads } = await seedStock(2);
+    const order = await directCheckout(buyer.id, product.id, 2);
 
     const outcome = await payOrder(order);
     expect(outcome).toMatchObject({
@@ -515,8 +529,8 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
 
   it('does not sell or deliver twice for a duplicate webhook or a second transfer', async () => {
     const buyer = await createAccount();
-    const { variant } = await seedVariant(2);
-    const order = await directCheckout(buyer.id, variant.id, 2);
+    const { product } = await seedStock(2);
+    const order = await directCheckout(buyer.id, product.id, 2);
     const tx = transferFor(order);
 
     const first = await deposits.ingestBankTransaction({ ...tx }, 'WEBHOOK');
@@ -545,42 +559,61 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
     expect(await walletTxCountForOrder(order.orderId)).toBe(0);
   });
 
-  it('removes only the purchased lines from the cart after payment', async () => {
+  it('removes only the purchased accounts from the cart after payment', async () => {
     const buyer = await createAccount();
-    const { variant } = await seedVariant(5);
-    const { variant: other } = await seedVariant(1);
-    const order = await directCheckout(buyer.id, variant.id, 2);
+    const { product, accounts } = await seedStock(5);
+    const { accounts: otherAccounts } = await seedStock(1);
+    const order = await directCheckout(buyer.id, product.id, 2);
     const cart = await dataSource
       .getRepository(Cart)
       .findOneOrFail({ where: { accountId: buyer.id } });
     const cartItems = dataSource.getRepository(CartItem);
-    // Khách thêm sau khi tạo đơn: thêm 3 cái cùng biến thể và một biến thể khác.
-    await cartItems.update(
-      { cartId: cart.id, productVariantId: variant.id },
-      { quantity: 5 },
-    );
-    await cartItems.save({
-      cartId: cart.id,
-      productVariantId: other.id,
-      quantity: 1,
-    });
+    // Khách thêm sau khi tạo đơn: một tài khoản khác cùng Kho và một tài khoản Kho khác.
+    await fillCartWith(buyer.id, [accounts[2].id, otherAccounts[0].id]);
 
     const outcome = await payOrder(order);
     expect(outcome.status).toBe(PaymentWebhookEventStatus.PROCESSED);
 
     const rows = await cartItems.find({ where: { cartId: cart.id } });
-    const byVariant = new Map(
-      rows.map((row) => [row.productVariantId, row.quantity]),
+    expect(rows.map((row) => row.inventoryItemId).sort()).toEqual(
+      [accounts[2].id, otherAccounts[0].id].sort(),
     );
-    expect(byVariant.get(variant.id)).toBe(3);
-    expect(byVariant.get(other.id)).toBe(1);
-    expect(rows).toHaveLength(2);
   });
 
-  it('removes the cart line entirely when exactly the carted quantity was bought', async () => {
+  it('paying for B keeps A in the cart and A stays sellable', async () => {
     const buyer = await createAccount();
-    const { variant } = await seedVariant(2);
-    const order = await directCheckout(buyer.id, variant.id, 2);
+    const { accounts } = await seedStock(2);
+    const [a, bAccount] = accounts;
+    await fillCartWith(buyer.id, [a.id, bAccount.id]);
+    // Chỉ mua B: bỏ A khỏi giỏ lúc tạo đơn rồi thêm lại sau.
+    const cart = await dataSource
+      .getRepository(Cart)
+      .findOneOrFail({ where: { accountId: buyer.id } });
+    await dataSource
+      .getRepository(CartItem)
+      .delete({ cartId: cart.id, inventoryItemId: a.id });
+    const order = await checkoutDirectCurrentCart(buyer.id);
+    await fillCartWith(buyer.id, [a.id]);
+
+    await payOrder(order);
+
+    const repo = dataSource.getRepository(InventoryItem);
+    expect((await repo.findOneByOrFail({ id: bAccount.id })).status).toBe(
+      InventoryItemStatus.SOLD,
+    );
+    const aRow = await repo.findOneByOrFail({ id: a.id });
+    expect(aRow.status).toBe(InventoryItemStatus.AVAILABLE);
+    expect(aRow.orderItemId).toBeNull();
+    const rows = await dataSource
+      .getRepository(CartItem)
+      .find({ where: { cartId: cart.id } });
+    expect(rows.map((row) => row.inventoryItemId)).toEqual([a.id]);
+  });
+
+  it('empties the cart when every carted account was bought', async () => {
+    const buyer = await createAccount();
+    const { product } = await seedStock(2);
+    const order = await directCheckout(buyer.id, product.id, 2);
     await payOrder(order);
     const cart = await dataSource
       .getRepository(Cart)
@@ -594,8 +627,8 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
 
   it('leaves the cart untouched on timeout and on an amount mismatch', async () => {
     const buyer = await createAccount();
-    const { variant } = await seedVariant(2);
-    const order = await directCheckout(buyer.id, variant.id, 2);
+    const { product } = await seedStock(2);
+    const order = await directCheckout(buyer.id, product.id, 2);
     const cart = await dataSource
       .getRepository(Cart)
       .findOneOrFail({ where: { accountId: buyer.id } });
@@ -603,9 +636,9 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
       dataSource
         .getRepository(CartItem)
         .find({ where: { cartId: cart.id } })
-        .then((rows) => rows.map((r) => [r.productVariantId, r.quantity]));
+        .then((rows) => rows.map((r) => r.inventoryItemId).sort());
     const expected = await cartRows();
-    expect(expected).toEqual([[variant.id, 2]]);
+    expect(expected).toHaveLength(2);
 
     await deposits.ingestBankTransaction(
       transferFor(order, { amount: '99999.0000' }),
@@ -622,8 +655,8 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
 
   it('sends an amount mismatch to review and changes nothing', async () => {
     const buyer = await createAccount();
-    const { variant } = await seedVariant(2);
-    const order = await directCheckout(buyer.id, variant.id, 2);
+    const { product } = await seedStock(2);
+    const order = await directCheckout(buyer.id, product.id, 2);
 
     const outcome = await deposits.ingestBankTransaction(
       transferFor(order, { amount: '99999.0000' }),
@@ -650,8 +683,8 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
 
   it('sends the payment to review when a line lost its reserved units', async () => {
     const buyer = await createAccount();
-    const { variant } = await seedVariant(2);
-    const order = await directCheckout(buyer.id, variant.id, 2);
+    const { product } = await seedStock(2);
+    const order = await directCheckout(buyer.id, product.id, 2);
     const { units } = await unitsOf(order.orderId);
     await dataSource
       .getRepository(InventoryItem)
@@ -676,8 +709,8 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
 
   it('timeout cancels the order and frees both units; a late payment goes to review', async () => {
     const buyer = await createAccount();
-    const { variant } = await seedVariant(2);
-    const order = await directCheckout(buyer.id, variant.id, 2);
+    const { product } = await seedStock(2);
+    const order = await directCheckout(buyer.id, product.id, 2);
     await expireNow(order.orderId);
 
     await timeoutWorker.handleExpiredOrders();
@@ -686,7 +719,7 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
       status: OrderStatus.CANCELLED,
       paymentStatus: PaymentStatus.FAILED,
     });
-    const freed = await unitsOfVariant(variant.id);
+    const freed = await unitsOfProduct(product.id);
     expect(freed).toHaveLength(2);
     expect(
       freed.every(
@@ -710,7 +743,7 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
     expect(event.reason).toBe('DIRECT_PAYMENT_LATE');
     expect((await orderRow(order.orderId)).status).toBe(OrderStatus.CANCELLED);
     expect(
-      (await unitsOfVariant(variant.id)).every(
+      (await unitsOfProduct(product.id)).every(
         (unit) => unit.status === InventoryItemStatus.AVAILABLE,
       ),
     ).toBe(true);
@@ -718,8 +751,8 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
 
   it('a stale timeout never overwrites an order that was paid in the meantime', async () => {
     const buyer = await createAccount();
-    const { variant } = await seedVariant(2);
-    const order = await directCheckout(buyer.id, variant.id, 2);
+    const { product } = await seedStock(2);
+    const order = await directCheckout(buyer.id, product.id, 2);
     await payOrder(order);
     await expireNow(order.orderId);
 
@@ -745,15 +778,15 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
     const attempts = 6;
     const raced: {
       order: Awaited<ReturnType<typeof directCheckout>>;
-      variantId: string;
+      productId: string;
       outcome?: { eventId: string; status: PaymentWebhookEventStatus };
     }[] = [];
     for (let i = 0; i < attempts; i += 1) {
-      const { variant } = await seedVariant(2);
+      const { product } = await seedStock(2);
       // Mỗi lần dùng tài khoản riêng: checkoutDirect không xóa giỏ hàng.
       const buyer = await createAccount();
-      const order = await directCheckout(buyer.id, variant.id, 2);
-      raced.push({ order, variantId: variant.id });
+      const order = await directCheckout(buyer.id, product.id, 2);
+      raced.push({ order, productId: product.id });
     }
 
     await Promise.all(
@@ -777,7 +810,7 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
 
     for (const entry of raced) {
       const order = await orderRow(entry.order.orderId);
-      const units = await unitsOfVariant(entry.variantId);
+      const units = await unitsOfProduct(entry.productId);
       expect(units).toHaveLength(2);
       if (order.paymentStatus === PaymentStatus.PAID) {
         expect(order.status).toBe(OrderStatus.PROCESSING);
@@ -806,8 +839,8 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
 
   it('does not deliver an order that was refunded before the worker ran, and refunds manually without a wallet', async () => {
     const buyer = await createAccount();
-    const { variant } = await seedVariant(2);
-    const order = await directCheckout(buyer.id, variant.id, 2);
+    const { product } = await seedStock(2);
+    const order = await directCheckout(buyer.id, product.id, 2);
     await payOrder(order);
 
     await expect(
@@ -848,7 +881,7 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
 
   it('wallet checkout still sells units, debits the wallet and delivers immediately', async () => {
     const buyer = await createAccount();
-    const { variant, payloads } = await seedVariant(2);
+    const { product, payloads } = await seedStock(2);
     await dataSource.transaction((manager) =>
       finance.credit(manager, {
         accountId: buyer.id,
@@ -858,7 +891,7 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
         idempotencyKey: `it-fund:${randomUUID()}`,
       }),
     );
-    await fillCart(buyer.id, variant.id, 2);
+    await fillCart(buyer.id, product.id, 2);
 
     const res = (await commerce.checkout(buyer.id, {}, randomUUID())) as {
       order: { id: string };
@@ -881,14 +914,61 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
     expect(await walletTxCountForOrder(res.order.id)).toBe(1);
 
     const view = await commerce.getOrder(buyer.id, res.order.id);
-    const delivered = view.order.items[0].deliveryPayload as {
-      username: string;
-    }[];
+    const delivered = view.order.items.flatMap(
+      (item) => item.deliveryPayload as { username: string }[],
+    );
     expect(delivered.map((d) => d.username).sort()).toEqual(
       payloads.map((p) => p.username).sort(),
     );
     const report = await finance.reconcile();
     expect(report.ok).toBe(true);
+  });
+
+  it('wallet checkout fails as a whole when one carted account was already sold', async () => {
+    const buyer = await createAccount();
+    const { accounts } = await seedStock(2);
+    await dataSource.transaction((manager) =>
+      finance.credit(manager, {
+        accountId: buyer.id,
+        amount: '500000',
+        currency: 'VND',
+        purpose: 'MANUAL_DEPOSIT',
+        idempotencyKey: `it-fund:${randomUUID()}`,
+      }),
+    );
+    await fillCartWith(
+      buyer.id,
+      accounts.map((item) => item.id),
+    );
+    await dataSource
+      .getRepository(InventoryItem)
+      .update(
+        { id: accounts[0].id },
+        { status: InventoryItemStatus.SOLD, soldAt: new Date() },
+      );
+
+    await expect(
+      commerce.checkout(buyer.id, {}, randomUUID()),
+    ).rejects.toMatchObject({
+      response: { errorCode: 'INVENTORY_NOT_AVAILABLE' },
+    });
+
+    const wallet = await dataSource
+      .getRepository(Wallet)
+      .findOneOrFail({ where: { accountId: buyer.id } });
+    expect(wallet.balance).toBe('500000.0000');
+    expect(
+      (
+        await dataSource
+          .getRepository(InventoryItem)
+          .findOneByOrFail({ id: accounts[1].id })
+      ).status,
+    ).toBe(InventoryItemStatus.AVAILABLE);
+    expect(
+      await dataSource.getRepository(Order).count({
+        where: { accountId: buyer.id },
+      }),
+    ).toBe(0);
   });
 
   it('migration AddOrderPaidAtAndEmail reverts and re-applies cleanly', async () => {

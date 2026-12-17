@@ -12,7 +12,7 @@
 
 ## Mô tả
 
-Liệt kê inventory item, không trả payload mã hóa.
+Liệt kê inventory item (chỉ thuộc **Sản phẩm TikTok**, lọc bỏ `buff-*`, `BIZ-UI-03`), trả kèm `costPrice` (chỉ admin), không bao giờ trả `encryptedPayload` hay `payload`.
 
 Kho là kho chung của shop; `ADMIN` là chủ shop được quản lý kho, không cần role/hồ sơ seller. Đối chiếu `AdminInventoryController` và `InventoryService.findAll()` ngày 23/10/2026; xem [nghiệp vụ](../../../004-single-owner-shop/contracts/business/single-owner-shop.md).
 
@@ -26,7 +26,7 @@ Kho là kho chung của shop; `ADMIN` là chủ shop được quản lý kho, kh
 
 - `page`: theo kiểu dữ liệu phù hợp; `page >= 1`, `pageSize` trong giới hạn hệ thống.
 - `pageSize`: theo kiểu dữ liệu phù hợp; `page >= 1`, `pageSize` trong giới hạn hệ thống.
-- `productVariantId?`: UUID tùy chọn, tên field theo `QueryInventoryItemsDto` trong source.
+- `productId?`: UUID Kho tùy chọn (thay `productVariantId`, spec 008).
 - `status?`: theo kiểu dữ liệu phù hợp; optional nếu có dấu `?`.
 
 ### Body
@@ -89,6 +89,7 @@ Kho là kho chung của shop; `ADMIN` là chủ shop được quản lý kho, kh
 
 ## Ràng buộc nghiệp vụ
 
+- Mỗi phần tử trả `productId`, `price`, `product { id, name, slug }`, không còn `productVariantId`.
 - `InventoryItem.encryptedPayload` không bao giờ xuất hiện trong list response; detail admin cũng chỉ trả metadata giao hàng đã được redaction.
 - Status transition phải hợp lệ: `AVAILABLE -> RESERVED -> SOLD`, `AVAILABLE/RESERVED -> VOID`; không chuyển `SOLD` về `AVAILABLE`.
 - Mỗi thay đổi inventory của admin phải ghi audit.

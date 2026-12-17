@@ -18,7 +18,7 @@ Bắt đầu từ [bối cảnh nghiệp vụ và yêu cầu khách hàng](busin
 
 | Thuật ngữ chính thức | Tên gọi cũ / bí danh | Mã nguồn / API tương ứng | Ghi chú |
 | --- | --- | --- | --- |
-| **Bán tài khoản TikTok** | Bán tài nguyên | `CatalogModule`, `InventoryModule` (`Product`, `ProductVariant`, `InventoryItem`) | Dịch vụ bán tài khoản TikTok theo từng ô cụ thể |
+| **Bán tài khoản TikTok** | Bán tài nguyên | `CatalogModule`, `InventoryModule` (`Product` = Kho, `InventoryItem` = một tài khoản có giá riêng) | Dịch vụ bán tài khoản TikTok theo từng ô cụ thể. Đã bỏ `ProductVariant` (spec 008) |
 | **Buff tương tác** | Chung Sức (`chung-suc`) | `BuffTuongTacModule` (`BuffCampaign`, `BuffParticipant`), route `/api/v1/campaigns` | Refactor từ module `chung-suc`; giữ nguyên route `/v1/campaigns` và bảng DB `chung_suc_*` để tương thích ngược |
 | **Shop một chủ** | `single-owner-shop` | `ADMIN` (chủ shop), `USER` (khách) | Tên tiếng Việt và tiếng Anh của cùng một mô hình |
 | **Campaign** | Chung Sức campaign | `/api/v1/campaigns/*` | Prefix URL kế thừa cho dịch vụ Buff tương tác |

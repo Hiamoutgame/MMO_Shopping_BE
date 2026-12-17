@@ -1,11 +1,15 @@
 import { test, expect } from '@playwright/test';
+import { clearOtpVerifyCounters } from '../../helpers/redis';
 
-const BASE_URL = 'http://localhost:3000';
 const TEST_EMAIL = `test+${Date.now()}@example.com`;
 
 test.describe('Email Verification Flow', () => {
+  test.beforeEach(async () => {
+    await clearOtpVerifyCounters();
+  });
+
   test('should send OTP successfully', async ({ request }) => {
-    const response = await request.post(`${BASE_URL}/api/v1/send-email-otp`, {
+    const response = await request.post(`v1/send-email-otp`, {
       data: {
         email: TEST_EMAIL,
       },
@@ -18,7 +22,7 @@ test.describe('Email Verification Flow', () => {
   });
 
   test('should reject invalid email format', async ({ request }) => {
-    const response = await request.post(`${BASE_URL}/api/v1/send-email-otp`, {
+    const response = await request.post(`v1/send-email-otp`, {
       data: {
         email: 'invalid-email',
       },
@@ -28,14 +32,14 @@ test.describe('Email Verification Flow', () => {
   });
 
   test('should verify OTP successfully', async ({ request }) => {
-    await request.post(`${BASE_URL}/api/v1/send-email-otp`, {
+    await request.post(`v1/send-email-otp`, {
       data: {
         email: TEST_EMAIL,
       },
     });
 
     const verifyResponse = await request.post(
-      `${BASE_URL}/api/v1/verify-email-otp`,
+      `v1/verify-email-otp`,
       {
         data: {
           email: TEST_EMAIL,
@@ -58,7 +62,7 @@ test.describe('Email Verification Flow', () => {
 
   test('should reject invalid OTP code format', async ({ request }) => {
     const response = await request.post(
-      `${BASE_URL}/api/v1/verify-email-otp`,
+      `v1/verify-email-otp`,
       {
         data: {
           email: TEST_EMAIL,
@@ -75,7 +79,7 @@ test.describe('Email Verification Flow', () => {
 
     for (let i = 0; i < 4; i++) {
       const response = await request.post(
-        `${BASE_URL}/api/v1/send-email-otp`,
+        `v1/send-email-otp`,
         {
           data: {
             email,
@@ -98,7 +102,7 @@ test.describe('Email Verification Flow', () => {
   test('should enforce max verification attempts', async ({ request }) => {
     const email = `maxattempts+${Date.now()}@example.com`;
 
-    await request.post(`${BASE_URL}/api/v1/send-email-otp`, {
+    await request.post(`v1/send-email-otp`, {
       data: {
         email,
       },
@@ -106,7 +110,7 @@ test.describe('Email Verification Flow', () => {
 
     for (let i = 0; i < 6; i++) {
       const response = await request.post(
-        `${BASE_URL}/api/v1/verify-email-otp`,
+        `v1/verify-email-otp`,
         {
           data: {
             email,
@@ -132,14 +136,14 @@ test.describe('Email Verification Flow', () => {
   test('should expire OTP after 10 minutes', async ({ request }) => {
     const email = `expired+${Date.now()}@example.com`;
 
-    await request.post(`${BASE_URL}/api/v1/send-email-otp`, {
+    await request.post(`v1/send-email-otp`, {
       data: {
         email,
       },
     });
 
     const response = await request.post(
-      `${BASE_URL}/api/v1/verify-email-otp`,
+      `v1/verify-email-otp`,
       {
         data: {
           email,

@@ -5,7 +5,11 @@ import {
   Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Like, Not, Repository } from 'typeorm';
+import {
+  assertTikTokProductSlug,
+  BUFF_PRODUCT_SLUG_PREFIX,
+} from '../../inventory/utils/tiktok-product';
 import { PurchaseBatch } from '../entities/purchase-batch.entity';
 import { CostTier } from '../entities/cost-tier.entity';
 import { Product } from '../../catalog/entities/product.entity';
@@ -13,7 +17,6 @@ import Decimal from 'decimal.js';
 
 export interface CreatePurchaseBatchDto {
   productId: string;
-  seasonId?: string;
   batchNumber: string;
   quantity: number;
   costPerUnit: string;
@@ -58,6 +61,19 @@ export class PurchaseService {
     private productRepo: Repository<Product>,
   ) {}
 
+  /** Lọc bỏ sản phẩm buff-* khỏi mọi danh sách (BIZ-UI-03). */
+  private readonly tikTokOnly = {
+    product: { slug: Not(Like(`${BUFF_PRODUCT_SLUG_PREFIX}%`)) },
+  };
+
+  /** Chặn thao tác trên sản phẩm buff-*; sản phẩm không tồn tại để luồng cũ xử lý. */
+  private async assertTikTokProduct(productId: string): Promise<void> {
+    const product = await this.productRepo.findOne({
+      where: { id: productId },
+    });
+    assertTikTokProductSlug(product?.slug);
+  }
+
   async createBatch(dto: CreatePurchaseBatchDto): Promise<PurchaseBatch> {
     const product = await this.productRepo.findOne({
       where: { id: dto.productId },
@@ -68,6 +84,7 @@ export class PurchaseService {
         `Product with ID "${dto.productId}" not found`,
       );
     }
+    assertTikTokProductSlug(product.slug);
 
     const costPerUnit = new Decimal(dto.costPerUnit);
     if (costPerUnit.lessThanOrEqualTo(0)) {
@@ -90,23 +107,16 @@ export class PurchaseService {
 
   async findAllBatches(): Promise<PurchaseBatch[]> {
     return this.batchRepo.find({
-      relations: { product: true, season: true },
+      where: this.tikTokOnly,
+      relations: { product: true },
       order: { purchaseDate: 'DESC' },
     });
   }
 
   async findBatchesByProduct(productId: string): Promise<PurchaseBatch[]> {
     return this.batchRepo.find({
-      where: { productId },
-      relations: { product: true, season: true },
-      order: { purchaseDate: 'DESC' },
-    });
-  }
-
-  async findBatchesBySeason(seasonId: string): Promise<PurchaseBatch[]> {
-    return this.batchRepo.find({
-      where: { seasonId },
-      relations: { product: true, season: true },
+      where: { productId, ...this.tikTokOnly },
+      relations: { product: true },
       order: { purchaseDate: 'DESC' },
     });
   }
@@ -114,7 +124,7 @@ export class PurchaseService {
   async findBatchById(id: string): Promise<PurchaseBatch> {
     const batch = await this.batchRepo.findOne({
       where: { id },
-      relations: { product: true, season: true },
+      relations: { product: true },
     });
 
     if (!batch) {
@@ -173,6 +183,7 @@ export class PurchaseService {
         `Product with ID "${dto.productId}" not found`,
       );
     }
+    assertTikTokProductSlug(product.slug);
 
     const costPerUnit = new Decimal(dto.costPerUnit);
     if (costPerUnit.lessThanOrEqualTo(0)) {
@@ -199,6 +210,7 @@ export class PurchaseService {
 
   async findAllCostTiers(): Promise<CostTier[]> {
     return this.costTierRepo.find({
+      where: this.tikTokOnly,
       relations: { product: true },
       order: { quantityFrom: 'ASC' },
     });
@@ -206,7 +218,7 @@ export class PurchaseService {
 
   async findCostTiersByProduct(productId: string): Promise<CostTier[]> {
     return this.costTierRepo.find({
-      where: { productId, isActive: true },
+      where: { productId, isActive: true, ...this.tikTokOnly },
       order: { quantityFrom: 'ASC' },
     });
   }
@@ -266,6 +278,7 @@ export class PurchaseService {
     productId: string,
     quantity: number,
   ): Promise<Decimal> {
+    await this.assertTikTokProduct(productId);
     const tier = await this.costTierRepo
       .createQueryBuilder('tier')
       .where('tier.productId = :productId', { productId })
@@ -308,6 +321,7 @@ export class PurchaseService {
   }
 
   async calculateAverageCost(productId: string): Promise<string> {
+    await this.assertTikTokProduct(productId);
     const batches = await this.batchRepo.find({
       where: { productId },
       order: { purchaseDate: 'DESC' },

@@ -1,6 +1,7 @@
 import type { BuffCampaign } from '../entities/buff-campaign.entity';
+import { pricePerThousandOf } from './admin-campaign.view';
 
-// Không đưa vào đây: mã dịch vụ nhà cung cấp, giá tối thiểu.
+// Không đưa vào đây: mã dịch vụ và giá nhập của nhà cung cấp, giá tối thiểu.
 export function toPublicCampaign(campaign: BuffCampaign) {
   return {
     id: campaign.id,
@@ -19,9 +20,9 @@ export function toPublicCampaign(campaign: BuffCampaign) {
       campaign.maxQuantityPerOrder,
       campaign.externalMaxQuantity ?? campaign.maxQuantityPerOrder,
     ),
-    seasonId: campaign.seasonId ?? null,
     productId: campaign.productId,
     productName: campaign.product?.name ?? null,
+    pricePerThousand: pricePerThousandOf(campaign.product),
     startTime: campaign.startTime,
     endTime: campaign.endTime,
     status: campaign.status,

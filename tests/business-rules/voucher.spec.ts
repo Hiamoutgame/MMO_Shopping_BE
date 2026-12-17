@@ -4,10 +4,10 @@ import { dbQuery } from '../helpers/db';
 import {
   DAY,
   HOUR,
-  addToCart,
+  addAllToCart,
   cartItems,
   checkout,
-  createSellableVariant,
+  createSellableProduct,
   createVoucher,
   inventoryStatuses,
   isoFromNow,
@@ -18,8 +18,8 @@ import { fundWallet } from '../helpers/wallet';
 
 /** Cart with 2 x 100000 = 200000 subtotal. */
 async function cartOf200k(admin: ApiClient, user: ApiClient, stock = 2) {
-  const item = await createSellableVariant(admin, { price: '100000', stock });
-  await addToCart(user, item.variantId, 2);
+  const item = await createSellableProduct(admin, { price: '100000', stock });
+  await addAllToCart(user, item.inventoryItemIds.slice(0, 2));
   return item;
 }
 
@@ -72,7 +72,7 @@ test.describe('E. Voucher rules', () => {
       expect.soft([400, 404], voucher.code).toContain(result.status);
       expect(await usedCount(voucher.id)).toBe(0);
     }
-    expect(await cartItems(userA.api)).toHaveLength(1);
+    expect(await cartItems(userA.api)).toHaveLength(2);
   });
 
   test('minimum order amount', async ({ admin, userA }) => {
@@ -96,7 +96,11 @@ test.describe('E. Voucher rules', () => {
   }) => {
     await cartOf200k(admin.api, userA.api);
 
-    const cases: { overrides: Record<string, unknown>; discount: string; total: string }[] = [
+    const cases: {
+      overrides: Record<string, unknown>;
+      discount: string;
+      total: string;
+    }[] = [
       {
         overrides: { discountType: 'PERCENTAGE', discountValue: '10' },
         discount: '20000.0000',
@@ -240,7 +244,7 @@ test.describe('E. Voucher rules', () => {
         discount_amount: '30000.0000',
       },
     ]);
-    expect(await inventoryStatuses(admin.api, item.variantId)).toEqual({
+    expect(await inventoryStatuses(admin.api, item.productId)).toEqual({
       SOLD: 2,
     });
   });
@@ -292,7 +296,7 @@ test.describe('E. Voucher rules', () => {
     expect(await usedCount(voucher.id)).toBe(1);
     expect(await redemptions(voucher.id)).toBe(1);
     expect(await walletBalance(userB.api)).toBe('200000.0000');
-    expect(await cartItems(userB.api)).toHaveLength(1);
+    expect(await cartItems(userB.api)).toHaveLength(2);
   });
 
   test('per-account usage limit', async ({ admin, anon, userA, userB }) => {
@@ -351,9 +355,9 @@ test.describe('E. Voucher rules', () => {
     const loserIndex = results.findIndex((r) => r.status === 409);
     const loser = sessions[loserIndex];
     expect(await walletBalance(loser.api)).toBe('200000.0000');
-    expect(await cartItems(loser.api)).toHaveLength(1);
+    expect(await cartItems(loser.api)).toHaveLength(2);
     expect(
-      await inventoryStatuses(admin.api, items[loserIndex].variantId),
+      await inventoryStatuses(admin.api, items[loserIndex].productId),
     ).toEqual({ AVAILABLE: 2 });
   });
 
@@ -390,7 +394,7 @@ test.describe('E. Voucher rules', () => {
     expect(result.status).toBe(400);
     expect(await usedCount(voucher.id)).toBe(0);
     expect(await redemptions(voucher.id)).toBe(0);
-    expect(await inventoryStatuses(admin.api, item.variantId)).toEqual({
+    expect(await inventoryStatuses(admin.api, item.productId)).toEqual({
       AVAILABLE: 2,
     });
   });
@@ -416,9 +420,14 @@ test.describe('E. Voucher rules', () => {
       orderId: order.id,
       discountAmount: '1',
     };
-    expect.soft((await anon.post('v1/coupons/usage', body)).status, 'anonymous').toBe(401);
     expect
-      .soft((await userB.api.post('v1/coupons/usage', body)).status, 'other user')
+      .soft((await anon.post('v1/coupons/usage', body)).status, 'anonymous')
+      .toBe(401);
+    expect
+      .soft(
+        (await userB.api.post('v1/coupons/usage', body)).status,
+        'other user',
+      )
       .toBe(403);
 
     // The voucher must be untouched and still usable by a real customer.
@@ -432,7 +441,7 @@ test.describe('E. Voucher rules', () => {
     anon,
   }) => {
     const voucher = await createVoucher(admin.api);
-    const item = await createSellableVariant(admin.api, { stock: 0 });
+    const item = await createSellableProduct(admin.api, { stock: 0 });
     const linked = await admin.api.patch(`v1/coupons/${voucher.id}/products`, {
       productIds: [item.productId],
     });

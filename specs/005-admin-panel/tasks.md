@@ -351,3 +351,18 @@ code (Hiến pháp mục 3, 4). Task `[ ]` là **chưa làm**; không đánh `[x
 - T141 chờ T140; T177 chờ T140
 - Task có `[BLOCKED #n]` không bắt đầu phần bị chặn cho tới khi chủ dự án chốt; phần còn lại của story vẫn làm được
 - Trong mỗi story: test viết trước và fail → migration → entity → service → controller → hợp đồng → up/down/up
+
+---
+
+## Phase 20: Chặng 1 — Dọn dẹp & Sửa lỗi nền (QĐ 1, 2, 5)
+
+- [X] T196 [US1, US5] Sửa cấu hình Jest (`package.json` / `tsconfig.spec.json`) để hết lỗi `ReferenceError: exports is not defined` ở `@nestjs/bull` và dọn lỗi `npm run lint` toàn bộ BE (`src/`, `test/`). _(Done: bỏ `--experimental-vm-modules` trong `package.json`, dọn 93 lỗi ESLint/Prettier -> `npm run lint` 0 errors, `npm test` 48 passed / 3 skipped / 0 failed)_
+- [X] T197 [US1] Gỡ hoàn toàn module `seasons`, `packages`, `ProductTestCampaign` (`analytics`), `coupon-season`/`coupon-package` (`coupons`), và mọi `seasonId`/`packageId`/`applicableSeasonIds`/`applicablePackageIds` trong `pricing`, `purchase`, `analytics`, `buff-tuong-tac`, `common/dto/buff-tuong-tac.dto.ts`, `seeds`, `swagger-tags.ts`, `app.module.ts` (`BIZ-UI-06`). _(Done: xóa `seasons/`, `packages/`, `product-test-campaign.entity.ts`, `test-campaign-status.enum.ts`, `coupon-season.entity.ts`, `coupon-package.entity.ts`, dọn tham chiếu toàn BE, `npm run build` & `npm test` pass)_
+- [X] T198 [US1] Viết migration mới `src/database/migrations/1796800000000-RemoveSeasonsPackagesAndTestCampaigns.ts` drop bảng/cột/FK/index/enum của `seasons`, `packages`, `package_products`, `product_test_campaigns`, `coupon_seasons`, `coupon_packages` và upsert 2 danh mục cố định (`san-pham-tiktok`, `san-pham-buff-tuong-tac`); kiểm thử `up/down/up` trên DB test (`NODE_ENV=test`) (Hiến pháp IV). _(Done: tạo `1796800000000-RemoveSeasonsPackagesAndTestCampaigns.ts`, kiểm chứng `migration:run` -> `migration:revert` -> `migration:run` trên `NODE_ENV=test`, `npm run build` & `npm run lint` 0 errors)_
+- [X] T199 [P] [US1] FE QĐ 1: Gỡ `AdminSeasonsPage`, `AdminPackagesPage`, `AdminTestCampaignsPage`, route, menu, API/model/labels liên quan và `seasonId`/`packageId` ở Profit/Purchase/VoucherScopeModal (giữ nguyên `AdminBuffPackageModal`, `AdminBuffPricingCard`, `AdminChungSucPage`) (`BIZ-UI-06`). (Verified: `pnpm lint` + `pnpm build` PASS)
+- [X] T200 [P] [US1] FE QĐ 2: Sửa `AdminCatalogPage.tsx` chỉ quản lý Sản phẩm TikTok (ẩn `buff-*`), bỏ tab/CRUD danh mục (`BIZ-UI-01`, `BIZ-UI-02`). (Verified: `pnpm lint` + `pnpm build` PASS)
+- [X] T201 [P] [US1] FE QĐ 5a: Gỡ chữ "SePay" hiển thị khỏi mọi trang/component phía khách (giữ nguyên `/admin/*` và biến/API nội bộ) (`BIZ-UI-05`). (Verified: grep 0 hits non-admin UI + `pnpm build` PASS)
+- [X] T202 [P] [US1] FE QĐ 5b: Tạo component dùng lại `ShortId` (`5 ký tự đầu + .... + 4 ký tự cuối` + nút Copy) và áp dụng cho mọi trang admin có ID dài (`BIZ-UI-04`). (Verified: `src/components/ShortId/ShortId.tsx` + `pnpm build` PASS)
+- [X] T203 [P] [US1] FE QĐ 5c: Rà soát mọi `src/pages/admin/*.tsx` đảm bảo thứ tự render `loading -> error -> empty -> data` (không render đồng thời `AdminError` và `AdminEmpty`, sửa dứt điểm `AdminOrdersPage.tsx`) (`BIZ-UI-07`). (Verified: `pnpm lint` + `pnpm build` PASS)
+- [X] T204 [P] [US1] FE QĐ 5d: Cập nhật `AdminVouchersPage.tsx` tự sinh mã voucher mặc định + nút sinh lại mã và thêm placeholder cho ô Tên (`BIZ-UI-04`). (Verified: `pnpm lint` + `pnpm build` PASS)
+- [X] T205 [US1] FE nối lại `AdminOrdersPage.tsx` dùng `paymentMethod`/`paidAt`/`email` thật từ BE, đồng bộ `adminExtendedApi.ts` với các endpoint đã bọc `createApiResponse`, và cập nhật `MMO_Shopping_FE/docs/admin-api-mapping.md`. (Verified: `pnpm lint` + `pnpm build` PASS)

@@ -12,7 +12,7 @@
 
 Cập nhật hàng trong kho chung của shop bằng quyền `ADMIN`, theo chuyển trạng thái hợp lệ; không cần hồ sơ seller.
 
-> **Đối chiếu source 23/10/2026:** `UpdateInventoryItemDto` còn cho sửa `productVariantId`, `payload` ngoài status/metadata. Source chưa thể hiện chặn sửa nội dung hàng đã bán trong `InventoryService.update()`. Không suy ra API này đã bảo vệ đầy đủ lịch sử hàng giao; khi triển khai [rule](../../rule/business.md), cần kiểm tra và giới hạn sửa hàng đã giao, có test đồng thời theo workflow kho.
+> **Đối chiếu source 23/10/2026:** `UpdateInventoryItemDto` còn cho sửa `productId`, `price`, `payload` ngoài status/metadata. Source chưa thể hiện chặn sửa nội dung hàng đã bán trong `InventoryService.update()`. Không suy ra API này đã bảo vệ đầy đủ lịch sử hàng giao; khi triển khai [rule](../../rule/business.md), cần kiểm tra và giới hạn sửa hàng đã giao, có test đồng thời theo workflow kho.
 
 ## Request
 
@@ -26,7 +26,9 @@ Cập nhật hàng trong kho chung của shop bằng quyền `ADMIN`, theo chuy�
 
 ### Body
 
-- `productVariantId?`: UUID tùy chọn theo DTO hiện tại.
+- `productId?`: UUID Kho tùy chọn (thay `productVariantId`).
+- `price?`: decimal string `>= 0` tùy chọn.
+- Đổi `productId`/`price` chỉ khi tài khoản `AVAILABLE` hoặc `VOID`; `RESERVED`/`SOLD` → `409 CONFLICT` (spec 008).
 - `payload?`: object tùy chọn, backend mã hóa; không gửi `encryptedPayload`.
 - `publicMetadata?`: object tùy chọn gồm `followerCount` (số nguyên từ 0), `videoCount` (số nguyên từ 0), `niche` (chuỗi 1 đến 100 ký tự). DB có check constraint cho ba khóa này. Khóa không gửi giữ giá trị cũ.
 - `status?`: trạng thái inventory hợp lệ theo enum.

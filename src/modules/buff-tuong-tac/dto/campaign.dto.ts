@@ -8,7 +8,6 @@ import {
   IsOptional,
   IsString,
   IsUUID,
-  Matches,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -23,25 +22,11 @@ const RawValue = () =>
   );
 
 export class CreateCampaignDto {
-  // Bỏ trống thì gói tự tạo sản phẩm ẩn để giữ giá riêng (cần pricePerThousand).
+  // Bỏ trống thì gói tự tạo sản phẩm ẩn, giá tính từ giá nhập và hoa hồng.
   @ApiPropertyOptional()
   @IsOptional()
   @IsUUID()
   productId?: string;
-
-  @ApiPropertyOptional({
-    description: 'Giá bán cho 1.000 lượt, VND, số nguyên dạng chuỗi',
-    example: '15000',
-  })
-  @IsOptional()
-  @IsString()
-  @Matches(/^[1-9]\d{0,11}$/)
-  pricePerThousand?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsUUID()
-  seasonId?: string;
 
   @ApiProperty()
   @IsString()
@@ -110,15 +95,6 @@ export class CreateCampaignDto {
 
 // Không có status/productId/slug: status chỉ đổi qua các endpoint lifecycle.
 export class UpdateCampaignDto {
-  @ApiPropertyOptional({
-    description: 'Giá bán cho 1.000 lượt, VND, số nguyên dạng chuỗi',
-    example: '15000',
-  })
-  @IsOptional()
-  @IsString()
-  @Matches(/^[1-9]\d{0,11}$/)
-  pricePerThousand?: string;
-
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()

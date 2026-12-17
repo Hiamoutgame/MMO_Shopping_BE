@@ -83,9 +83,10 @@ Cập nhật trạng thái order theo transition hợp lệ.
 
 ## Ràng buộc nghiệp vụ
 
-- Checkout lock wallet và inventory, snapshot giá/bảo hành, áp voucher qua `VoucherRedemption`, ghi ledger và chống bán trùng trong cùng transaction.
-- Voucher phải active, trong thời gian hiệu lực, đạt minimum amount, còn global limit và per-account limit.
-- Checkout/refund/status update của admin phải có audit; checkout/refund/retry cần `Idempotency-Key`.
+- Chuyển trạng thái đơn chỉ chấp nhận các transition hợp lệ (không tự ý đổi trạng thái đơn đã `REFUNDED` hoặc `CANCELLED` về `PENDING`/`PROCESSING`; không dùng endpoint này để đặt `REFUNDED`/`PARTIALLY_REFUNDED` mà phải qua endpoint `/refund`).
+- Khi chuyển `PENDING -> CANCELLED` trên đơn đang giữ kho, nhả `InventoryItem` từ `RESERVED` về `AVAILABLE` trong cùng DB transaction với row lock (`pessimistic_write`).
+- Trả về đầy đủ thông tin đơn (`items`, `paymentMethod`, `paidAt`, `email`, `deliveredAt`, `expiresAt`, `paymentCode`).
+- Checkout/refund/status update của admin phải có `AdminAuditLog` (ghi rõ `before` và `after`); checkout/refund/retry cần `Idempotency-Key`.
 - Response phải dùng envelope chuẩn và chỉ trả dữ liệu thuộc quyền truy cập của caller.
 
 ## Idempotency

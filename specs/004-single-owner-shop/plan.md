@@ -26,7 +26,8 @@ ví qua SePay là phần đã hoàn thiện đi kèm.
 | Kiểm kê DB, migration chuyển seller → USER, thu hồi session | Còn mở |
 | Archive/drop bảng seller | Còn mở (bước riêng, không bắt buộc) |
 | Bảo vệ admin hoạt động cuối cùng; rà guard analytics | Còn mở |
-| Rà `PriceTier.roleCode`, `PriceRule.applicableRoles`, package, voucher có `SELLER` | Còn mở |
+| Rà voucher có `applicableRoles` chỉ chứa `SELLER` | Còn mở |
+| Bỏ tier giá (`PriceTier`, `PriceRule`) khỏi Price Engine, Buff tự tính giá. Shop không dùng tier, [quyết định 16/12/2026](history/changes/price-tier-removed-2026-12-16.md) | Còn mở (K5) |
 | Dọn FE (`sellersAPI`, kiểu seller), kiểm thử tích hợp DB và e2e | Còn mở |
 
 ## Technical Context

@@ -10,7 +10,7 @@
 
 ## Mô tả
 
-Xem product, category và variant.
+Xem product (Kho), category, `warrantyDurationDays`, `availableCount` và `inventoryCount`. Không còn `variants` (spec 008).
 
 ## Request
 
@@ -49,7 +49,10 @@ Xem product, category và variant.
   "success": true,
   "data": {
     "product": {
-      "id": "8f8f7a6e-62c7-4c2f-95bc-33d8312e7a7a"
+      "id": "8f8f7a6e-62c7-4c2f-95bc-33d8312e7a7a",
+      "warrantyDurationDays": 30,
+      "availableCount": 12,
+      "inventoryCount": 20
     }
   },
   "message": "OK",
@@ -80,9 +83,9 @@ Xem product, category và variant.
 
 ## Ràng buộc nghiệp vụ
 
-- Public list chỉ trả `Product`/`ProductVariant` `ACTIVE`, chưa soft delete và còn khả năng bán.
+- Public list chỉ trả `Product` (Kho) `ACTIVE`, chưa soft delete và còn tài khoản đang bán (spec 008: không còn biến thể).
 - V1 không có domain đánh giá, nên không nhận filter theo điểm đánh giá.
-- Admin thay đổi product/category/variant phải ghi `AdminAuditLog`.
+- Admin thay đổi product/category phải ghi `AdminAuditLog`.
 - Response phải dùng envelope chuẩn và chỉ trả dữ liệu thuộc quyền truy cập của caller.
 
 ## Idempotency

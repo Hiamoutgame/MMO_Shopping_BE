@@ -7,11 +7,10 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { InventoryItem } from '../../inventory/entities/inventory-item.entity';
-import { InventoryStatus } from '../../inventory/enums/inventory-status.enum';
+import { InventoryItemStatus } from '../../inventory/enums/inventory-item-status.enum';
 import { CatalogQueryService } from '../../catalog/services/catalog-query.service';
 import { ProductStatus } from '../../catalog/enums/product-status.enum';
-import { VariantStatus } from '../../catalog/enums/variant-status.enum';
-import { AddCartItemDto, UpdateCartItemDto } from '../dto/cart-item.dto';
+import { AddCartItemDto } from '../dto/cart-item.dto';
 import { CreateFavoriteDto } from '../dto/favorite.dto';
 import { CreateProductViewDto } from '../dto/product-view.dto';
 import { CartItem } from '../entities/cart-item.entity';
@@ -39,48 +38,44 @@ export class ShoppingService {
     return { cart: await this.serializeCart(cart.id) };
   }
 
+  /**
+   * Thêm đúng một tài khoản vào giỏ. Idempotent: đã có -> created=false (200),
+   * mới -> created=true (201). Không giữ chỗ tài khoản (FR-008).
+   */
   async addCartItem(accountId: string, dto: AddCartItemDto) {
-    await this.catalogQueryService.getActiveVariant(dto.productVariantId);
     const cart = await this.ensureCart(accountId);
 
-    await this.dataSource.transaction(async (manager) => {
-      const item = await manager.findOne(CartItem, {
-        where: { cartId: cart.id, productVariantId: dto.productVariantId },
+    const created = await this.dataSource.transaction(async (manager) => {
+      const existing = await manager.findOne(CartItem, {
+        where: { cartId: cart.id, inventoryItemId: dto.inventoryItemId },
         lock: { mode: 'pessimistic_write' },
       });
-      if (item) {
-        item.quantity += dto.quantity;
-        await manager.save(CartItem, item);
-        return;
+      if (existing) {
+        return false;
+      }
+      const item = await manager.findOne(InventoryItem, {
+        where: { id: dto.inventoryItemId },
+        relations: { product: true },
+      });
+      if (!item || !this.isSellable(item)) {
+        throw new BadRequestException({
+          success: false,
+          data: null,
+          message: 'Inventory is not available.',
+          errorCode: 'INVENTORY_NOT_AVAILABLE',
+        });
       }
       await manager.save(
         CartItem,
         manager.create(CartItem, {
           cartId: cart.id,
-          productVariantId: dto.productVariantId,
-          quantity: dto.quantity,
+          inventoryItemId: dto.inventoryItemId,
         }),
       );
+      return true;
     });
 
-    return { cart: await this.serializeCart(cart.id) };
-  }
-
-  async updateCartItem(
-    accountId: string,
-    cartItemId: string,
-    dto: UpdateCartItemDto,
-  ) {
-    const cart = await this.ensureCart(accountId);
-    const item = await this.cartItemRepository.findOne({
-      where: { id: cartItemId, cartId: cart.id },
-    });
-    if (!item) {
-      throw this.notFound('Cart item not found.');
-    }
-    item.quantity = dto.quantity;
-    await this.cartItemRepository.save(item);
-    return { cart: await this.serializeCart(cart.id) };
+    return { cart: await this.serializeCart(cart.id), created };
   }
 
   async removeCartItem(accountId: string, cartItemId: string) {
@@ -175,7 +170,7 @@ export class ShoppingService {
     }
     const items = await manager.find(CartItem, {
       where: { cartId: cart.id },
-      relations: { productVariant: { product: true } },
+      relations: { inventoryItem: { product: true } },
     });
     if (!items.length) {
       throw new BadRequestException({
@@ -191,16 +186,19 @@ export class ShoppingService {
   async clearCart(manager: EntityManager, cartId: string): Promise<void> {
     await manager.delete(CartItem, { cartId });
   }
-
   /**
-   * Trừ đúng số lượng đã mua khỏi giỏ của tài khoản; dòng về 0 thì xóa.
-   * Giữ nguyên biến thể khác và phần khách thêm sau khi tạo đơn.
+   * Xóa khỏi giỏ của tài khoản đúng các dòng chứa tài khoản TikTok đã mua.
+   * Dòng khác (khách thêm sau khi tạo đơn) được giữ nguyên.
    */
   async removePurchasedItems(
     manager: EntityManager,
     accountId: string,
-    lines: { productVariantId: string; quantity: number }[],
+    inventoryItemIds: string[],
   ): Promise<void> {
+    const ids = [...new Set(inventoryItemIds)];
+    if (!ids.length) {
+      return;
+    }
     const cart = await manager.findOne(Cart, {
       where: { accountId },
       lock: { mode: 'pessimistic_write' },
@@ -208,29 +206,10 @@ export class ShoppingService {
     if (!cart) {
       return;
     }
-    const purchased = new Map<string, number>();
-    for (const line of lines) {
-      purchased.set(
-        line.productVariantId,
-        (purchased.get(line.productVariantId) ?? 0) + line.quantity,
-      );
-    }
-    if (!purchased.size) {
-      return;
-    }
-    const cartItems = await manager.find(CartItem, {
-      where: { cartId: cart.id, productVariantId: In([...purchased.keys()]) },
+    await manager.delete(CartItem, {
+      cartId: cart.id,
+      inventoryItemId: In(ids),
     });
-    for (const item of cartItems) {
-      const remaining =
-        item.quantity - (purchased.get(item.productVariantId) ?? 0);
-      if (remaining <= 0) {
-        await manager.delete(CartItem, { id: item.id });
-      } else {
-        item.quantity = remaining;
-        await manager.save(CartItem, item);
-      }
-    }
   }
 
   async assertCartOwner(accountId: string, cartId: string): Promise<void> {
@@ -255,59 +234,55 @@ export class ShoppingService {
     return cart;
   }
 
+  private isSellable(item: InventoryItem): boolean {
+    const product = item.product;
+    return (
+      item.status === InventoryItemStatus.AVAILABLE &&
+      Number(item.price) > 0 &&
+      !!product &&
+      product.status === ProductStatus.ACTIVE &&
+      !product.deletedAt &&
+      !product.slug.startsWith('buff-')
+    );
+  }
+
   private async serializeCart(cartId: string) {
     const cart = await this.cartRepository.findOne({
       where: { id: cartId },
-      relations: { items: { productVariant: { product: true } } },
+      relations: { items: { inventoryItem: { product: true } } },
     });
     if (!cart) {
       throw this.notFound('Cart not found.');
     }
 
-    const availableRows = await this.dataSource
-      .getRepository(InventoryItem)
-      .createQueryBuilder('inventory')
-      .select('inventory.productVariantId', 'productVariantId')
-      .addSelect('COUNT(*)', 'available')
-      .where('inventory.status = :status', {
-        status: InventoryStatus.AVAILABLE,
-      })
-      .groupBy('inventory.productVariantId')
-      .getRawMany<{ productVariantId: string; available: string }>();
-    const availableByVariant = new Map(
-      availableRows.map((row) => [row.productVariantId, Number(row.available)]),
-    );
-
     return {
       id: cart.id,
       accountId: cart.accountId,
-      items: (cart.items || []).map((item) => ({
-        id: item.id,
-        productVariantId: item.productVariantId,
-        quantity: item.quantity,
-        availableQuantity: availableByVariant.get(item.productVariantId) || 0,
-        isAvailable:
-          item.productVariant?.status === VariantStatus.ACTIVE &&
-          item.productVariant.product?.status === ProductStatus.ACTIVE &&
-          (availableByVariant.get(item.productVariantId) || 0) >= item.quantity,
-        variant: item.productVariant
-          ? {
-              id: item.productVariant.id,
-              sku: item.productVariant.sku,
-              name: item.productVariant.name,
-              price: item.productVariant.price,
-              fulfillmentType: item.productVariant.fulfillmentType,
-              product: item.productVariant.product
-                ? {
-                    id: item.productVariant.product.id,
-                    name: item.productVariant.product.name,
-                    slug: item.productVariant.product.slug,
-                    imageUrl: item.productVariant.product.images?.[0] ?? null,
-                  }
-                : null,
-            }
-          : null,
-      })),
+      items: (cart.items || []).map((item) => {
+        const inventory = item.inventoryItem;
+        const product = inventory?.product;
+        return {
+          id: item.id,
+          inventoryItemId: item.inventoryItemId,
+          price: inventory?.price ?? null,
+          isPurchasable: inventory ? this.isSellable(inventory) : false,
+          inventoryItem: inventory
+            ? {
+                previewImages: inventory.previewImages,
+                publicMetadata: inventory.publicMetadata,
+              }
+            : null,
+          product: product
+            ? {
+                id: product.id,
+                name: product.name,
+                slug: product.slug,
+                imageUrl: product.images?.[0] ?? null,
+                warrantyDurationDays: product.warrantyDurationDays ?? null,
+              }
+            : null,
+        };
+      }),
       updatedAt: cart.updatedAt,
     };
   }

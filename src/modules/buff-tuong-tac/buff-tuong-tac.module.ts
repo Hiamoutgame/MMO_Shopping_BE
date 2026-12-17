@@ -15,6 +15,7 @@ import { IdentityModule } from '../identity/identity.module';
 import { PricingModule } from '../pricing/pricing.module';
 import { ExternalIntegrationsModule } from '../external-integrations/external-integrations.module';
 import { CryptoService } from '../../common/crypto/crypto.service';
+import { SystemModule } from '../system/system.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { CryptoService } from '../../common/crypto/crypto.service';
     IdentityModule,
     PricingModule,
     ExternalIntegrationsModule,
+    SystemModule,
   ],
   providers: [
     BuffTuongTacService,

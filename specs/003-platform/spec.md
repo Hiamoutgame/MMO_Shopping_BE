@@ -13,9 +13,11 @@
 
 ## User Scenarios & Testing *(mandatory)*
 
-### User Story 1 - Quản lý endpoint tools bên ngoài (Priority: P1)
+### User Story 1 - Kết nối công cụ ngoài / Đấu API (Chuyển sang Partner API Integration) (Priority: P1)
 
-Là chủ shop (`ADMIN`), tôi cần tạo, xem, sửa, vô hiệu hoá các endpoint tool bên ngoài, kiểm tra kết nối và đổi credentials, để việc gửi yêu cầu Buff tương tác sang tool chạy ổn định mà không lộ secret.
+> **Cập nhật 15/12/2026 (`BIZ-UI-08`):** Hệ `AutomationModule` cũ đã gỡ 13/12/2026; nghiệp vụ Buff tương tác gọi thẳng nhà cung cấp qua cấu hình `external-integrations`. Trang `/admin/integrations` **không còn là màn hình CRUD endpoint tool rời rạc** mà chuyển sang phục vụ **Partner API Integration** (đấu API B2B kèm tài liệu API/OpenAPI trả từ backend lên frontend). Xem đặc tả đầy đủ tại [spec 007 — Partner API Integration](../007-user-partner-api/spec.md).
+>
+> Các endpoint CRUD `/api/v1/admin/integration-endpoints` cũ giữ trạng thái legacy/chờ dọn sau khi xác nhận không còn consumer.
 
 Nguồn: [POST tạo](contracts/integration/POST_admin_integration_endpoints.md),
 [GET danh sách](contracts/integration/GET_admin_integration_endpoints.md),
@@ -50,6 +52,12 @@ Nguồn: [POST tạo](contracts/integration/POST_admin_integration_endpoints.md)
 ### User Story 4 - Ticket hỗ trợ giữa khách và admin (Priority: P2)
 
 Là khách, tôi tạo ticket và trao đổi với admin; là admin, tôi xem toàn bộ ticket, trả lời và đổi trạng thái.
+
+> **Cập nhật UI/UX 15/12/2026 (`/admin/tickets`):**
+> - Giao diện quản trị ticket thiết kế dạng **phiên chat 2 cột kiểu Messenger**:
+>   - **Cột trái:** ô tìm kiếm + thanh filter pills theo trạng thái (Tất cả / Chưa giải quyết / Đang xử lý / Đã giải quyết / Đã đóng) + danh sách hội thoại theo khách hàng/ticket.
+>   - **Cột phải:** header hiển thị avatar + tên/email khách hàng + **dropdown `<select>` đổi trạng thái ticket nằm ngay kế avatar/tên khách** (chọn là cập nhật ngay qua `PATCH /admin/tickets/:id/status`, bỏ nút "Cập nhật trạng thái" riêng ở cuối modal).
+>   - **Ghi chú không realtime:** vì ứng dụng dùng REST polling (chưa có WebSocket), hiển thị rõ nút **"Tải tin nhắn"** kèm ghi chú ngắn cho admin biết cần bấm tải lại để xem phản hồi mới của khách.
 
 Nguồn: [POST tạo ticket](contracts/support/POST_tickets.md),
 [GET ticket của tôi](contracts/support/GET_tickets.md),

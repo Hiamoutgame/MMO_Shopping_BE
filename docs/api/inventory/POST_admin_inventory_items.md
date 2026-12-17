@@ -10,7 +10,7 @@
 
 ## Mô tả
 
-Chủ shop dùng quyền `ADMIN` nhập một đơn vị hàng số cho variant vào kho chung của shop; không cần account/hồ sơ `SELLER`.
+Chủ shop dùng quyền `ADMIN` nhập một tài khoản vào một Kho (`Product`) của shop, kèm giá bán riêng; không cần account/hồ sơ `SELLER`.
 
 > **Đối chiếu source 23/10/2026:** `CreateInventoryItemDto` và `InventoryService.create()` hiện hỗ trợ một item mỗi request. Frontend gửi `payload` dạng object, backend mã hóa trước khi lưu, trả `data.inventoryItem` đã loại payload. API nhập hàng loạt chưa có trong contract này. Xem [API shop một chủ](../single-owner-shop.md).
 
@@ -26,7 +26,8 @@ Chủ shop dùng quyền `ADMIN` nhập một đơn vị hàng số cho variant 
 
 ### Body
 
-- `productVariantId`: UUID bắt buộc, trỏ variant đang bán.
+- `productId`: UUID bắt buộc, trỏ Kho đang bán.
+- `price`: decimal string `>= 0` bắt buộc, giá bán của tài khoản (thay `productVariantId`, spec 008).
 - `payload`: object bắt buộc chứa nội dung hàng số; không gửi `encryptedPayload`.
 - `publicMetadata`: object bắt buộc gồm `followerCount` (số nguyên từ 0), `videoCount` (số nguyên từ 0), `niche` (chuỗi 1 đến 100 ký tự). DB có check constraint cho ba khóa này.
 - `metadata?`: object tùy chọn, không đặt secret/payload vào metadata.
@@ -35,7 +36,8 @@ Ví dụ giả định:
 
 ```json
 {
-  "productVariantId": "8f8f7a6e-62c7-4c2f-95bc-33d8312e7a7a",
+  "productId": "8f8f7a6e-62c7-4c2f-95bc-33d8312e7a7a",
+  "price": "120000.0000",
   "payload": { "activationCode": "EXAMPLE-ONLY" },
   "publicMetadata": { "followerCount": 12500, "videoCount": 85, "niche": "Beauty" },
   "metadata": { "batch": "example-batch" }
@@ -66,7 +68,8 @@ Ví dụ giả định:
   "data": {
     "inventoryItem": {
       "id": "c10167bb-2b7d-4f04-961b-c9bfc5aed272",
-      "productVariantId": "8f8f7a6e-62c7-4c2f-95bc-33d8312e7a7a",
+      "productId": "8f8f7a6e-62c7-4c2f-95bc-33d8312e7a7a",
+      "price": "120000.0000",
       "orderItemId": null,
       "status": "AVAILABLE",
       "metadata": { "batch": "example-batch" },

@@ -1,9 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { BuffTuongTacSeedService } from './buff-tuong-tac-seed.service';
-import { Season } from '../../modules/seasons/entities/season.entity';
-import { Package } from '../../modules/packages/entities/package.entity';
-import { PackageProduct } from '../../modules/packages/entities/package-product.entity';
 import { PriceTier } from '../../modules/pricing/entities/price-tier.entity';
 import { PriceRule } from '../../modules/pricing/entities/price-rule.entity';
 import { Voucher } from '../../modules/commerce/entities/voucher.entity';
@@ -14,9 +11,6 @@ import { Role } from '../../modules/identity/entities/role.entity';
 @Module({
   imports: [
     TypeOrmModule.forFeature([
-      Season,
-      Package,
-      PackageProduct,
       PriceTier,
       PriceRule,
       Voucher,

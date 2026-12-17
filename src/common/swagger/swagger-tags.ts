@@ -8,11 +8,10 @@ export const SWAGGER_TAGS = {
   BUFF_TUONG_TAC: 'Buff Tuong Tac',
   CASHBACK: 'Cashback',
   SUPPORT: 'Support',
-  SEASONS: 'Seasons',
   PRICING: 'Pricing',
-  PACKAGES: 'Packages',
   COUPONS: 'Coupons',
   PURCHASE: 'Purchase',
+  PARTNER: 'Partner API V1',
 
   // Admin Domains
   ADMIN_IDENTITY: 'Admin - Identity',
@@ -21,6 +20,7 @@ export const SWAGGER_TAGS = {
   ADMIN_COMMERCE: 'Admin - Commerce',
   ADMIN_FINANCE: 'Admin - Finance',
   ADMIN_INTEGRATION: 'Admin - Integration',
+  ADMIN_PARTNER: 'Admin - Partner API',
   ADMIN_SUPPORT: 'Admin - Support',
   ADMIN_ANALYTICS: 'Admin - Analytics',
   ADMIN_SYSTEM: 'Admin - System',
@@ -42,8 +42,7 @@ export const SWAGGER_TAG_DEFINITIONS: SwaggerTagDefinition[] = [
   },
   {
     name: SWAGGER_TAGS.CATALOG,
-    description:
-      'Public categories, products, variants, and inventory previews',
+    description: 'Public categories, products, and TikTok account listings',
   },
   {
     name: SWAGGER_TAGS.SHOPPING,
@@ -72,16 +71,8 @@ export const SWAGGER_TAG_DEFINITIONS: SwaggerTagDefinition[] = [
     description: 'User support tickets and warranty claims',
   },
   {
-    name: SWAGGER_TAGS.SEASONS,
-    description: 'Season and promotional event management',
-  },
-  {
     name: SWAGGER_TAGS.PRICING,
     description: 'Dynamic price calculation',
-  },
-  {
-    name: SWAGGER_TAGS.PACKAGES,
-    description: 'Product bundle packages',
   },
   {
     name: SWAGGER_TAGS.COUPONS,
@@ -91,6 +82,10 @@ export const SWAGGER_TAG_DEFINITIONS: SwaggerTagDefinition[] = [
     name: SWAGGER_TAGS.PURCHASE,
     description: 'Purchase batches and cost tier management',
   },
+  {
+    name: SWAGGER_TAGS.PARTNER,
+    description: 'External Partner API V1 (authenticated via X-API-Key)',
+  },
 
   // Admin Domains
   {
@@ -99,7 +94,7 @@ export const SWAGGER_TAG_DEFINITIONS: SwaggerTagDefinition[] = [
   },
   {
     name: SWAGGER_TAGS.ADMIN_CATALOG,
-    description: '[Admin] Categories, products, and variants management',
+    description: '[Admin] Categories and products (Kho) management',
   },
   {
     name: SWAGGER_TAGS.ADMIN_INVENTORY,
@@ -119,12 +114,16 @@ export const SWAGGER_TAG_DEFINITIONS: SwaggerTagDefinition[] = [
     description: '[Admin] External integration endpoints and credentials',
   },
   {
+    name: SWAGGER_TAGS.ADMIN_PARTNER,
+    description: '[Admin] Partner access control, API keys, logs, and reports',
+  },
+  {
     name: SWAGGER_TAGS.ADMIN_SUPPORT,
     description: '[Admin] Support tickets and warranty claims handling',
   },
   {
     name: SWAGGER_TAGS.ADMIN_ANALYTICS,
-    description: '[Admin] Profit records and product test campaigns',
+    description: '[Admin] Profit records and analytics',
   },
   {
     name: SWAGGER_TAGS.ADMIN_SYSTEM,

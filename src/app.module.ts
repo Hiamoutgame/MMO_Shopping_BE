@@ -22,10 +22,8 @@ import { ShoppingModule } from './modules/shopping/shopping.module';
 import { SupportModule } from './modules/support/support.module';
 import { SystemModule } from './modules/system/system.module';
 import { CashbackModule } from './modules/cashback/cashback.module';
-import { SeasonsModule } from './modules/seasons/seasons.module';
 import { BuffTuongTacModule } from './modules/buff-tuong-tac/buff-tuong-tac.module';
 import { PricingModule } from './modules/pricing/pricing.module';
-import { PackagesModule } from './modules/packages/packages.module';
 import { SellersModule } from './modules/sellers/sellers.module';
 import { CouponsModule } from './modules/coupons/coupons.module';
 import { PurchaseModule } from './modules/purchase/purchase.module';
@@ -33,6 +31,7 @@ import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { SeedModule } from './database/seeds/seed.module';
 import { NotificationModule } from './modules/notification/notification.module';
 import { ExternalIntegrationsModule } from './modules/external-integrations/external-integrations.module';
+import { PartnerModule } from './modules/partner/partner.module';
 
 @Module({
   imports: [
@@ -76,10 +75,8 @@ import { ExternalIntegrationsModule } from './modules/external-integrations/exte
     SupportModule,
     SystemModule,
     CashbackModule,
-    SeasonsModule,
     BuffTuongTacModule,
     PricingModule,
-    PackagesModule,
     SellersModule,
     CouponsModule,
     PurchaseModule,
@@ -87,6 +84,7 @@ import { ExternalIntegrationsModule } from './modules/external-integrations/exte
     SeedModule,
     NotificationModule,
     ExternalIntegrationsModule,
+    PartnerModule,
   ],
   controllers: [AppController],
   providers: [AppService, ApiExceptionFilter],

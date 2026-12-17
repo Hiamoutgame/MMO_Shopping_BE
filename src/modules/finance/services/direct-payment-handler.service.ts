@@ -134,14 +134,11 @@ export class DirectPaymentHandler {
       { status: InventoryItemStatus.SOLD, soldAt: now, reservedUntil: null },
     );
 
-    // Chỉ trừ đúng phần đã mua; hàng khách thêm trong lúc chờ chuyển khoản được giữ.
+    // Chỉ xóa đúng tài khoản đã mua khỏi giỏ; hàng khách thêm trong lúc chờ chuyển khoản được giữ.
     await this.shoppingService.removePurchasedItems(
       manager,
       order.accountId,
-      items.map((item) => ({
-        productVariantId: item.productVariantId,
-        quantity: item.quantity,
-      })),
+      units.map((unit) => unit.id),
     );
 
     // Tên hiển thị công khai (animation trang chủ): không bao giờ dùng email.

@@ -16,7 +16,7 @@ export class PricingController {
 
   @Post('calculate')
   @ApiOperation({
-    summary: 'Tính giá sản phẩm theo số lượng, mùa, gói và mã giảm giá',
+    summary: 'Tính giá sản phẩm theo số lượng và mã giảm giá',
   })
   async calculatePrice(
     @Body() params: CalculatePriceDto,

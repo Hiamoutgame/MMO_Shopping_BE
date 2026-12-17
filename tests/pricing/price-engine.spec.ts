@@ -2,8 +2,7 @@ import { test, expect } from '../fixtures/auth.fixture';
 import { expectEnvelope, unwrap, type ApiClient } from '../helpers/api-client';
 import type { Session } from '../helpers/auth';
 import {
-  deletePricingFixtures,
-  insertPriceRule,
+  deletePriceTiers,
   insertPriceTier,
   setProductPricing,
 } from '../helpers/db';
@@ -13,26 +12,22 @@ import {
   checkout,
   createInventory,
   createProduct,
-  createVariant,
   createVoucher,
   isoFromNow,
   randomId,
-  uniq,
 } from '../helpers/test-data';
 import { fundWallet } from '../helpers/wallet';
 
 /**
- * F. Pricing engine. Architecture pipeline:
- * Base -> Role -> Quantity tier -> Seasonal -> Package -> Seller referral
- * -> Coupon -> Price floor (sequential, never additive).
+ * F. Pricing engine (single-owner shop, spec 004): roles are USER and ADMIN only.
+ * Pipeline: Base -> Role/quantity tier -> Coupon -> Price floor (sequential,
+ * never additive). Seasons, packages and seller referral codes were retired
+ * (migration 1796800000000, spec 004 FR-015/FR-019).
  *
- * Price tiers and rules have no admin API, so they are inserted straight into
- * the test database and removed afterwards.
+ * Price tiers have no admin API, so they are inserted straight into the test
+ * database and removed afterwards.
  */
-const fixtures = { tierIds: [] as string[], ruleIds: [] as string[] };
-const packageIds: string[] = [];
-const seasonIds: string[] = [];
-const sellerProfileIds: string[] = [];
+const tierIds: string[] = [];
 
 async function pricedProduct(
   admin: ApiClient,
@@ -45,11 +40,7 @@ async function pricedProduct(
 }
 
 async function tier(input: Parameters<typeof insertPriceTier>[0]) {
-  fixtures.tierIds.push(await insertPriceTier(input));
-}
-
-async function rule(input: Parameters<typeof insertPriceRule>[0]) {
-  fixtures.ruleIds.push(await insertPriceRule(input));
+  tierIds.push(await insertPriceTier(input));
 }
 
 function calculate(
@@ -70,75 +61,8 @@ async function finalPrice(session: Session, body: Record<string, unknown>) {
   return unwrap(result.body);
 }
 
-async function createSeason(admin: ApiClient) {
-  const result = await admin.post('v1/seasons', {
-    name: uniq('season'),
-    slug: uniq('season').replace(/_/g, '-'),
-    startDate: isoFromNow(-DAY),
-    endDate: isoFromNow(DAY),
-  });
-  expect(result.status).toBe(201);
-  const season = unwrap(result.body);
-  seasonIds.push(season.id);
-  return season as { id: string };
-}
-
-async function createPackage(
-  admin: ApiClient,
-  productId: string,
-  overrides: Record<string, unknown> = {},
-) {
-  const result = await admin.post('v1/packages', {
-    name: uniq('package'),
-    slug: uniq('package').replace(/_/g, '-'),
-    quantity: 10,
-    displayPrice: '700000',
-    unitPrice: '70000',
-    applicableRoles: ['SELLER'],
-    products: [{ productId, quantity: 10 }],
-    ...overrides,
-  });
-  expect(result.status).toBe(201);
-  const pkg = unwrap(result.body);
-  packageIds.push(pkg.id);
-  return pkg as { id: string };
-}
-
-async function createReferralCode(admin: Session, seller: Session) {
-  const profile = unwrap(
-    (
-      await admin.api.post('v1/sellers/profiles', {
-        accountId: seller.accountId,
-      })
-    ).body,
-  );
-  sellerProfileIds.push(profile.id);
-  const approved = await admin.api.post(
-    `v1/sellers/profiles/${profile.id}/approve`,
-    { approvedBy: admin.accountId },
-  );
-  expect([200, 201]).toContain(approved.status);
-  const code = unwrap(
-    (await admin.api.post(`v1/sellers/profiles/${profile.id}/referral-codes`))
-      .body,
-  );
-  return code as { id: string; code: string };
-}
-
-test.afterEach(async ({ admin }) => {
-  await deletePricingFixtures({
-    tierIds: fixtures.tierIds.splice(0),
-    ruleIds: fixtures.ruleIds.splice(0),
-  });
-  for (const id of packageIds.splice(0)) {
-    await admin.api.delete(`v1/packages/${id}`);
-  }
-  for (const id of sellerProfileIds.splice(0)) {
-    await admin.api.delete(`v1/sellers/profiles/${id}`);
-  }
-  for (const id of seasonIds.splice(0)) {
-    await admin.api.delete(`v1/seasons/${id}`);
-  }
+test.afterEach(async () => {
+  await deletePriceTiers(tierIds.splice(0));
 });
 
 test.describe('F. Price engine - pipeline', () => {
@@ -155,26 +79,57 @@ test.describe('F. Price engine - pipeline', () => {
     }
   });
 
-  test('role pricing for USER / SELLER / ADMIN', async ({
+  test('every account is priced with the USER tier (single-owner shop)', async ({
     admin,
-    seller,
     userA,
   }) => {
     const product = await pricedProduct(admin.api);
-    await tier({ productId: product.id, roleCode: 'USER', quantityFrom: 1, unitPrice: '95000' });
-    await tier({ productId: product.id, roleCode: 'SELLER', quantityFrom: 1, unitPrice: '80000' });
+    await tier({
+      productId: product.id,
+      roleCode: 'USER',
+      quantityFrom: 1,
+      unitPrice: '95000',
+    });
+    await tier({
+      productId: product.id,
+      roleCode: 'ADMIN',
+      quantityFrom: 1,
+      unitPrice: '60000',
+    });
 
-    expect((await finalPrice(userA, { productId: product.id })).finalPrice).toBe('95000.0000');
-    expect((await finalPrice(seller, { productId: product.id })).finalPrice).toBe('80000.0000');
-    // No ADMIN tier: admin pays the base price.
-    expect((await finalPrice(admin, { productId: product.id })).finalPrice).toBe('100000.0000');
+    // PriceEngineService always resolves roleCode 'USER' (spec 004 FR-019);
+    // an ADMIN tier is never applied, not even to the admin.
+    expect(
+      (await finalPrice(userA, { productId: product.id })).finalPrice,
+    ).toBe('95000.0000');
+    expect(
+      (await finalPrice(admin, { productId: product.id })).finalPrice,
+    ).toBe('95000.0000');
   });
 
   test('quantity tier boundaries', async ({ admin, userA }) => {
     const product = await pricedProduct(admin.api);
-    await tier({ productId: product.id, roleCode: 'USER', quantityFrom: 1, quantityTo: 9, unitPrice: '95000' });
-    await tier({ productId: product.id, roleCode: 'USER', quantityFrom: 10, quantityTo: 19, unitPrice: '90000' });
-    await tier({ productId: product.id, roleCode: 'USER', quantityFrom: 20, quantityTo: null, unitPrice: '85000' });
+    await tier({
+      productId: product.id,
+      roleCode: 'USER',
+      quantityFrom: 1,
+      quantityTo: 9,
+      unitPrice: '95000',
+    });
+    await tier({
+      productId: product.id,
+      roleCode: 'USER',
+      quantityFrom: 10,
+      quantityTo: 19,
+      unitPrice: '90000',
+    });
+    await tier({
+      productId: product.id,
+      roleCode: 'USER',
+      quantityFrom: 20,
+      quantityTo: null,
+      unitPrice: '85000',
+    });
 
     const expectations: [number, string][] = [
       [1, '95000.0000'],
@@ -187,7 +142,10 @@ test.describe('F. Price engine - pipeline', () => {
       [5000, '85000.0000'],
     ];
     for (const [quantity, expected] of expectations) {
-      const price = await finalPrice(userA, { productId: product.id, quantity });
+      const price = await finalPrice(userA, {
+        productId: product.id,
+        quantity,
+      });
       expect.soft(price.finalPrice, `quantity=${quantity}`).toBe(expected);
     }
   });
@@ -198,189 +156,62 @@ test.describe('F. Price engine - pipeline', () => {
   }) => {
     const product = await pricedProduct(admin.api);
     const other = await pricedProduct(admin.api);
-    await tier({ productId: product.id, roleCode: 'USER', quantityFrom: 1, unitPrice: '1000', isActive: false });
-    await tier({ productId: other.id, roleCode: 'USER', quantityFrom: 1, unitPrice: '2000' });
-    expect((await finalPrice(userA, { productId: product.id })).finalPrice).toBe('100000.0000');
+    await tier({
+      productId: product.id,
+      roleCode: 'USER',
+      quantityFrom: 1,
+      unitPrice: '1000',
+      isActive: false,
+    });
+    await tier({
+      productId: other.id,
+      roleCode: 'USER',
+      quantityFrom: 1,
+      unitPrice: '2000',
+    });
+    expect(
+      (await finalPrice(userA, { productId: product.id })).finalPrice,
+    ).toBe('100000.0000');
   });
 
   test('discounts are applied sequentially, not added together', async ({
     admin,
+    userA,
   }) => {
     const product = await pricedProduct(admin.api);
-    const season = await createSeason(admin.api);
-    await rule({
-      name: uniq('seasonal'),
-      ruleType: 'SEASONAL',
-      discountType: 'PERCENTAGE',
-      discountValue: '10',
-      applicableProductIds: [product.id],
-      applicableSeasonIds: [season.id],
+    await tier({
+      productId: product.id,
+      roleCode: 'USER',
+      quantityFrom: 1,
+      unitPrice: '90000',
     });
     const voucher = await createVoucher(admin.api, {
       discountType: 'PERCENTAGE',
       discountValue: '10',
     });
 
-    const price = await finalPrice(admin, {
+    const price = await finalPrice(userA, {
       productId: product.id,
-      seasonId: season.id,
       couponCode: voucher.code,
     });
-    // 100000 -> -10% = 90000 -> -10% = 81000 (additive would be 80000)
+    // 100000 -> tier 90000 -> -10% = 81000 (additive would be 80000)
     expect(price.finalPrice).toBe('81000.0000');
     expect(price.totalDiscount).toBe('19000.0000');
     expect(price.discountPercentage).toBe('19.00');
   });
 
-  test('seasonal rules outside their validity window are ignored', async ({
+  test('retired pricing inputs (sellerCode, seasonId, packageId) are rejected', async ({
     admin,
-  }) => {
-    const product = await pricedProduct(admin.api);
-    const season = await createSeason(admin.api);
-    const common = {
-      ruleType: 'SEASONAL',
-      discountType: 'PERCENTAGE' as const,
-      discountValue: '10',
-      applicableProductIds: [product.id],
-      applicableSeasonIds: [season.id],
-    };
-    await rule({ ...common, name: uniq('expired'), startDate: isoFromNow(-3 * DAY), endDate: isoFromNow(-DAY) });
-    await rule({ ...common, name: uniq('future'), startDate: isoFromNow(DAY), endDate: isoFromNow(2 * DAY) });
-    await rule({ ...common, name: uniq('inactive'), isActive: false });
-
-    const price = await finalPrice(admin, {
-      productId: product.id,
-      seasonId: season.id,
-    });
-    expect(price.finalPrice).toBe('100000.0000');
-
-    // And a valid rule is not applied without the season being requested.
-    await rule({ ...common, name: uniq('valid') });
-    expect((await finalPrice(admin, { productId: product.id })).finalPrice).toBe('100000.0000');
-    expect(
-      (await finalPrice(admin, { productId: product.id, seasonId: season.id })).finalPrice,
-    ).toBe('90000.0000');
-  });
-
-  test('package price applies only to allowed roles', async ({
-    admin,
-    seller,
     userA,
   }) => {
     const product = await pricedProduct(admin.api);
-    const pkg = await createPackage(admin.api, product.id);
-
-    expect(
-      (await finalPrice(seller, { productId: product.id, packageId: pkg.id })).finalPrice,
-    ).toBe('70000.0000');
-    expect(
-      (await finalPrice(userA, { productId: product.id, packageId: pkg.id })).finalPrice,
-    ).toBe('100000.0000');
-    expect(
-      (await finalPrice(seller, { productId: product.id, packageId: randomId() })).finalPrice,
-    ).toBe('100000.0000');
-  });
-
-  test('BUG-009: deactivated or expired packages are not applied', async ({
-    admin,
-    seller,
-  }) => {
-    const product = await pricedProduct(admin.api);
-    const inactive = await createPackage(admin.api, product.id);
-    const deactivated = await admin.api.post(`v1/packages/${inactive.id}/deactivate`);
-    expect([200, 201]).toContain(deactivated.status);
-    const expired = await createPackage(admin.api, product.id, {
-      startDate: isoFromNow(-3 * DAY),
-      endDate: isoFromNow(-DAY),
-    });
-
-    expect
-      .soft(
-        (await finalPrice(seller, { productId: product.id, packageId: inactive.id })).finalPrice,
-        'inactive package',
-      )
-      .toBe('100000.0000');
-    expect
-      .soft(
-        (await finalPrice(seller, { productId: product.id, packageId: expired.id })).finalPrice,
-        'expired package',
-      )
-      .toBe('100000.0000');
-  });
-
-  test('BUG-009: a package that does not contain the product is not applied', async ({
-    admin,
-    seller,
-  }) => {
-    const product = await pricedProduct(admin.api);
-    const other = await pricedProduct(admin.api);
-    const pkg = await createPackage(admin.api, other.id);
-    expect(
-      (await finalPrice(seller, { productId: product.id, packageId: pkg.id })).finalPrice,
-    ).toBe('100000.0000');
-  });
-
-  test('unknown or inactive seller codes give no discount', async ({
-    admin,
-    seller,
-    userA,
-  }) => {
-    const product = await pricedProduct(admin.api);
-    const code = await createReferralCode(admin, seller);
-    await rule({
-      name: uniq('seller-rule'),
-      ruleType: 'ROLE_BASED',
-      discountType: 'PERCENTAGE',
-      discountValue: '5',
-      applicableRoles: ['SELLER'],
-      applicableProductIds: [product.id],
-    });
-
-    expect(
-      (await finalPrice(userA, { productId: product.id, sellerCode: 'E2E-NOPE' })).finalPrice,
-    ).toBe('100000.0000');
-    // Active code applies the rule (exact scoping is asserted in the BUG-009 test).
-    expect(
-      Number(
-        (await finalPrice(userA, { productId: product.id, sellerCode: code.code })).finalPrice,
-      ),
-    ).toBeLessThanOrEqual(95000);
-
-    const off = await admin.api.post(`v1/sellers/referral-codes/${code.id}/deactivate`);
-    expect([200, 201]).toContain(off.status);
-    expect(
-      (await finalPrice(userA, { productId: product.id, sellerCode: code.code })).finalPrice,
-    ).toBe('100000.0000');
-  });
-
-  test('BUG-009: seller referral rules scoped to another product or expired are not applied', async ({
-    admin,
-    seller,
-    userA,
-  }) => {
-    const product = await pricedProduct(admin.api);
-    const other = await pricedProduct(admin.api);
-    const code = await createReferralCode(admin, seller);
-    const common = {
-      ruleType: 'ROLE_BASED',
-      discountType: 'PERCENTAGE' as const,
-      discountValue: '5',
-      applicableRoles: ['SELLER'],
-    };
-    await rule({ ...common, name: uniq('other-product'), applicableProductIds: [other.id] });
-    await rule({
-      ...common,
-      name: uniq('expired'),
-      applicableProductIds: [product.id],
-      startDate: isoFromNow(-3 * DAY),
-      endDate: isoFromNow(-DAY),
-    });
-
-    const price = await finalPrice(userA, {
-      productId: product.id,
-      sellerCode: code.code,
-    });
-    expect(price.finalPrice).toBe('100000.0000');
+    for (const field of ['sellerCode', 'seasonId', 'packageId']) {
+      const result = await calculate(userA, {
+        productId: product.id,
+        [field]: randomId(),
+      });
+      expect.soft(result.status, field).toBe(400);
+    }
   });
 
   test('expired and inactive coupons are ignored', async ({ admin, userA }) => {
@@ -510,7 +341,10 @@ test.describe('F. Price engine - input validation and access control', () => {
   }) => {
     const product = await pricedProduct(admin.api);
     for (const quantity of [0, -1, 1.5, 'abc', null]) {
-      const result = await calculate(userA, { productId: product.id, quantity });
+      const result = await calculate(userA, {
+        productId: product.id,
+        quantity,
+      });
       expect.soft(result.status, `quantity=${String(quantity)}`).toBe(400);
     }
   });
@@ -525,17 +359,26 @@ test.describe('F. Price engine - input validation and access control', () => {
     expect(result.status).toBe(401);
   });
 
-  test('BUG-009: a USER cannot obtain SELLER pricing by sending another accountId', async ({
+  test('BUG-009: a USER cannot obtain ADMIN pricing by sending another accountId', async ({
     admin,
-    seller,
     userA,
   }) => {
     const product = await pricedProduct(admin.api);
-    await tier({ productId: product.id, roleCode: 'USER', quantityFrom: 1, unitPrice: '95000' });
-    await tier({ productId: product.id, roleCode: 'SELLER', quantityFrom: 1, unitPrice: '60000' });
+    await tier({
+      productId: product.id,
+      roleCode: 'USER',
+      quantityFrom: 1,
+      unitPrice: '95000',
+    });
+    await tier({
+      productId: product.id,
+      roleCode: 'ADMIN',
+      quantityFrom: 1,
+      unitPrice: '60000',
+    });
 
-    // userA's token, seller's accountId in the body.
-    const result = await calculate(seller, { productId: product.id }, userA.api);
+    // userA's token, the admin's accountId in the body.
+    const result = await calculate(admin, { productId: product.id }, userA.api);
     if (result.status < 400) {
       expect(unwrap(result.body).finalPrice).toBe('95000.0000');
     } else {
@@ -545,25 +388,30 @@ test.describe('F. Price engine - input validation and access control', () => {
 });
 
 test.describe('F. Price engine - checkout integration', () => {
-  test('BUG-007: checkout charges the price computed by the price engine', async ({
+  test('checkout charges the price of the account itself, not the product tiers', async ({
     admin,
     anon,
     userA,
   }) => {
-    // Variant list price 100000, USER role price 95000.
+    // Spec 008: each TikTok account carries its own sell price (100000). The
+    // Kho tier (95000) belongs to the price engine only and never reprices
+    // an account at checkout.
     const product = await pricedProduct(admin.api);
-    const variant = await createVariant(admin.api, product.id, { price: '100000' });
-    await createInventory(admin.api, variant.id, 1);
-    await tier({ productId: product.id, roleCode: 'USER', quantityFrom: 1, unitPrice: '95000' });
-
-    const quoted = await finalPrice(userA, { productId: product.id });
-    expect(quoted.finalPrice).toBe('95000.0000');
+    const inventory = await createInventory(admin.api, product.id, 1, {
+      price: '100000',
+    });
+    await tier({
+      productId: product.id,
+      roleCode: 'USER',
+      quantityFrom: 1,
+      unitPrice: '95000',
+    });
 
     await fundWallet(anon, userA.api, '100000');
-    await addToCart(userA.api, variant.id, 1);
+    await addToCart(userA.api, inventory.ids[0]);
     const order = expectEnvelope(await checkout(userA.api), 201).order;
 
-    expect(order.items[0].unitPrice).toBe(quoted.finalPrice);
-    expect(order.totalAmount).toBe('95000.0000');
+    expect(order.items[0].unitPrice).toBe('100000.0000');
+    expect(order.totalAmount).toBe('100000.0000');
   });
 });

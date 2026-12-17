@@ -7,7 +7,6 @@ import { PriceEngineService } from './services/price-engine.service';
 import { PricingController } from './controllers/pricing.controller';
 import { Product } from '../catalog/entities/product.entity';
 import { Account } from '../identity/entities/account.entity';
-import { Package } from '../packages/entities/package.entity';
 import { Voucher } from '../commerce/entities/voucher.entity';
 import { IdentityModule } from '../identity/identity.module';
 
@@ -20,7 +19,6 @@ import { IdentityModule } from '../identity/identity.module';
       PriceHistory,
       Product,
       Account,
-      Package,
       Voucher,
     ]),
   ],

@@ -1,24 +1,19 @@
 import { ConflictException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Wallet } from '../entities/wallet.entity';
 import { WalletTransaction } from '../entities/wallet-transaction.entity';
 import { PaymentTransaction } from '../entities/payment-transaction.entity';
 import { FinanceService } from './finance.service';
-import { WalletTransactionType } from '../enums/wallet-transaction-type.enum';
-import { WalletTransactionStatus } from '../enums/wallet-transaction-status.enum';
 import { IdempotencyService } from '../../system/services/idempotency.service';
 import { CryptoService } from '../../../common/crypto/crypto.service';
 
 describe('FinanceService Concurrency Tests (BIZ-11)', () => {
   let service: FinanceService;
   let walletRepository: Repository<Wallet>;
-  let transactionRepository: Repository<WalletTransaction>;
-  let paymentRepository: Repository<PaymentTransaction>;
   let dataSource: DataSource;
   let idempotencyService: IdempotencyService;
-  let cryptoService: CryptoService;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -53,14 +48,15 @@ describe('FinanceService Concurrency Tests (BIZ-11)', () => {
         {
           provide: DataSource,
           useValue: {
-            transaction: jest.fn((callback) =>
-              callback({
-                findOne: jest.fn(),
-                save: jest.fn(),
-                create: jest.fn(),
-                increment: jest.fn(),
-                decrement: jest.fn(),
-              }),
+            transaction: jest.fn(
+              (callback: (manager: unknown) => Promise<unknown>) =>
+                callback({
+                  findOne: jest.fn(),
+                  save: jest.fn(),
+                  create: jest.fn(),
+                  increment: jest.fn(),
+                  decrement: jest.fn(),
+                }),
             ),
           },
         },
@@ -84,11 +80,8 @@ describe('FinanceService Concurrency Tests (BIZ-11)', () => {
 
     service = module.get<FinanceService>(FinanceService);
     walletRepository = module.get(getRepositoryToken(Wallet));
-    paymentRepository = module.get(getRepositoryToken(PaymentTransaction));
-    transactionRepository = module.get(getRepositoryToken(WalletTransaction));
     dataSource = module.get(DataSource);
     idempotencyService = module.get(IdempotencyService);
-    cryptoService = module.get(CryptoService);
   });
 
   describe('Concurrent wallet debit (BIZ-11)', () => {
@@ -102,7 +95,7 @@ describe('FinanceService Concurrency Tests (BIZ-11)', () => {
         currency: 'VND',
       };
 
-      jest
+      const findOneSpy = jest
         .spyOn(walletRepository, 'findOne')
         .mockResolvedValue(mockWallet as Wallet);
 
@@ -110,7 +103,7 @@ describe('FinanceService Concurrency Tests (BIZ-11)', () => {
 
       expect(result.wallet).toBeDefined();
       expect(result.wallet.balance).toBe('100.0000');
-      expect(walletRepository.findOne).toHaveBeenCalledWith({
+      expect(findOneSpy).toHaveBeenCalledWith({
         where: { accountId },
       });
     });
@@ -118,14 +111,13 @@ describe('FinanceService Concurrency Tests (BIZ-11)', () => {
     it('should use idempotency service for payment operations', () => {
       // Verify idempotency service is wired correctly
       expect(idempotencyService).toBeDefined();
-      expect(idempotencyService.hash).toBeDefined();
-      expect(idempotencyService.begin).toBeDefined();
-      expect(idempotencyService.complete).toBeDefined();
+      expect(typeof idempotencyService.hash).toBe('function');
+      expect(typeof idempotencyService.begin).toBe('function');
+      expect(typeof idempotencyService.complete).toBe('function');
     });
 
     it('should use DataSource transaction method', () => {
       // Verify transaction infrastructure exists
-      expect(dataSource.transaction).toBeDefined();
       expect(typeof dataSource.transaction).toBe('function');
     });
   });
@@ -142,17 +134,20 @@ describe('FinanceService Concurrency Tests (BIZ-11)', () => {
     };
     const manager = {
       createQueryBuilder: () => insert,
-      getRepository: () => ({ findOne: async () => wallet }),
-      findOne: async () => ledger ?? null,
+      getRepository: () => ({ findOne: () => Promise.resolve(wallet) }),
+      findOne: () => Promise.resolve(ledger ?? null),
       create: (_entity: unknown, value: WalletTransaction) => value,
-      save: jest.fn(async (entity: unknown, value: WalletTransaction) => {
+      save: jest.fn((entity: unknown, value: WalletTransaction) => {
         if (entity === WalletTransaction) ledger = value;
-        return value;
+        return Promise.resolve(value);
       }),
     };
-    jest
-      .mocked(dataSource.transaction)
-      .mockImplementation(async (work) => work(manager));
+    const txSpy = jest
+      .spyOn(dataSource, 'transaction')
+      .mockImplementation((work: (m: unknown) => Promise<never>) =>
+        work(manager),
+      );
+    void txSpy;
 
     const credited = await service.creditOwnAdminWallet(
       'admin-id',

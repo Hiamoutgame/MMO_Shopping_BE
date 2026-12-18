@@ -32,7 +32,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
-      image: ${{ vars.DOCKERHUB_IMAGE }}
       tag: ${{ steps.tag.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
@@ -99,7 +98,9 @@ jobs:
       DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
       DEPLOY_PATH: /root/mmo-be
       RELEASE_TAG: ${{ needs.publish.outputs.tag }}
-      RELEASE_IMAGE: ${{ needs.publish.outputs.image }}
+      # Read the variable directly: a job output that contains a secret value
+      # (the Docker Hub user name is part of the image name) is dropped by GitHub.
+      RELEASE_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
     steps:
       - uses: actions/checkout@v4
       - name: Check SSH configuration
@@ -141,6 +142,7 @@ jobs:
           # Record the deployed image and tag in .env so a manual `docker compose up`
           # keeps them and a rollback is just editing TAG back. Without IMAGE,
           # compose falls back to the local name `mmo-shopping-be` and pull fails.
+          [ -n "$3" ] || { echo 'IMAGE is empty: set the repository variable DOCKERHUB_IMAGE.' >&2; exit 1; }
           set_env() {
             if grep -q "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else echo "$1=$2" >> .env; fi
           }

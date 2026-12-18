@@ -25,6 +25,8 @@ describe('PaymentTimeoutWorker', () => {
       ...overrides,
     }) as Order;
 
+  const due = (id: string) => ({ id, expiresAt: new Date(Date.now() - 1000) });
+
   beforeEach(async () => {
     jest.resetAllMocks();
     orderRepo.manager.transaction.mockImplementation(
@@ -48,7 +50,7 @@ describe('PaymentTimeoutWorker', () => {
 
   it('re-reads the order with a write lock, releases units, then cancels', async () => {
     const order = pendingOrder();
-    orderRepo.find.mockResolvedValue([{ id: 'order-1' }]);
+    orderRepo.find.mockResolvedValue([due('order-1')]);
     manager.findOne.mockResolvedValue(order);
     manager.find.mockResolvedValue([{ id: 'line-1' }, { id: 'line-2' }]);
     inventoryService.releaseReservedForOrderItems.mockResolvedValue(3);
@@ -78,7 +80,7 @@ describe('PaymentTimeoutWorker', () => {
     ['no longer expired', { expiresAt: new Date(Date.now() + 60_000) }],
   ])('skips an order that is %s after the re-read', async (_n, overrides) => {
     const order = pendingOrder(overrides);
-    orderRepo.find.mockResolvedValue([{ id: 'order-1' }]);
+    orderRepo.find.mockResolvedValue([due('order-1')]);
     manager.findOne.mockResolvedValue(order);
 
     await worker.handleExpiredOrders();
@@ -91,7 +93,7 @@ describe('PaymentTimeoutWorker', () => {
   });
 
   it('does not swallow a release failure: nothing is saved', async () => {
-    orderRepo.find.mockResolvedValue([{ id: 'order-1' }]);
+    orderRepo.find.mockResolvedValue([due('order-1')]);
     manager.findOne.mockResolvedValue(pendingOrder());
     manager.find.mockResolvedValue([{ id: 'line-1' }]);
     inventoryService.releaseReservedForOrderItems.mockRejectedValue(
@@ -104,7 +106,7 @@ describe('PaymentTimeoutWorker', () => {
   });
 
   it('continues with the next order if one fails', async () => {
-    orderRepo.find.mockResolvedValue([{ id: 'order-1' }, { id: 'order-2' }]);
+    orderRepo.find.mockResolvedValue([due('order-1'), due('order-2')]);
     orderRepo.manager.transaction
       .mockRejectedValueOnce(new Error('DB error'))
       .mockResolvedValueOnce(true);
@@ -112,5 +114,46 @@ describe('PaymentTimeoutWorker', () => {
     await worker.handleExpiredOrders();
 
     expect(orderRepo.manager.transaction).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads the DB once, then only for tracked orders that are due', async () => {
+    orderRepo.find.mockResolvedValue([]);
+    await worker.handleExpiredOrders();
+    await worker.handleExpiredOrders();
+    expect(orderRepo.find).toHaveBeenCalledTimes(1);
+
+    worker.track('order-2', new Date(Date.now() + 60_000));
+    await worker.handleExpiredOrders();
+    expect(orderRepo.manager.transaction).not.toHaveBeenCalled();
+
+    worker.track('order-3', new Date(Date.now() - 1));
+    manager.findOne.mockResolvedValue(pendingOrder({ id: 'order-3' }));
+    manager.find.mockResolvedValue([]);
+    await worker.handleExpiredOrders();
+    expect(manager.findOne).toHaveBeenCalledTimes(1);
+    expect(orderRepo.find).toHaveBeenCalledTimes(1);
+
+    await worker.handleExpiredOrders();
+    expect(manager.findOne).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries a failed cancel on the next tick', async () => {
+    orderRepo.find.mockResolvedValue([due('order-1')]);
+    orderRepo.manager.transaction
+      .mockRejectedValueOnce(new Error('DB error'))
+      .mockResolvedValueOnce(true);
+
+    await worker.handleExpiredOrders();
+    await worker.handleExpiredOrders();
+
+    expect(orderRepo.manager.transaction).toHaveBeenCalledTimes(2);
+  });
+
+  it('re-reads the DB after requestResync', async () => {
+    orderRepo.find.mockResolvedValue([]);
+    await worker.handleExpiredOrders();
+    worker.requestResync();
+    await worker.handleExpiredOrders();
+    expect(orderRepo.find).toHaveBeenCalledTimes(2);
   });
 });

@@ -41,7 +41,7 @@ jobs:
           IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
         run: |
           if [ -z "$IMAGE" ]; then
-            echo '::error::Set the repository variable DOCKERHUB_IMAGE (e.g. youruser/mmo-shopping-be).'
+            echo '::error::Set the repository variable DOCKERHUB_IMAGE .'
             exit 1
           fi
       - name: Release tag (short commit SHA, same as npm run docker:push)
@@ -99,6 +99,7 @@ jobs:
       DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
       DEPLOY_PATH: /root/mmo-be
       RELEASE_TAG: ${{ needs.publish.outputs.tag }}
+      RELEASE_IMAGE: ${{ needs.publish.outputs.image }}
     steps:
       - uses: actions/checkout@v4
       - name: Check SSH configuration
@@ -132,14 +133,19 @@ jobs:
           ssh_opts=(-i ~/.ssh/id_deploy -o StrictHostKeyChecking=yes)
           scp "${ssh_opts[@]}" -P "$port" \
             docker-compose.yml "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/docker-compose.yml"
-          printf -v remote_command 'bash -s -- %q %q' "$DEPLOY_PATH" "$RELEASE_TAG"
+          printf -v remote_command 'bash -s -- %q %q %q' "$DEPLOY_PATH" "$RELEASE_TAG" "$RELEASE_IMAGE"
           ssh "${ssh_opts[@]}" -p "$port" "$DEPLOY_USER@$DEPLOY_HOST" "$remote_command" <<'REMOTE'
           set -euo pipefail
           cd "$1"
           test -f .env
-          # Record the deployed tag in .env so a manual `docker compose up` keeps it
-          # and a rollback is just editing TAG back.
-          if grep -q '^TAG=' .env; then sed -i "s/^TAG=.*/TAG=$2/" .env; else echo "TAG=$2" >> .env; fi
+          # Record the deployed image and tag in .env so a manual `docker compose up`
+          # keeps them and a rollback is just editing TAG back. Without IMAGE,
+          # compose falls back to the local name `mmo-shopping-be` and pull fails.
+          set_env() {
+            if grep -q "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else echo "$1=$2" >> .env; fi
+          }
+          set_env IMAGE "$3"
+          set_env TAG "$2"
           docker compose pull app
           if ! docker compose up -d --no-build --wait --wait-timeout 180; then
             docker compose logs --tail 100 app redis

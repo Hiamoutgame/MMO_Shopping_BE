@@ -190,10 +190,32 @@ Mỗi lần push lên `main` hoặc tạo tag `v*.*.*`, [`cd.yml`](../../.github
 | Secret (để tự deploy) | `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` | IP/domain VPS, user SSH, private key mà VPS cho phép đăng nhập |
 | Secret (để tự deploy) | `DEPLOY_PORT` | Cổng SSH của VPS (số bạn dùng sau `ssh -p`). Bỏ trống thì dùng 22 |
 
-Không đặt secret deploy nào thì bước deploy được bỏ qua. Khi có `DEPLOY_HOST`, `DEPLOY_USER` và `DEPLOY_SSH_KEY`, CD SSH vào VPS (tự tin vân tay VPS, giống bấm "yes" trên Termius), vào thư mục `/root/mmo-be`, ghi `TAG=<sha>` vào `.env`, rồi `pull` và `up` và chờ app healthy. CD **không chạy migration** vì DB dùng chung; bạn tự chạy migration trước khi merge.
+Không đặt secret deploy nào thì bước deploy được bỏ qua. Khi có `DEPLOY_HOST`, `DEPLOY_USER` và `DEPLOY_SSH_KEY`, CD SSH vào VPS (tự tin vân tay VPS, giống bấm "yes" trên Termius), vào thư mục `/root/mmo-be`, ghi `IMAGE=<DOCKERHUB_IMAGE>` và `TAG=<sha>` vào `.env`, rồi `pull` và `up` và chờ app healthy. CD **không chạy migration** vì DB dùng chung; bạn tự chạy migration trước khi merge.
 
 ## 7. Theo dõi
 
 - Xem log: `docker compose logs -f --tail=200 app`. Log tự xoay vòng, tối đa 3 file × 10MB cho mỗi container.
 - Xem tài nguyên: `docker stats`.
 - Redis bật AOF và lưu trong volume `redis-data`. Dữ liệu chính (đơn, ví) nằm trên Neon; sao lưu bằng tính năng backup và branch của Neon.
+
+## 8. Giữ compute Neon ở mức thấp
+
+Gói Free của Neon cho 100 CU-giờ mỗi tháng. Compute chỉ tự ngủ sau **5 phút không có query** và thời gian chờ 5 phút đó vẫn bị tính. Nếu DB thức 24/7 ở 0,25 CU thì một tháng tốn khoảng 182 CU-giờ, vượt hạn mức và Neon sẽ tạm dừng compute tới kỳ sau. Vì vậy app không được query DB theo chu kỳ ngắn hơn 5 phút khi không có việc.
+
+Các job định kỳ (từ 17/12/2026) giữ việc cần làm trong bộ nhớ và chỉ đọc lại DB khi app khởi động, khi có tín hiệu và một lần mỗi ngày lúc 03:00 theo giờ container (UTC, tức 10:00 giờ Việt Nam).
+
+| Job | Chu kỳ | Khi nào chạm DB |
+| --- | --- | --- |
+| Hủy đơn QR quá hạn (`PaymentTimeoutWorker`) | 1 phút | Khi có đơn tới hạn trong bộ nhớ. `checkoutDirect` ghi hạn của đơn mới vào bộ nhớ |
+| Đưa yêu cầu Buff đang chờ vào hàng đợi (`enqueuePendingRequests`) | 30 giây | Khi khởi động, sau một lần đưa vào hàng đợi thất bại |
+| Cập nhật trạng thái đơn Buff (`BuffStatusPollerService`) | 30 giây | Gọi nhà cung cấp mỗi lượt khi có đơn đang chạy. Chỉ ghi DB khi trạng thái hoặc số lượng đổi. Đọc lại danh sách khi worker vừa gửi đơn mới |
+| Cập nhật giá Buff (`refreshPrices`) | 1 giờ | Khi bảng giá nhà cung cấp khác lần trước |
+| Đối soát SePay (`SEPAY_AUTO_SYNC_INTERVAL_MS`) | Tắt (0) | Để 0 trên VPS. Nếu bật, mỗi lần chạy đều chạm DB, nên đặt từ 15 phút trở lên |
+
+Những điều cần nhớ:
+
+- **Chỉ chạy một app 24/7 với Neon.** Local và VPS dùng chung DB. Đơn QR tạo từ app local chỉ được app local hủy đúng hạn; nếu tắt app local trước khi đơn hết hạn, tài khoản đó bị giữ tới lần đọc lại hằng ngày hoặc lần khởi động lại VPS. Không để app local chạy liên tục.
+- Health check của Docker gọi `GET /api`, không chạm DB.
+- `DATABASE_URL` phải là URL **pooled** (host có `-pooler`).
+- Thêm cron mới thì theo cùng cách: giữ việc trong bộ nhớ hoặc Redis, không query DB mỗi lượt.
+- Kiểm tra: Neon Console → *Monitoring*. Khi không có khách, biểu đồ phải có dải "Endpoint inactive" xen giữa các lần thức.

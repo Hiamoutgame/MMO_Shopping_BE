@@ -1,16 +1,24 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
-import { LessThan, Repository } from 'typeorm';
+import { IsNull, Not, Repository } from 'typeorm';
 import { OrderStatus } from '../enums/order-status.enum';
 import { PaymentStatus } from '../enums/payment-status.enum';
 import { Order } from '../entities/order.entity';
 import { OrderItem } from '../entities/order-item.entity';
 import { InventoryService } from '../../inventory/services/inventory.service';
 
+/**
+ * Hạn thanh toán của đơn chờ được giữ trong bộ nhớ để cron mỗi phút không
+ * phải query DB. Neon chỉ tự tắt khi không có query trong 5 phút, nên một cron
+ * query DB mỗi phút giữ DB thức 24/7. DB chỉ được đọc lại toàn bộ khi khởi
+ * động, khi cron lỗi và một lần mỗi ngày, để bắt đơn mà track() bỏ lỡ.
+ */
 @Injectable()
 export class PaymentTimeoutWorker {
   private readonly logger = new Logger(PaymentTimeoutWorker.name);
+  private readonly deadlines = new Map<string, number>();
+  private resyncNeeded = true;
 
   constructor(
     @InjectRepository(Order)
@@ -18,59 +26,68 @@ export class PaymentTimeoutWorker {
     private readonly inventoryService: InventoryService,
   ) {}
 
-  @Cron(CronExpression.EVERY_MINUTE)
-  async handleExpiredOrders() {
-    const startTime = Date.now();
-    this.logger.debug('Starting payment timeout check');
-
-    try {
-      const expiredOrderIds = await this.findExpiredOrderIds();
-
-      if (expiredOrderIds.length === 0) {
-        this.logger.debug('No expired orders found');
-        return;
-      }
-
-      this.logger.log(
-        `Found ${expiredOrderIds.length} expired orders to cancel`,
-      );
-
-      let cancelled = 0;
-      for (const orderId of expiredOrderIds) {
-        try {
-          if (await this.cancelExpiredOrder(orderId)) {
-            cancelled += 1;
-          }
-        } catch (error) {
-          this.logger.error(
-            `Failed to cancel order ${orderId}: ${(error as Error).message}`,
-            (error as Error).stack,
-          );
-        }
-      }
-
-      const duration = Date.now() - startTime;
-      this.logger.log(
-        `Payment timeout check completed in ${duration}ms. Cancelled ${cancelled} orders`,
-      );
-    } catch (error) {
-      this.logger.error(
-        `Payment timeout worker failed: ${(error as Error).message}`,
-        (error as Error).stack,
-      );
-    }
+  track(orderId: string, expiresAt: Date) {
+    this.deadlines.set(orderId, expiresAt.getTime());
   }
 
-  private async findExpiredOrderIds(): Promise<string[]> {
+  @Cron(CronExpression.EVERY_DAY_AT_3AM)
+  requestResync() {
+    this.resyncNeeded = true;
+  }
+
+  @Cron(CronExpression.EVERY_MINUTE)
+  async handleExpiredOrders() {
+    try {
+      if (this.resyncNeeded) {
+        this.resyncNeeded = false;
+        await this.resync();
+      }
+    } catch (error) {
+      this.resyncNeeded = true;
+      this.logger.error(
+        `Payment timeout resync failed: ${(error as Error).message}`,
+        (error as Error).stack,
+      );
+      return;
+    }
+
+    const now = Date.now();
+    const dueOrderIds = [...this.deadlines]
+      .filter(([, deadline]) => deadline <= now)
+      .map(([orderId]) => orderId);
+    if (dueOrderIds.length === 0) return;
+
+    let cancelled = 0;
+    for (const orderId of dueOrderIds) {
+      try {
+        if (await this.cancelExpiredOrder(orderId)) {
+          cancelled += 1;
+        }
+        this.deadlines.delete(orderId);
+      } catch (error) {
+        this.logger.error(
+          `Failed to cancel order ${orderId}: ${(error as Error).message}`,
+          (error as Error).stack,
+        );
+      }
+    }
+    this.logger.log(
+      `Payment timeout: checked ${dueOrderIds.length} due orders, cancelled ${cancelled}`,
+    );
+  }
+
+  private async resync() {
     const orders = await this.orderRepo.find({
-      select: { id: true },
+      select: { id: true, expiresAt: true },
       where: {
         status: OrderStatus.PENDING,
         paymentStatus: PaymentStatus.PENDING,
-        expiresAt: LessThan(new Date()),
+        expiresAt: Not(IsNull()),
       },
     });
-    return orders.map((order) => order.id);
+    for (const order of orders) {
+      this.track(order.id, order.expiresAt!);
+    }
   }
 
   /**

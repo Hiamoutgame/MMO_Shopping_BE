@@ -151,7 +151,7 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
           productId: product.id,
           price,
           encryptedPayload: crypto.encryptJson(payload),
-          previewImages: [],
+          previewImages: ['https://example.test/preview.webp'],
           publicMetadata: { followerCount: 0, videoCount: 0, niche: 'it' },
           status: InventoryItemStatus.AVAILABLE,
         }),
@@ -285,6 +285,7 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
       `UPDATE orders SET expires_at = now() - interval '1 minute' WHERE id = $1`,
       [orderId],
     );
+    timeoutWorker.requestResync();
   }
 
   async function payOrder(order: { paymentCode: string; totalAmount: string }) {
@@ -793,6 +794,7 @@ describeDb('SePay Direct order flow (real Postgres)', () => {
           `UPDATE orders SET expires_at = now() + interval '250 milliseconds' WHERE id = $1`,
           [entry.order.orderId],
         );
+        timeoutWorker.requestResync();
         const webhook = (async () => {
           await sleep(180 + index * 20);
           entry.outcome = await payOrder(entry.order);

@@ -43,6 +43,7 @@ import { OrderStatus } from '../enums/order-status.enum';
 import { OrderType } from '../enums/order-type.enum';
 import { PaymentStatus } from '../enums/payment-status.enum';
 import { PaymentMethod } from '../enums/payment-method.enum';
+import { PaymentTimeoutWorker } from '../workers/payment-timeout.worker';
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -79,6 +80,7 @@ export class CommerceService {
     private readonly emailVerificationService: EmailVerificationService,
     private readonly configService: ConfigService,
     @Optional() private readonly redisService?: RedisService,
+    @Optional() private readonly paymentTimeoutWorker?: PaymentTimeoutWorker,
   ) {}
 
   async validateVoucher(accountId: string, dto: ValidateVoucherDto) {
@@ -306,7 +308,7 @@ export class CommerceService {
       );
     }
 
-    return this.dataSource.transaction(async (manager) => {
+    const result = await this.dataSource.transaction(async (manager) => {
       const requestHash = this.idempotencyService.hash(dto);
       const idempotency = await this.idempotencyService.begin(
         manager,
@@ -425,6 +427,15 @@ export class CommerceService {
       );
       return response;
     });
+
+    const { orderId, expiresAt } = result as {
+      orderId?: string;
+      expiresAt?: string;
+    };
+    if (orderId && expiresAt) {
+      this.paymentTimeoutWorker?.track(orderId, new Date(expiresAt));
+    }
+    return result;
   }
 
   async listOrders(accountId: string, query: QueryOrdersDto) {

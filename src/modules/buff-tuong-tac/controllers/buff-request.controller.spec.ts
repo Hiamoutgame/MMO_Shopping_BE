@@ -83,8 +83,13 @@ describe('Buff order HTTP contract', () => {
     queue as never,
     settings as never,
   );
-  const worker = new BuffWorkerProcessor(repo as never, api, crypto as never);
   const poller = new BuffStatusPollerService(repo as never, api);
+  const worker = new BuffWorkerProcessor(
+    repo as never,
+    api,
+    crypto as never,
+    poller,
+  );
   let app: INestApplication;
 
   beforeAll(async () => {
@@ -405,6 +410,7 @@ describe('Buff order HTTP contract', () => {
         },
       ]);
       http.post.mockReturnValue(of({ data: { status, remains } }));
+      poller.requestReload();
       await poller.pollBuffRequestStatuses();
       expect(repo.update).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -420,4 +426,44 @@ describe('Buff order HTTP contract', () => {
       );
     },
   );
+
+  it('polls the provider without touching the DB until something changes', async () => {
+    repo.find.mockResolvedValue([
+      {
+        id: 'request-2',
+        status: 'PROCESSING',
+        requestedQuantity: 100,
+        completedQuantity: 0,
+        failedQuantity: 0,
+        externalOrderId: '456',
+      },
+    ]);
+    http.post.mockReturnValue(
+      of({ data: { status: 'In progress', remains: '100' } }),
+    );
+    poller.requestReload();
+    await poller.pollBuffRequestStatuses();
+    await poller.pollBuffRequestStatuses();
+    expect(repo.find).toHaveBeenCalledTimes(1);
+    expect(repo.update).not.toHaveBeenCalled();
+    expect(http.post).toHaveBeenCalledTimes(2);
+
+    http.post.mockReturnValue(
+      of({ data: { status: 'Completed', remains: '0' } }),
+    );
+    await poller.pollBuffRequestStatuses();
+    expect(repo.update).toHaveBeenCalledTimes(1);
+
+    http.post.mockClear();
+    await poller.pollBuffRequestStatuses();
+    expect(http.post).not.toHaveBeenCalled();
+    expect(repo.find).toHaveBeenCalledTimes(1);
+  });
+
+  it('sweeps pending requests from the DB only after an enqueue failure', async () => {
+    await service.enqueuePendingRequests();
+    repo.find.mockClear();
+    await service.enqueuePendingRequests();
+    expect(repo.find).not.toHaveBeenCalled();
+  });
 });

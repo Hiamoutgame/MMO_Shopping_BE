@@ -10,6 +10,7 @@ import {
   TangTuongTacOrderUnconfirmed,
 } from '../../external-integrations/services/tang-tuong-tac-api.service';
 import { CryptoService } from '../../../common/crypto/crypto.service';
+import { BuffStatusPollerService } from '../services/buff-status-poller.service';
 
 export interface BuffWorkerJobData {
   buffRequestId: string;
@@ -24,6 +25,7 @@ export class BuffWorkerProcessor {
     private readonly buffRequestRepository: Repository<BuffRequest>,
     private readonly tangTuongTacApiService: TangTuongTacApiService,
     private readonly cryptoService: CryptoService,
+    private readonly statusPoller: BuffStatusPollerService,
   ) {}
 
   @Process('create-buff-order')
@@ -101,7 +103,9 @@ export class BuffWorkerProcessor {
         status: RequestStatus.PROCESSING,
         externalOrderId: String(orderId),
       });
-      if (!updated.affected) {
+      if (updated.affected) {
+        this.statusPoller.requestReload();
+      } else {
         this.logger.error(
           `Reconcile buff request ${request.id} with provider order ${orderId}`,
         );

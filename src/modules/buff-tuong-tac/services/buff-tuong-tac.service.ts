@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, IsNull, Not, Repository } from 'typeorm';
 import { InjectQueue } from '@nestjs/bull';
-import { Cron } from '@nestjs/schedule';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import type { Queue } from 'bull';
 import { CryptoService } from '../../../common/crypto/crypto.service';
 import { formatMoney, money } from '../../../common/utils/money';
@@ -117,6 +117,8 @@ export interface CampaignRequestView extends AdminRequestView {
 @Injectable()
 export class BuffTuongTacService {
   private readonly logger = new Logger(BuffTuongTacService.name);
+  private pendingSweepNeeded = true;
+  private lastRepricedRates: string | null = null;
 
   constructor(
     @InjectRepository(BuffCampaign)
@@ -228,20 +230,33 @@ export class BuffTuongTacService {
     return { settings, ...(await this.repriceAll()) };
   }
 
-  // Giá nhà cung cấp thay đổi thì giá bán đổi theo.
+  // Giá nhà cung cấp thay đổi thì giá bán đổi theo. Chỉ chạm DB khi bảng giá
+  // khác lần trước, để Neon được ngủ giữa các lần kiểm tra.
   @Cron('0 0 * * * *', { waitForCompletion: true })
   async refreshPrices(): Promise<void> {
     try {
-      await this.repriceAll();
+      const services = await this.externalApi.listOrderableServices();
+      const rates = JSON.stringify(
+        services
+          .map((s) => [s.serviceId, s.rate] as const)
+          .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+      );
+      if (rates === this.lastRepricedRates) return;
+      await this.repriceAll(services);
+      this.lastRepricedRates = rates;
     } catch (error) {
       this.logger.warn(`Không cập nhật được giá buff: ${String(error)}`);
     }
   }
 
-  async repriceAll(): Promise<{ updated: number; unavailable: string[] }> {
+  async repriceAll(
+    prefetchedServices?: Awaited<
+      ReturnType<TangTuongTacApiService['listOrderableServices']>
+    >,
+  ): Promise<{ updated: number; unavailable: string[] }> {
     const [settings, services, campaigns] = await Promise.all([
       this.getPricingSettings(),
-      this.externalApi.listOrderableServices(),
+      prefetchedServices ?? this.externalApi.listOrderableServices(),
       this.campaignRepo.find({ where: { externalServiceId: Not(IsNull()) } }),
     ]);
     const rates = new Map(services.map((s) => [s.serviceId, s.rate]));
@@ -595,14 +610,24 @@ export class BuffTuongTacService {
         },
       );
     } catch {
+      this.pendingSweepNeeded = true;
       this.logger.warn(
         `Could not enqueue buff request ${id}; it remains pending`,
       );
     }
   }
 
+  @Cron(CronExpression.EVERY_DAY_AT_3AM)
+  requestPendingSweep(): void {
+    this.pendingSweepNeeded = true;
+  }
+
+  // Chỉ quét DB khi khởi động, khi có lần đưa vào hàng đợi thất bại và mỗi
+  // ngày một lần. Quét mỗi 30 giây giữ Neon thức 24/7.
   @Cron('*/30 * * * * *', { waitForCompletion: true })
   async enqueuePendingRequests(): Promise<void> {
+    if (!this.pendingSweepNeeded) return;
+    this.pendingSweepNeeded = false;
     const pending = await this.requestRepo.find({
       select: { id: true },
       where: {

@@ -20,7 +20,7 @@ Khách (FE /wallet)          Backend                         SePay / Ngân hàng
   │ GET /deposits/:id (poll 4s) ─▶ SUCCEEDED, số dư mới
 ```
 
-Dự phòng webhook bị lỡ: mỗi 5 phút backend tự gọi SePay API lấy giao dịch 2 giờ gần nhất (`SEPAY_AUTO_SYNC_INTERVAL_MS`), admin cũng có nút "Đồng bộ SePay 24h". Hai nguồn dùng chung `provider_event_id` nên không cộng trùng.
+Dự phòng webhook bị lỡ: admin bấm nút "Đồng bộ SePay 24h" để backend gọi SePay API lấy lại giao dịch. Backend cũng có thể tự sync giao dịch 2 giờ gần nhất theo chu kỳ `SEPAY_AUTO_SYNC_INTERVAL_MS`, nhưng prod để tắt (`0`, từ 18/12/2026): mỗi lượt sync có giao dịch `MMO` sẽ ghi DB, làm Neon không ngủ được. Hai nguồn dùng chung `provider_event_id` nên không cộng trùng.
 
 ## 2. Quy tắc nghiệp vụ
 
@@ -78,4 +78,4 @@ Dự phòng webhook bị lỡ: mỗi 5 phút backend tự gọi SePay API lấy 
 | `SEPAY_AUTO_SYNC_INTERVAL_MS` | Chu kỳ tự sync (0 = tắt) |
 | `DEPOSIT_MIN_AMOUNT`, `DEPOSIT_MAX_AMOUNT`, `DEPOSIT_EXPIRES_MINUTES`, `DEPOSIT_MAX_PENDING` | Giới hạn nạp |
 
-Cấu hình đã đặt trên SePay (23/10/2026): cấu trúc mã thanh toán `MMO` + 10 ký tự chữ/số; webhook #66025 "MMO Shopping - Nap vi" → `https://chungsuc.site/api/v1/payments/sepay/webhook` (đổi từ sslip.io ngày 23/10/2026; tên miền đi qua proxy vCloud, proxy gọi về VPS bằng HTTP cổng 80), chỉ tiền vào, bỏ qua giao dịch không có mã, xác thực Api Key, retry khi không phải 2xx. SePay **không gửi được tới URL `http://`** (trả 403 trước khi tới server), nên bắt buộc dùng HTTPS.
+Cấu hình đã đặt trên SePay (23/10/2026): cấu trúc mã thanh toán `MMO` + 10 ký tự chữ/số; webhook #66025 "MMO Shopping - Nap vi" → `https://api.chungsuc.site/api/v1/payments/sepay/webhook` (đổi ngày 18/12/2026 khi backend chuyển sang tên miền `api.chungsuc.site`; URL cũ `https://chungsuc.site/...` nay trả 502), chỉ tiền vào, bỏ qua giao dịch không có mã, xác thực Api Key, retry khi không phải 2xx. SePay **không gửi được tới URL `http://`** (trả 403 trước khi tới server), nên bắt buộc dùng HTTPS.

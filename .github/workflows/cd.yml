@@ -34,7 +34,7 @@ jobs:
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check Docker Hub configuration
         env:
           IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
@@ -102,7 +102,7 @@ jobs:
       # (the Docker Hub user name is part of the image name) is dropped by GitHub.
       RELEASE_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check SSH configuration
         id: check
         run: |

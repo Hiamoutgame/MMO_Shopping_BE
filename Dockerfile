@@ -4,7 +4,7 @@
 # scripts/docker-push.sh (Docker Hub, linux/amd64). Secrets come from env at
 # runtime, never from the image.
 
-FROM node:24-alpine AS deps
+FROM node:26-alpine AS deps
 WORKDIR /app
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 COPY package.json package-lock.json ./
@@ -14,7 +14,7 @@ FROM deps AS build
 COPY . .
 RUN npm run build && npm prune --omit=dev && npm cache clean --force
 
-FROM node:24-alpine AS runtime
+FROM node:26-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production PORT=4000
 RUN apk add --no-cache tini && mkdir -p /app/uploads && chown node:node /app/uploads
